@@ -23,7 +23,8 @@ import {
   type MetadataOptions,
   type ResponseStore,
 } from '@zeruhur/tsundoku-metadata';
-import { addBook, appendLines, CliError, err, loadState, out, type Ctx } from './cli.js';
+import { addBook, appendLines, CliError, err, loadState, out, type Ctx, type Io } from './cli.js';
+import { readConfig } from './config.js';
 
 /** A descriptive User-Agent, as Open Library asks; no personal details. */
 const USER_AGENT = 'tsundoku-cli/0.1 (reading list tool)';
@@ -73,20 +74,27 @@ function metadataOptions(ctx: Ctx): MetadataOptions {
   });
   let f: FetchLike = throttle(retrying, delay * 1000, ctx.io.sleep);
   if (!ctx.values['no-cache']) f = withCache(f, diskStore(ctx.io.cacheDir ?? defaultCacheDir(ctx.io.env)));
-  const key = ctx.io.env?.['GOOGLE_BOOKS_API_KEY'];
-  return { fetch: f, providers: defaultProviders(key || undefined) };
+  return { fetch: f, providers: defaultProviders(googleBooksKey(ctx.io)) };
+}
+
+/** The Google Books key: the environment variable wins over the config file. */
+export function googleBooksKey(io: Io): string | undefined {
+  const fromEnv = io.env?.['GOOGLE_BOOKS_API_KEY']?.trim();
+  if (fromEnv) return fromEnv;
+  return io.configPath ? readConfig(io.configPath).googleBooksApiKey : undefined;
 }
 
 /** Explains a Google Books 429 when no key is set: keyless requests often have no quota at all. */
-export function explainProviderMessage(message: string, env: Record<string, string | undefined> | undefined): string {
-  if (message === 'googlebooks: HTTP 429' && !env?.['GOOGLE_BOOKS_API_KEY']) {
-    return `${message} (quota exceeded; GOOGLE_BOOKS_API_KEY is not set in this shell)`;
+export function explainProviderMessage(message: string, hasKey: boolean): string {
+  if (message === 'googlebooks: HTTP 429' && !hasKey) {
+    return `${message} (quota exceeded; no API key: run "tsdku config set google-books-key" or set GOOGLE_BOOKS_API_KEY)`;
   }
   return message;
 }
 
 function warnAll(ctx: Ctx, warnings: string[]): void {
-  for (const w of new Set(warnings)) err(ctx, `warning: ${explainProviderMessage(w, ctx.io.env)}`);
+  const hasKey = googleBooksKey(ctx.io) !== undefined;
+  for (const w of new Set(warnings)) err(ctx, `warning: ${explainProviderMessage(w, hasKey)}`);
 }
 
 function looksLikeIsbn(s: string): boolean {

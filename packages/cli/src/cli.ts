@@ -40,7 +40,8 @@ import {
 } from '@zeruhur/tsundoku-core';
 import { NetworkError, type FetchLike } from '@zeruhur/tsundoku-metadata';
 import { runImport } from './import.js';
-import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage } from './meta.js';
+import { CONFIG_KEYS, defaultConfigPath, describeSecret, readConfig, writeConfig } from './config.js';
+import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage, googleBooksKey } from './meta.js';
 
 export interface Io {
   stdout: (s: string) => void;
@@ -56,6 +57,8 @@ export interface Io {
   sleep?: (ms: number) => Promise<void>;
   /** Folder for the metadata disk cache (default: the user cache folder). */
   cacheDir?: string;
+  /** User config file (default: the user config folder). */
+  configPath?: string;
   /** Environment, for the Google Books key. */
   env?: Record<string, string | undefined>;
 }
@@ -93,7 +96,13 @@ Metadata (Open Library, Google Books):
   add --isbn ISBN [tokens...]            look up, then add
   add --search "TEXT" [tokens...]        search, pick a candidate, then add
   enrich [--filter "CONDITIONS"] [--only isbn,pages,year,lang] [--dry-run] [--yes]
-  options: --delay SECONDS (default 1), --no-cache; GOOGLE_BOOKS_API_KEY is used when set
+  options: --delay SECONDS (default 1), --no-cache
+
+Settings (stored in the user config folder, outside the repository):
+  config                                 show the settings and the file path
+  config set google-books-key [KEY]      asks for the key when omitted
+  config unset google-books-key
+  The GOOGLE_BOOKS_API_KEY environment variable, when set, wins over the file.
 
 Thematic lists:
   list [--all]                           open lists with progress
@@ -252,6 +261,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
       case 'add':
         if (values.isbn !== undefined || values.search !== undefined) return await cmdAddFromMetadata(ctx, rest);
         return cmdAdd(ctx, rest);
+      case 'config':
+        return await cmdConfig(ctx, rest);
       case 'lookup':
         return await cmdLookup(ctx, rest);
       case 'enrich':
@@ -282,7 +293,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     }
     if (e instanceof NetworkError) {
       // SPEC 9.3: without network, a clear message and exit code 3.
-      const msg = `cannot reach the metadata providers (${e.errors.map((x) => explainProviderMessage(x.message, io.env)).join('; ')})`;
+      const msg = `cannot reach the metadata providers (${e.errors.map((x) => explainProviderMessage(x.message, googleBooksKey(io) !== undefined)).join('; ')})`;
       if (ctx.json) io.stdout(JSON.stringify({ error: msg }) + '\n');
       else io.stderr(`error: ${msg}\n`);
       return 3;
@@ -586,6 +597,52 @@ function printReview(ctx: Ctx, r: YearInReview): number {
     for (const b of r.highestRated) out(ctx, `  ${book(b)}`);
   }
   for (const l of r.listsCompleted) out(ctx, `list completed ${l.completedOn}: ${l.list} (${l.title})`);
+  return 0;
+}
+
+/** `tsdku config [set|unset KEY [VALUE]]`. Secrets are never printed. */
+async function cmdConfig(ctx: Ctx, rest: string[]): Promise<number> {
+  const path = ctx.io.configPath ?? defaultConfigPath(ctx.io.env);
+  const [sub, name, value, ...extra] = rest;
+  if (sub === undefined || sub === 'show') {
+    const config = readConfig(path);
+    const envKey = ctx.io.env?.['GOOGLE_BOOKS_API_KEY']?.trim();
+    if (ctx.json) {
+      out(ctx, JSON.stringify({ path, googleBooksKey: { file: Boolean(config.googleBooksApiKey), environment: Boolean(envKey) } }, null, 2));
+      return 0;
+    }
+    out(ctx, `config file: ${path}${existsSync(path) ? '' : ' (not created yet)'}`);
+    out(ctx, `google-books-key: ${describeSecret(config.googleBooksApiKey)}`);
+    if (envKey) out(ctx, `GOOGLE_BOOKS_API_KEY is set in the environment and wins over the file: ${describeSecret(envKey)}`);
+    return 0;
+  }
+  if (sub === 'path') {
+    out(ctx, path);
+    return 0;
+  }
+  if (sub !== 'set' && sub !== 'unset') throw new CliError(`unknown config command "${sub}" (show, path, set, unset)`, 2);
+  const field = name === undefined ? undefined : CONFIG_KEYS[name];
+  if (!field) throw new CliError(`usage: tsdku config ${sub} ${Object.keys(CONFIG_KEYS).join('|')}${sub === 'set' ? ' [VALUE]' : ''}`, 2);
+  if (extra.length > 0 || (sub === 'unset' && value !== undefined)) throw new CliError('unexpected arguments', 2);
+
+  const config = readConfig(path);
+  if (sub === 'unset') {
+    delete config[field];
+    writeConfig(path, config);
+    out(ctx, `${name} removed from ${path}`);
+    return 0;
+  }
+  let v = value;
+  if (v === undefined) {
+    // Asking keeps the key out of the shell history.
+    if (!ctx.io.prompt) throw new CliError(`give the value, or run on a terminal: tsdku config set ${name}`, 2);
+    v = await ctx.io.prompt(`${name}: `);
+  }
+  v = v.trim();
+  if (v === '' || /\s/.test(v)) throw new CliError('the value cannot be empty or contain spaces', 2);
+  config[field] = v;
+  writeConfig(path, config);
+  out(ctx, `${name} saved in ${path}: ${describeSecret(v)}`);
   return 0;
 }
 

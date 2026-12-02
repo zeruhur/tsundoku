@@ -111,3 +111,4 @@
   - When no provider knows a book's ISBN, `enrich` falls back to a title search, which still needs a strong match.
   - Values come from all strong matches: ISBN, language and pages together from the first one that is an edition; the language never from a work-level search result; the year preferably from a work year.
   - "Not found" names the providers that failed; a book found without values for its missing fields is reported as "nothing new".
+- `tsdku config`: settings in the user config folder (`%APPDATA%\tsundoku\config.json` on Windows), outside any repository. `config set google-books-key` asks for the key when it is not given, so it stays out of the shell history; `config` shows whether it is set without printing it; `config unset` removes it. `GOOGLE_BOOKS_API_KEY`, when set, wins over the file. `TSDKU_CONFIG` overrides the file path.

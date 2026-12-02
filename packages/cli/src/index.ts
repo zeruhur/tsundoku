@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline/promises';
 import { main, todayLocal } from './cli.js';
+import { defaultConfigPath } from './config.js';
 
 // Under `pnpm --filter ... dev`, scripts run in the package folder: resolve
 // relative paths against the folder the command was typed in.
@@ -15,6 +16,7 @@ main(process.argv.slice(2), {
   today: todayLocal(),
   fetch: (url, init) => globalThis.fetch(url, init),
   env: process.env,
+  configPath: process.env['TSDKU_CONFIG'] ?? defaultConfigPath(),
   ...(process.env['TSDKU_CACHE_DIR'] ? { cacheDir: process.env['TSDKU_CACHE_DIR'] } : {}),
   ...(interactive
     ? {

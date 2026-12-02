@@ -63,9 +63,9 @@ describe('lookup', () => {
     expect(off.stderr.match(/retry \d\/3 for openlibrary\.org/g)).toHaveLength(3);
     expect(off.stderr.match(/retry \d\/3 for www\.googleapis\.com/g)).toHaveLength(3);
     const keyless = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }) });
-    expect(keyless.stderr).toContain('GOOGLE_BOOKS_API_KEY is not set in this shell');
+    expect(keyless.stderr).toContain('no API key: run "tsdku config set google-books-key" or set GOOGLE_BOOKS_API_KEY');
     const keyed = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }), env: { GOOGLE_BOOKS_API_KEY: 'k' } });
-    expect(keyed.stderr).not.toContain('is not set');
+    expect(keyed.stderr).not.toContain('no API key');
   });
   it('a provider error alone is a warning', async () => {
     const r = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }) });
@@ -166,5 +166,41 @@ describe('disk cache and throttling', () => {
     expect(readdirSync(cacheDir).length).toBe(first);
     expect(await go()).toBe(0);
     expect(fetch.calls.length).toBe(first);
+  });
+});
+
+describe('config', () => {
+  const cfg = () => join(dir, 'config', 'config.json');
+  it('set asks for the key, saves it in the config file and never prints it', async () => {
+    const r = await run(['config', 'set', 'google-books-key'], { configPath: cfg(), prompt: async () => '  AIzaTESTKEY1234  ' });
+    expect(r.code).toBe(0);
+    expect(r.stdout).not.toContain('AIzaTESTKEY1234');
+    expect(r.stdout).toContain('set (15 characters, ends with ...1234)');
+    expect(JSON.parse(readFileSync(cfg(), 'utf8'))).toEqual({ googleBooksApiKey: 'AIzaTESTKEY1234' });
+    const show = await run(['config'], { configPath: cfg() });
+    expect(show.stdout).toContain(`config file: ${cfg()}`);
+    expect(show.stdout).not.toContain('AIzaTESTKEY1234');
+  });
+  it('the key from the file is sent to Google Books; the environment wins', async () => {
+    await run(['config', 'set', 'google-books-key', 'FILEKEY'], { configPath: cfg() });
+    const f = fixtureFetch();
+    await run(['lookup', '9780441013593'], { configPath: cfg(), fetch: f });
+    expect(f.calls.find((u) => u.includes('googleapis'))).toContain('&key=FILEKEY');
+    const g = fixtureFetch();
+    await run(['lookup', '9780441013593'], { configPath: cfg(), fetch: g, env: { GOOGLE_BOOKS_API_KEY: 'ENVKEY' } });
+    expect(g.calls.find((u) => u.includes('googleapis'))).toContain('&key=ENVKEY');
+  });
+  it('unset removes it; the 429 hint then points to config', async () => {
+    await run(['config', 'set', 'google-books-key', 'FILEKEY'], { configPath: cfg() });
+    await run(['config', 'unset', 'google-books-key'], { configPath: cfg() });
+    expect(JSON.parse(readFileSync(cfg(), 'utf8'))).toEqual({});
+    const r = await run(['lookup', '9780441013593'], { configPath: cfg(), fetch: fixtureFetch({ googleStatus: 429 }) });
+    expect(r.stderr).toContain('run "tsdku config set google-books-key"');
+  });
+  it('rejects unknown keys, missing values without a terminal, and spaces', async () => {
+    expect((await run(['config', 'set', 'color', 'x'], { configPath: cfg() })).code).toBe(2);
+    expect((await run(['config', 'set', 'google-books-key'], { configPath: cfg() })).code).toBe(2);
+    expect((await run(['config', 'set', 'google-books-key', 'a b'], { configPath: cfg() })).code).toBe(2);
+    expect((await run(['config', 'bogus'], { configPath: cfg() })).code).toBe(2);
   });
 });
