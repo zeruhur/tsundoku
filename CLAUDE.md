@@ -42,7 +42,7 @@ examples/
 - All public functions are pure and deterministic. Randomness only through a seedable PRNG passed in or seeded from an explicit string.
 - Dates are handled as `YYYY-MM-DD` strings and calendar arithmetic on them. Do not use timezone-dependent `Date` parsing for these values.
 - Parsing never throws on bad input: it returns diagnostics with line numbers and codes as defined in SPEC 3.5.
-- Weight defaults, mood factors, the short/long threshold (250 pages), the default pace (500 pages per month) and the default pace window (6 months) live in one exported config object.
+- Weight defaults, mood factors, the short/long threshold (250 pages), words per page (300), the default pace (500 pages per month) and the default pace window (6 months) live in one exported config object.
 
 ## Conventions
 
@@ -55,7 +55,7 @@ examples/
 ## Status
 
 - Milestones 1 to 8 are done and merged into `main` (2026-12-02). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Current phase: the owner is using the CLI on real data for a few days before milestone 9. Expect bug reports and small adjustments to the CLI and to `enrich`; milestone 9 starts when the owner says so.
+- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 9 (series, words, works in progress) was added to the spec on 2026-12-02 and comes before the PWA; it starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -91,8 +91,14 @@ Work in this order. Each milestone ends with passing tests and a short note in `
    - CLI: `lookup`, `add --isbn`, `add --search`, `enrich` with confirmation, `--yes` for strong matches only, rate limiting and disk cache.
    - Network rules: every function takes an injected `fetch`; unit tests never touch the network and use recorded responses as fixtures. Record the fixtures once from the live APIs, and check the field names against them.
    - Done when: `enrich --dry-run` on a fixture file proposes the expected `@` lines, never overwrites existing values, and lists title-only searches without a strong match as doubtful.
-9. **PWA, read-only**: load the file from GitHub; show Next, Pile, Reading, Lists, Log, Stats (with charts from the stats JSON). Covers as in SPEC 9.5: lazy loading, at most 2 requests at a time, browser cache, remembered misses, credit line. Offline cache.
-10. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
+9. **Series, words and works in progress** (SPEC 10)
+   - Tokens `series:ID/N`, `Nw`, `url:`, `wip` and their removals in parser, writer and state; effective length everywhere pages are used; `caught-up` on `=` and the `waiting` state; the two new warnings.
+   - Engine: series gate, `series: gate|free`, `series:ID` and `series` filters, `order: series`; queued books count as read for the gate.
+   - Goodreads import: series suffix to token, `--series-from-volume`. CLI: `series`, `series show`, `series detect`, `finish --caught-up`.
+   - Update `docs/NOTATION.md` and `docs/CLI.md`.
+   - Done when: there is a test per row of the tables in SPEC 10.1 and 10.3; `next` on a fixture with volumes 1 to 4 of a series, volume 1 read, proposes only volume 2; `season` can queue volumes 2 and 3 in order; a finish after two `caught-up` readings is not a reread; `series detect --dry-run` on a fixture proposes the expected `@` lines.
+10. **PWA, read-only**: load the file from GitHub; show Next, Pile, Reading, Lists, Log, Stats (with charts from the stats JSON). Covers as in SPEC 9.5: lazy loading, at most 2 requests at a time, browser cache, remembered misses, credit line. Offline cache.
+11. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
 
 ## Test data and privacy
 
