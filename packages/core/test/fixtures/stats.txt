@@ -1,0 +1,34 @@
+; Synthetic fixture for statistics v2. Expected values are computed by hand in test/stats2.test.ts.
++ 2020-01-15 [alpha] Ann Smith | Alpha | 300p en owned
++ 2025-03-01 [beta] Bob Jones & Ann Smith | Beta | 200p it owned
++ 2025-06-10 [gamma] Carl Ray | Gamma | 100p en owned
++ 2026-02-01 [delta] Dee Lane | Delta | 400p fr owned
++ 2024-12-01 [epsil] Eve Moss | Epsilon | 150p it wanted
++ 2026-10-01 [zeta] Zed Hart | Zeta | owned
++ 2018-01-01 [eta] Old Writer | Eta | 500p en owned
++ 2026-09-01 [theta] Tim Toe | Theta
++ 2026-03-01 [iota] Ida Ice | Iota
++ 2025-06-30 [kappa] Kim Kay | Kappa
++ [lambda] Lou Lee | Lambda
+& 2025-01-01 [duo] Duo list
+& 2025-01-01 duo + alpha gamma
+& 2025-01-01 [open-two] Still open
+& 2025-01-01 open-two + delta zeta epsil
+
+; 10 days, 30 pages a day
+> 2025-01-01 alpha
+= 2025-01-10 alpha *4
+; 5 days, 20 pages a day; completes "duo"
+> 2025-07-01 gamma
+= 2025-07-05 gamma *3.25
+; reread: 2 days, 150 pages a day
+> 2026-01-01 alpha
+= 2026-01-02 alpha *4.5
+; no start date
+= 2026-03-15 beta *5
+; abandoned, then finished in 31 days
+> 2026-04-01 delta
+x 2026-04-20 delta
+> 2026-05-01 delta
+= 2026-05-31 delta *4.75
+> 2026-12-20 zeta

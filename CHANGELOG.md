@@ -1,0 +1,116 @@
+# Changelog
+
+## Unreleased
+
+### Milestone 1: parser and writer
+
+- pnpm monorepo with `@zeruhur/tsundoku-core` and `@zeruhur/tsundoku` (`tsdku`), TypeScript strict, Vitest.
+- Parser for every operator form, all attribute tokens, comments and blank lines. Never throws; returns diagnostics with line numbers (`E_SYNTAX`, `E_DATE`, `E_RATING`, `W_UNKNOWN_TOKEN`).
+- Derived ids (SPEC 2.2), including ASCII folding and the stopword list.
+- Canonical line writer (SPEC 7.2), with round trip `parse(formatLine(e))` equal to `e`.
+- Calendar arithmetic on `YYYY-MM-DD` strings, without time zones.
+- One config object (`CONFIG`) for weights, mood factors, thresholds and pace defaults.
+- Interpretations: removal tokens (`-#tag`, `-~axis`) on a `+` line are unknown tokens (warning); an invalid `due:` date is `E_DATE`; a token other than `pause:DURATION` on a `-` line is `E_SYNTAX`.
+
+### Milestone 2: state and validator
+
+- `derive(parsed, asOf)` replays events by `(date, line)`, with unknown dates first, after building the id table from every `+` line.
+- State machine for `>`, `=`, `x`, `-` (pause and removal), `^` and `@` as in SPEC 3.3. Pauses end on their own, relative to the event date during replay and to `asOf` at the end.
+- Status changes clear `via:` and `due:`; character axes replace their opposite; unknown tokens and notes are kept on the book.
+- Every diagnostic code of SPEC 3.5, with "did you mean" suggestions (Levenshtein distance 2 or less) and the `line N: level CODE: message` format.
+- Helpers: `finishedCount`, `abandonedCount`, `lastFinished`, `lastRating`, `isReread`; `load(text, asOf)` parses and derives in one step.
+- Interpretations: explicit ids are registered before derived ones, so a derived id that collides with an explicit id is the line reported as `E_DUPLICATE_ID`; `W_LOAN_OVERDUE` is reported on the line that set the current `due:`; `lastRating` is the rating of the most recent rated finished reading.
+
+### Milestone 3: recipes and engine
+
+- `parseRecipes(text)`: every directive of SPEC 4.8, filter conditions with `!`, OR inside a line and AND across lines, recipe diagnostics with line numbers (`E_RECIPE_SYNTAX`, `E_RECIPE_DIRECTIVE`, `E_RECIPE_MODE`, `E_RECIPE_WEIGHT`, `E_RECIPE_CONDITION`, `E_RECIPE_SEQUENCE`, `E_RECIPE_ORDER`, `E_RECIPE_REREADS`, `E_DUPLICATE_RECIPE`, `W_RECIPE_IGNORED`). Built-in `default` recipe.
+- `generate(state, recipe, opts)`: pool, filters, rereads (`exclude`, `allow`, `quota N/M`), the six weights, mood terms, the three selection modes, sequence rules with relaxation of the last declared active rule, and capacity for `season`.
+- `drawn` uses Efraimidis-Spirakis keys with mulberry32 seeded by an FNV-1a hash of the seed string.
+- `computePace(state, window, asOf)` returns null when there is no history.
+- Snapshot tests for `weighted` and `ordered` on the example files; `drawn` with a fixed seed is stable.
+- Interpretations:
+  - Missing data is neutral in filters too: a book with no value for a condition is never excluded by it (`~reflective` keeps books with no tone axis; `owned` keeps books with status `?`).
+  - The mood accepts both sides of each pair (`dense`, `reflective`, `long`, `new` as well).
+  - `recent-author` counts finished readings of any book by that author, including the book itself.
+  - `rereads: quota` takes part in relaxation as the strongest rule, so it is dropped last.
+  - A dropped rule stays dropped for the rest of the queue.
+  - `ordered` without `order:` uses `added`; `order: manual` keeps only the listed ids; missing sort keys go last.
+  - Books without pages count as the median of the pool (or 250 if the pool has no page counts) for pace and season capacity.
+
+### Milestone 4: CLI
+
+- `tsdku` commands of SPEC 7.3: `check`, `next`, `season`, `path`, `add`, `start`, `finish`, `abandon`, `pause`, `remove`, `back`, `set`, `stats`. Global options `--file`, `--recipes`, `--as-of`, `--json`, plus `--date` for the date of written lines.
+- Write commands append one canonical line. The line is validated against the whole file first and refused (exit 1) if it would be an error or an ignored line (`W_ALREADY_READING`, `W_NO_OPEN_READING`, `W_NOOP`). The file's line endings are kept.
+- `check` validates `tsundoku.txt` and, when present, `recipes.txt`; exit code 0 without errors, 1 with errors. Usage errors exit with 2.
+- `season` asks for the pace on an interactive terminal when there is no history; otherwise 500 pages per month. `drawn` recipes without a seed get a random one, printed so the draw can be repeated with `--seed`.
+- `stats(state, opts)` in core (SPEC 5): per-year books and readings, pages, abandoned, average ratings, pace, distributions, pool health.
+- End-to-end test with the built binary on a temp copy of the example file.
+
+### Milestone 5: Goodreads import
+
+- Dependency-free RFC 4180 CSV parser in core (`parseCsv`, `parseCsvRecords`): quoted fields with commas, doubled quotes and line breaks, CRLF, BOM.
+- `importGoodreads(csv, state, opts)`: column mapping of SPEC 6.2 by header name, exclusive shelves of SPEC 6.3 with a configurable map, HTML review cleanup, ISBN language heuristic, duplicates by ISBN or normalized author and title (in the file and inside the export), explicit ids with `-2`, `-3` suffixes. Returns the lines to append, opened by `; import goodreads DATE`, and a summary (added, merged, skipped by shelf, doubtful rows, warnings).
+- `tsdku import goodreads FILE [--dry-run] [--yes] [--shelves FILE]`: preview and summary, confirmation on a terminal, `--yes` otherwise. `--shelves` takes a JSON object such as `{"on-hold": "to-read"}`.
+- Synthetic fixture `packages/core/test/fixtures/goodreads.csv` covering every mapping row.
+- Interpretations:
+  - Books already in the file, and second editions inside the export, contribute only `=` lines for readings not yet recorded (same date). A `read` row without `Date Read` counts as recorded when the book already has a finished reading.
+  - `Read Count` and the review go together in the `=` note: `previous-reads:N / review`. For abandoned books the review becomes the note of `x`.
+  - When the id cannot be derived (for example, a title in a non-Latin script), the id is `gr-BOOKID`.
+  - Shelf names that are not valid tags have invalid characters replaced with `-` (`book club` becomes `#book-club`).
+  - A rating that does not fit `*1` to `*5` with two decimals is dropped and the row is listed as doubtful.
+  - Without a terminal, writing needs `--yes`.
+
+### Milestone 6: thematic lists
+
+- `&` events (SPEC 8.1) in the parser and the canonical writer: create, `+`, `-`, `=`, `@`, `x`, `^`, with notes. List ids have their own namespace.
+- State: `state.lists` (`ReadingList`), replayed with every other event by `(date, line)`. Partial `=` moves the listed ids to the front and keeps every member. New diagnostics `E_UNKNOWN_LIST`, `E_DUPLICATE_LIST`, `W_LIST_DUPLICATE`, `W_LIST_NOT_MEMBER`, `W_LIST_ARCHIVED`; `E_UNKNOWN_ID` and `W_NOOP` also apply to list lines.
+- `progress(list, state)`: done, reading, and to read by status, with a `done / total` label.
+- Engine: filter condition `list:ID` (membership is never missing data), `order: list ID`, the built-in `list` recipe, `withListFilter` for `--list`.
+- Starters: `starterFromConditions` (`--from`) and `starterFromRecipe` (`--from-recipe`), over every book except removed ones.
+- CLI: `--list ID` on `next`, `season` and `path` (`path --list ID` needs no `--recipe`); `tsdku list`, `list show`, `list new` (with `--from` or `--from-recipe`), `list add`, `remove`, `order`, `rename`, `archive`, `reopen`. List lines are validated before writing like other write commands. `check` now also counts lists.
+- Interpretations:
+  - Each book carries `lists`, the sorted ids of the lists it belongs to (derived field, not in SPEC 3.4), used by the `list:` filter.
+  - A second create line is the duplicate in file order, as for book ids.
+  - Write commands refuse lines that would be partly ignored (`W_LIST_DUPLICATE`, `W_LIST_NOT_MEMBER`), and allow member ops on archived lists with the `W_LIST_ARCHIVED` warning.
+  - `--from` ordering: missing years go last; unknown `addedOn` sorts first, as in event ordering.
+  - `list new --from-recipe` ignores the recipe's `rereads:` directive, since SPEC 8.6 only mentions its filters.
+  - Mid-line `" | "` is refused in list titles and in `--note` for list commands.
+
+### Milestone 7: statistics v2
+
+- `statsV2(state, inRange)` in core, included in `stats()` as `v2` (SPEC 5.1): monthly breakdown, rating distribution in 0.5 buckets (at or below), days to finish and pages per day (median and mean), abandon rate and rereads per year, top 10 authors, pile age buckets with the 10 oldest books, progress of open lists. Arrays are chart-ready (`{ key, value }` or `{ period, ... }`).
+- `yearInReview(state, year)`: books and readings, pages, average rating, highest rated (4.5 or more), longest and shortest, first and last, authors read for the first time, languages, lists completed.
+- CLI: `tsdku stats --month YYYY-MM` and `--review YYYY`, with `--json`.
+- Synthetic fixture `packages/core/test/fixtures/stats.txt` with hand-computed values, including a reread, an abandoned book, a reading without start date and decimal ratings.
+- Interpretations:
+  - `--month` and `--year` limit the reading-based metrics; pile age, lists, distributions and pool health always describe the state at `asOf`. `--month` wins over `--year`.
+  - Days to finish and pages per day use finished readings only; pages per day skips books without a page count.
+  - Pile age buckets count whole calendar months since `addedOn`.
+  - Average rating in the year in review is the mean of every rating given that year.
+  - A list is completed in the year when its last current member reached its first finished reading in that year; membership history is not considered.
+
+### Milestone 8: metadata
+
+- New package `@zeruhur/tsundoku-metadata` (`packages/metadata`), the only package with network access. Every function takes an injected `fetch`.
+  - Providers: Open Library (edition, author records, work year from `search.json?isbn=`, falling back to the work record; search) and Google Books (`volumes` by ISBN and by `intitle:`/`inauthor:`, optional API key).
+  - `lookupIsbn`: providers in order, merged field by field with the provider of each value. Google Books `publishedDate` is used for the year only when Open Library has none, and is marked uncertain.
+  - `searchBooks`: both providers, candidates with the same ISBN-13 merged, ranked by exact normalized title, then author surname, then provider order.
+  - MARC to ISO 639-1 language map, `isStrongMatch`, `enrich`/`planEnrich` (one `@` line per book with only the missing fields), `throttle`, `withCache` (200 and 404 answers, 30 days), `withHeaders`, cover resolver (`coverSources`, `coverCreditLine`, `placeholderCover`).
+- Core: `cover:URL` token (https only) on `+` and `@`, `-cover` removal on `@`, `Book.cover`. Canonical position: after `asin`, before tags.
+- CLI: `tsdku lookup ISBN`, `lookup "TEXT" [--title] [--author]`, `add --isbn ISBN [tokens]`, `add --search "TEXT" [tokens]` (pick on a terminal), `enrich [--filter] [--only] [--dry-run] [--yes]` with one-by-one confirmation (yes, no, skip all). Requests run one at a time with a pause (`--delay SECONDS`, default 1), responses are cached on disk in the user cache folder for 30 days (`--no-cache`, `TSDKU_CACHE_DIR`), a descriptive User-Agent is sent, `GOOGLE_BOOKS_API_KEY` is used when set. Without network: a clear message and exit code 3.
+- Fixtures: Open Library responses recorded from the live API. Google Books refused keyless requests from the recording machine (HTTP 429, daily quota 0), so its fixtures are synthetic, in the documented shape, and marked as such; `packages/metadata/scripts/record-fixtures.mjs` records real ones with a key, and a test parses any recorded file.
+- Interpretations:
+  - Open Library search results give no ISBN (a work lists many editions) and a language only when the work has exactly one.
+  - ISBN lookups count as strong matches for `enrich --yes`; title searches need the same normalized title and an author with the same surname. Name order matters: "Sōseki Natsume" does not match "Natsume Soseki".
+  - `add --isbn`: tokens given on the command line win over looked-up values of the same kind. `add --search` needs a terminal.
+  - `enrich` appends each accepted line immediately, so an interrupted run can be started again. Without a terminal it needs `--yes` or `--dry-run`.
+- Google Books fixtures recorded from the live API (with a key) and used by the tests for the exact queries they were recorded with; the parser read every recorded volume unchanged. Synthetic files remain only for queries that were not recorded.
+- Metadata requests are retried after network errors and server errors (3 retries, after 2, 5 and 10 seconds), since connections to Open Library can take longer than Node's 10-second connect timeout. A 429 is not retried; when `GOOGLE_BOOKS_API_KEY` is not set, the message says so.
+- `enrich` fixes after a run on a real library (SPEC 9.4 updated):
+  - Search terms drop parts in parentheses (Goodreads series, "Italian Edition") and search syntax characters: Open Library returned nothing, or failed, for titles such as "The Laran Gambit (Darkover)".
+  - When no provider knows a book's ISBN, `enrich` falls back to a title search, which still needs a strong match.
+  - Values come from all strong matches: ISBN, language and pages together from the first one that is an edition; the language never from a work-level search result; the year preferably from a work year.
+  - "Not found" names the providers that failed; a book found without values for its missing fields is reported as "nothing new".
+- `tsdku config`: settings in the user config folder (`%APPDATA%\tsundoku\config.json` on Windows), outside any repository. `config set google-books-key` asks for the key when it is not given, so it stays out of the shell history; `config` shows whether it is set without printing it; `config unset` removes it. `GOOGLE_BOOKS_API_KEY`, when set, wins over the file. `TSDKU_CONFIG` overrides the file path.
+- `enrich` on a terminal offers each doubtful book's candidates, numbered with their record links: pick one to write its `@` line (only missing fields, language only from an edition), `n` for none, `s` to skip all doubtful books. Never with `--yes` or `--dry-run`. SPEC 9.4 updated.
+- Goodreads import language heuristic (SPEC 6.2 updated): a language marker in the title, such as "(Italian Edition)", wins over the ISBN prefix; Amazon Publishing prefixes (978-1-503, 978-1-542, 978-1-4778, 978-1-61218) give no language instead of `en`, since they are used for books in many languages.

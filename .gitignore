@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+
+# real personal data, never commit
+local/
+
+# starter bundle
+tsundoku-spec.zip

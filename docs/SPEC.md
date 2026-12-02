@@ -1,0 +1,827 @@
+# Tsundoku: Specification v0.1
+
+Status: draft, ready for implementation. Date: 2026-12-02.
+
+Tsundoku answers one question: **what should I read now, and over the next months?** It keeps a reading log, keeps the pool of candidate books, and generates reading lists from rules declared in recipes.
+
+- Project name: **Tsundoku**
+- npm package: `@zeruhur/tsundoku`
+- CLI command: `tsdku`
+
+The keywords of the notation are in English. Titles, notes and tags can be in any language.
+
+---
+
+## 1. Principles
+
+1. **The text file is the single source of truth.** One file, `tsundoku.txt`, holds the pool and the reading log. No database, no login.
+2. **Append-only.** Every action appends one line. State is derived by replaying the whole file. Hand-editing an existing line is allowed but is not the normal flow.
+3. **Two entry points.** Users write to the file with any text editor, or through the GUI. The GUI has no data of its own: it reads the file and appends lines.
+4. **Dates order events, not file position.** After a git merge, lines can be out of order; the derived state must not change.
+5. **Incomplete data is allowed.** A missing field makes a book neutral with respect to a rule; it never excludes it.
+6. **Rereads are a choice.** A finished book leaves the pool and comes back only through an explicit action.
+
+### Files
+
+| File | Content |
+| --- | --- |
+| `tsundoku.txt` | Pool, reading log, pauses, rereads |
+| `recipes.txt` | Recipes for list generation |
+| `.gitattributes` | `tsundoku.txt merge=union` |
+
+---
+
+## 2. Notation grammar
+
+Every line is an event: an operator, a date, a book id, then fields. Segments are separated by ` | ` (space, pipe, space). The last optional segment is always a free-text note.
+
+### 2.1 Operators
+
+| Op | Meaning | Form |
+| --- | --- | --- |
+| `+` | Add a book to the pool | `+ [DATE] [[id]] Author \| Title [\| tokens] [\| note]` |
+| `@` | Update a book's attributes | `@ DATE id tokens... [\| note]` |
+| `>` | Start a reading | `> DATE id [\| note]` |
+| `=` | Finish a reading | `= DATE id [*rating] [\| note]` |
+| `x` | Abandon a reading | `x DATE id [\| reason]` |
+| `-` | Remove from the pool, for a period or for good | `- DATE id [pause:DURATION] [\| reason]` |
+| `^` | Put a read or removed book back in the pool | `^ DATE id [\| reason]` |
+| `&` | Thematic list event (see section 8) | `& DATE list-id ...` |
+| `;` | Comment, ignored by the parser | `; text` |
+
+Blank lines are ignored. Leading and trailing whitespace is trimmed.
+
+On a `+` line, the third segment is always tokens and the fourth is always the note. To write a note without tokens, leave the third segment empty: `+ 2026-12-02 Calvino | Le città invisibili | | a gift from Anna`.
+
+Pause uses `-`, not `~`, so it never collides with character tokens.
+
+### 2.2 Fields
+
+- **DATE**: `YYYY-MM-DD`, a valid calendar date. Required on every event line except `+`. A `+` without a date means "added on an unknown date"; for ordering, unknown dates sort before every known date.
+- **id**: lowercase ASCII letters, digits and `-`, 3 to 16 characters, matching `^[a-z0-9][a-z0-9-]{2,15}$`. Unique in the file. Written in square brackets on `+` only, bare on every other line.
+- **Derived id**: if a `+` has no id, the system derives one:
+  1. take the last word of the first author's name;
+  2. take the first word of the title that is not a stopword (stopword list: `il lo la i gli le l un uno una di del della the a an of`);
+  3. fold both to ASCII lowercase, strip non `[a-z0-9]` characters, join with `-`, truncate to 16 characters.
+  Example: `Calvino | Le città invisibili` gives `calvino-citta`. If the derived id collides with an existing id, the line is an error and the user must give an explicit id.
+- **Author**: free text. Several authors are separated by ` & `.
+- **Title**: free text, may contain any character except the sequence ` | `.
+- **Rating**: `*` followed by a number from 1 to 5 with up to two decimals (`*4`, `*3.5`, `*3.25`). Regex: `^\*([1-4](\.\d{1,2})?|5(\.0{1,2})?)$`. Optional.
+- **DURATION**: an integer followed by `d`, `w`, `m` or `y` (days, weeks, calendar months, years). Example: `pause:3m`.
+
+### 2.3 Attribute tokens
+
+On `+` and `@` lines, tokens are separated by spaces, in any order. The token type is recognized by its shape.
+
+| Token | Example | Meaning |
+| --- | --- | --- |
+| Pages | `164p` | Page count. Regex `^\d+p$` |
+| Language | `it`, `en` | ISO 639-1 code. Regex `^[a-z]{2}$` |
+| Year | `year:1969` | Year of first publication of the work |
+| Status | `owned`, `wanted`, `?` | Availability (see below) |
+| Acquisition route | `via:buy`, `via:library`, `via:friend` | Only meaningful with `wanted`. Free value after `via:` |
+| Loan | `loan:library` | Book currently on loan, with its source. Free value after `loan:` |
+| Due date | `due:2027-01-15` | Due date of the current loan. Only meaningful with `loan:` |
+| ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13, hyphens ignored, stored normalized |
+| ASIN | `asin:B000FBJCJQ` | Amazon identifier, stored as is |
+| Cover | `cover:https://...` | Manual cover URL, `https` only (section 9.5) |
+| Tag | `#essay` | Free tag. Regex `^#[\p{L}\p{N}_-]+$` |
+| Character | `~light`, `~dense`, `~escape`, `~reflective` | Manual character axes |
+| Tag removal | `-#essay` | Only on `@` |
+| Character removal | `-~dense` | Only on `@` |
+| Cover removal | `-cover` | Only on `@` |
+
+**Status** is a single value. Exactly one of: `owned`, `wanted`, `loan:SOURCE`, `?` (unknown). A new status token replaces the previous one. When the status changes away from `wanted`, `via:` is cleared. When the status changes away from `loan:`, `due:` is cleared.
+
+**Character axes** are two pairs of opposites: `light` / `dense` and `escape` / `reflective`. Setting one side of a pair removes the other side.
+
+An `@` updates only the tokens it contains. Unknown tokens produce a warning and are kept as raw strings on the book (`unknownTokens`), so a future version can interpret them.
+
+### 2.4 Full example
+
+```
+; pile
++ 2025-01-10 [citinv] Calvino | Le città invisibili | 164p it year:1972 owned isbn:9788804668237 #fiction ~light ~reflective
++ 2026-11-02 [braudel] Braudel | Il Mediterraneo | 1200p it wanted via:buy #history ~dense
++ 2026-11-15 [lefthand] Le Guin | The Left Hand of Darkness | 320p en year:1969 wanted via:library #scifi
+
+; log
+> 2025-02-01 citinv
+= 2025-02-15 citinv *4 | first read, a bit cold
+@ 2026-11-20 braudel owned | bought used
+@ 2026-11-22 lefthand loan:library due:2027-01-15
+> 2026-11-24 braudel
+x 2026-11-25 braudel | too dense right now
+- 2026-11-26 braudel pause:3m
+^ 2026-10-30 citinv | want to go back to it
+> 2026-11-03 citinv
+= 2026-11-20 citinv *4.5 | now I get it, the thin cities
+```
+
+Note that the `^` line is out of date order in the file. This is valid: events are applied by date.
+
+---
+
+## 3. State derivation
+
+### 3.1 Ordering
+
+1. Parse every line. Keep its line number.
+2. Collect the `+` lines first to build the id table (an event may refer to an id whose `+` comes later in the file).
+3. Sort all events by `(date, lineNumber)`. Unknown dates (only possible on `+`) sort first.
+4. Apply events in that order to each book's state machine.
+
+### 3.2 Book states
+
+| State | In the pool? | Entered by |
+| --- | --- | --- |
+| `available` | yes | `+`, `^`, `x`, end of a pause |
+| `reading` | no | `>` |
+| `read` | no | `=` |
+| `paused` | no, until the end date | `- ... pause:N` |
+| `removed` | no | `-` without duration |
+
+### 3.3 Transition rules
+
+| Event | Allowed from | Effect | Otherwise |
+| --- | --- | --- | --- |
+| `>` | any state except `reading` | opens a reading; state `reading`. From `read` it is a reread decided on the spot | from `reading`: warning `W_ALREADY_READING`, line ignored |
+| `=` | `reading` | closes the open reading as `finished`; state `read` | from any other state: allowed, records a finished reading with unknown start date (used by import and by memory) |
+| `x` | `reading` | closes the open reading as `abandoned`; state `available` | otherwise: warning `W_NO_OPEN_READING`, line ignored |
+| `-` with `pause:` | `available`, `paused` | state `paused` until `date + duration`; a second pause replaces the end date | from `reading`, `read`, `removed`: error `E_INVALID_TRANSITION`, line ignored |
+| `-` without duration | `available`, `paused` | state `removed` | as above |
+| `^` | `read`, `removed` | state `available` | from other states: warning `W_NOOP`, line ignored |
+| `@` | any state | updates attributes only | |
+
+Several books can be `reading` at the same time.
+
+A pause ends on its own: on and after the end date, the book is `available` with no new line needed. State is always computed relative to a reference date (`asOf`, default: today).
+
+### 3.4 Derived data per book
+
+```ts
+interface Book {
+  id: string;
+  author: string[];          // split on " & "
+  title: string;
+  addedOn: string | null;    // ISO date or null if unknown
+  pages?: number;
+  language?: string;
+  year?: number;
+  status: 'owned' | 'wanted' | 'loan' | 'unknown';
+  via?: string;              // when status = wanted
+  loanSource?: string;       // when status = loan
+  due?: string;              // when status = loan
+  isbn?: string;
+  asin?: string;
+  tags: string[];
+  character: { weight?: 'light' | 'dense'; tone?: 'escape' | 'reflective' };
+  unknownTokens: string[];
+  state: 'available' | 'reading' | 'read' | 'paused' | 'removed';
+  pausedUntil?: string;
+  readings: Reading[];       // in date order
+  notes: { date: string | null; line: number; text: string }[];
+}
+
+interface Reading {
+  start: string | null;      // null when "=" had no preceding ">"
+  end: string | null;        // null while open
+  outcome: 'open' | 'finished' | 'abandoned';
+  rating?: number;
+  note?: string;
+}
+```
+
+Computed helpers: `finishedCount`, `abandonedCount`, `lastFinished` (date), `lastRating`, `isReread` (`available` and `finishedCount >= 1`).
+
+Rereads have no separate structure: they are several `>` / `=` pairs on the same id. Partial rereads are out of scope for v0.1.
+
+### 3.5 Validation
+
+The validator (`tsdku check`) reads the file and reports problems per line. It never modifies the file.
+
+| Code | Level | Case | Effect |
+| --- | --- | --- | --- |
+| `E_SYNTAX` | error | line does not match any operator form | line ignored |
+| `E_DATE` | error | invalid date | line ignored |
+| `E_UNKNOWN_ID` | error | event refers to an id with no `+` | line ignored |
+| `E_DUPLICATE_ID` | error | second `+` with the same id, or derived id collision | line ignored |
+| `E_INVALID_TRANSITION` | error | see 3.3 | line ignored |
+| `E_RATING` | error | rating out of range or malformed | line ignored |
+| `W_ALREADY_READING` | warning | `>` on a book already `reading` | line ignored |
+| `W_NO_OPEN_READING` | warning | `x` with no open reading | line ignored |
+| `W_NOOP` | warning | `^` on a book that is not `read` or `removed` | line ignored |
+| `W_UNKNOWN_TOKEN` | warning | token not recognized | token kept as raw |
+| `W_LOAN_OVERDUE` | warning | `due:` date is before `asOf` and the book is not `read` | none |
+
+Message format, one per line:
+
+```
+line 42: error E_UNKNOWN_ID: unknown id "citimv" (did you mean "citinv"?)
+```
+
+"Did you mean" uses the closest existing id by Levenshtein distance, when the distance is 2 or less.
+
+Exit code of `tsdku check`: `0` with no errors, `1` with at least one error. Warnings do not change the exit code.
+
+---
+
+## 4. Engine and recipes
+
+The engine takes the `available` books, filters them, scores each one and builds a queue according to the chosen recipe and the current mood.
+
+### 4.1 Engine steps
+
+1. **Pool**: all books in state `available` at `asOf`.
+2. **Filters**: drop books that fail the recipe's filters. Handle rereads according to the `rereads` directive.
+3. **Score**: every book starts at 1. Every active weight multiplies it by a factor.
+4. **Mood**: the chosen mood terms multiply the score again.
+5. **Selection**: the recipe's mode decides the candidate order.
+6. **Sequence**: build the queue one book at a time. At each step, take the first candidate in order that satisfies all sequence rules. If no candidate satisfies them, drop the weakest rule (the last declared one still active) and try again. Report every dropped rule in the output.
+
+### 4.2 Selection modes
+
+| Mode | Order | Typical use |
+| --- | --- | --- |
+| `ordered` | By a fixed key (`year`, `added`, `pages`) or a manual list of ids. Ties broken by id | Paths, cycles, series |
+| `weighted` | By score, descending. Ties broken by `addedOn` ascending, then id | Reasoned, repeatable choices |
+| `drawn` | Weighted random sampling without replacement (Efraimidis-Spirakis: key = `u^(1/score)`, sort descending) | Surprise. With `seed:` it is repeatable |
+
+The PRNG must be seedable and deterministic across platforms (for example mulberry32 seeded from a 32-bit hash of the seed string). Without `seed:`, use a random seed and print it, so the user can reproduce the draw.
+
+### 4.3 Weights
+
+A recipe activates a weight with a factor and an optional duration. Defaults:
+
+| Weight | Rule | Default factor | Default duration |
+| --- | --- | --- | --- |
+| `loan-due` | status `loan` and `due` within the duration from `asOf`, or overdue: multiply by factor | x3 | 1m |
+| `age` | multiply by `min(1 + 0.1 * yearsInPool, factor)`. Books with unknown `addedOn` get 1 | x2 (cap) | |
+| `recent-author` | any author of the book has a finished reading within the duration: multiply by factor | x0.5 | 6m |
+| `recent-abandon` | this book was abandoned within the duration: multiply by factor | x0.3 | 6m |
+| `reread` | only for rereads whose last finished reading is older than the duration: multiply by `lastRating / 3` (no rating: 1). Rereads inside the duration: 1 | uses rating | 2y |
+| `status` | `owned` x1, `loan` x1.5, `wanted` x0.5, `unknown` x1 | per status | |
+
+A book missing the data a weight needs gets factor 1 for that weight.
+
+The weight defaults are provisional and must live in one config object, so they can be tuned after real use.
+
+### 4.4 Rereads
+
+A book is a reread when it is `available` and has at least one finished reading. The recipe declares how to treat rereads:
+
+- `rereads: exclude` (default)
+- `rereads: allow`
+- `rereads: quota 1/5`: at most one reread in any five consecutive queue positions
+
+### 4.5 Mood
+
+Mood is chosen at generation time and is never stored in the file. Every term multiplies matching books by 2 and opposite books by 0.5. Neutral books (no data for that axis) stay at 1. Several terms combine by multiplication.
+
+| Term | Opposite | Source |
+| --- | --- | --- |
+| `light` | `dense` | manual `~` token |
+| `escape` | `reflective` | manual `~` token |
+| `short` | `long` | pages below 250 / 250 or more |
+| `familiar` | `new` | familiar = the book has a finished reading, or any of its authors has a finished reading of another book |
+
+### 4.6 Capacity
+
+- **Pace** = sum of pages of readings finished in the window, divided by the window length in months. Default window: 6 months, changed with `--window` (for example `3m`, `12m`).
+- Readings without page count use the median page count of the pool.
+- If the window has no finished reading with a page count, there is no history: the CLI asks for a pace interactively; in non-interactive mode, or if the user gives no value, use 500 pages per month.
+- A `season` queue of N months adds books until the cumulative page count reaches or exceeds `pace * N`. The book that crosses the threshold is included.
+
+### 4.7 Three ways to use it
+
+| Command | Result |
+| --- | --- |
+| `tsdku next [--recipe NAME] [--list ID] [--mood TERM...]` | 3 candidates to choose from |
+| `tsdku season DURATION [--recipe NAME] [--mood TERM...] [--window DURATION]` | A queue sized on the reading pace |
+| `tsdku path --recipe NAME` | A list in the declared order, with no capacity limit |
+
+Without `--recipe`, the built-in `default` recipe is used:
+
+```
+[default]
+mode: weighted
+rereads: exclude
+weight: loan-due
+weight: recent-author
+weight: recent-abandon
+weight: status
+```
+
+The queue is never stored in the file. It is regenerated every time from the current state.
+
+### 4.8 Recipe file format
+
+File `recipes.txt`. One block per recipe, opened by the name in square brackets. One directive per line. `;` starts a comment. Recipe names follow the same pattern as ids.
+
+```
+[clear-the-pile]
+mode: drawn
+filter: owned
+rereads: exclude
+weight: age x2
+weight: recent-author x0.5 12m
+sequence: no-consecutive #essay
+sequence: alternate language
+
+[slow-winter]
+mode: weighted
+filter: pages>300
+filter: ~reflective, #classic
+rereads: quota 1/4
+weight: loan-due x3
+
+[le-guin-path]
+mode: ordered
+filter: author:"Le Guin"
+order: year
+```
+
+Directives:
+
+| Directive | Values | Notes |
+| --- | --- | --- |
+| `mode:` | `ordered`, `weighted`, `drawn` | required |
+| `filter:` | conditions | several `filter:` lines are combined with AND. Inside one line, conditions separated by `,` are combined with OR. Prefix `!` negates a condition |
+| `rereads:` | `exclude`, `allow`, `quota N/M` | default `exclude` |
+| `weight:` | `NAME [xFACTOR] [DURATION]` | omitted values take the defaults in 4.3 |
+| `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` | `every N COND`: at least one COND book in every N consecutive positions |
+| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID` | only for `ordered` |
+| `seed:` | any string | only for `drawn` |
+
+Filter conditions:
+
+| Condition | Example |
+| --- | --- |
+| tag | `#essay` |
+| character | `~dense` |
+| status | `owned`, `wanted`, `loan`, `?` |
+| language | `lang:it` |
+| author (substring, case-insensitive) | `author:"Le Guin"` |
+| pages | `pages<300`, `pages>300` |
+| added before / after | `added<2024-01-01`, `added>2024-01-01` |
+| reread | `reread` |
+| member of a thematic list (section 8) | `list:wolves` |
+
+Note: language in filters uses `lang:` to avoid ambiguity with other two-letter words.
+
+Recipe errors (unknown directive, unknown weight, malformed condition) are reported like notation errors, with the line number in `recipes.txt`.
+
+---
+
+## 5. Statistics
+
+Statistics always separate **books** (distinct works) and **readings** (events). A reread counts as a reading, not as a new book.
+
+| Metric | Books | Readings |
+| --- | --- | --- |
+| Finished per year | works with at least one finished reading in that year | all `=` in that year |
+| Pages per year | not computed | sum of pages of every finished reading |
+| Average rating | last rating of each work | mean of all ratings |
+| Abandoned | works abandoned at least once | all `x` |
+
+Other views:
+
+- Monthly pace (pages finished), the same used for capacity.
+- Distribution by language, tag and status.
+- Pool health: number of `available` books, mean time in pool, loans due in the next 30 days, pauses ending soon.
+
+`tsdku stats [--year YYYY] [--json]`.
+
+### 5.1 Statistics v2
+
+Added on top of the metrics above. All computed in core, with a `--json` output shaped for charts (arrays of `{ key, value }` or `{ period, ...values }`, sorted by key).
+
+| Metric | Definition |
+| --- | --- |
+| Monthly breakdown | for each `YYYY-MM`: finished readings, pages finished, abandoned readings |
+| Rating distribution | count of ratings per 0.5 bucket from 1 to 5; a rating goes to the bucket at or below it (`3.25` goes to `3`) |
+| Days to finish | for readings with both start and end: `end - start + 1` days; report median and mean |
+| Pages per day | for the same readings: pages divided by days to finish; report median and mean |
+| Abandon rate | per year: abandoned / (finished + abandoned) |
+| Rereads | per year: finished readings that are not the first finished reading of their book |
+| Top authors | top 10 by finished readings, ties broken by pages; each author of a book counts |
+| Pile age | `available` books with a known `addedOn`, in buckets: under 6 months, 6 to 12 months, 1 to 2 years, 2 to 5 years, over 5 years; plus the 10 oldest |
+| List progress | for each open list: done, reading, to read (8.3) |
+
+**Year in review** (`tsdku stats --review YYYY`): books and readings finished, pages, average rating, the highest rated books (rating 4.5 or more, at most 10), the longest and the shortest book, the first and the last finished reading, number of authors read for the first time that year, languages, lists completed that year (all members done, at any point in the year).
+
+CLI: `tsdku stats [--year YYYY] [--month YYYY-MM] [--review YYYY] [--json]`.
+
+---
+
+## 6. Goodreads import
+
+The importer reads the Goodreads CSV export and produces notation lines. It never modifies existing lines: it appends a block at the end of the file, opened by `; import goodreads YYYY-MM-DD`. Before writing, it shows a preview and a summary. `--dry-run` shows the preview only.
+
+The mapping was checked against a real export (2026-12-02, 1665 rows, 23 columns).
+
+### 6.1 CSV format
+
+- Encoding UTF-8, possibly with BOM. Use a real CSV parser: reviews contain commas, quotes and newlines.
+- Columns: `Book Id, Title, Author, Author l-f, Additional Authors, ISBN, ISBN13, My Rating, Publisher, Binding, Number of Pages, Year Published, Original Publication Year, Date Read, Date Added, Bookshelves, Bookshelves with positions, Exclusive Shelf, My Review, Spoiler, Private Notes, Read Count, Owned Copies`.
+- Match columns by header name, not by position.
+
+### 6.2 Column mapping
+
+| Goodreads column | Notation | Notes |
+| --- | --- | --- |
+| `Author` | Author | Main author only |
+| `Additional Authors` | ignored | Mostly translators and editors, not co-authors |
+| `Title` | Title | Series in parentheses stays in the title. Replace any ` \| ` with ` / ` |
+| `ISBN13`, else `ISBN` | `isbn:` | Values arrive as `="9788822780775"`: strip `=` and quotes. Empty or `=""` means no ISBN |
+| `Number of Pages` | `Np` | |
+| `Original Publication Year` | `year:` | |
+| `Date Added` | date of `+` | Format `YYYY/MM/DD`, convert to `YYYY-MM-DD` |
+| `Date Read` | date of `=` | If empty: use `Date Added` and add the note `read date unknown` |
+| `My Rating` | `*N` | `0` = no rating. `4.0` becomes `*4`. Decimals are kept (`*3.25`) |
+| `Bookshelves` | `#tag` | Excluding the names of exclusive shelves (see 6.3) |
+| `Owned Copies` | status | `> 0`: `owned`. `0` and the book is not read: `wanted`. Otherwise `?` |
+| `My Review` | note of `=` | HTML: strip tags, replace `<br/>` and block tags with ` / `, decode entities, collapse whitespace |
+| `Read Count` | note `previous-reads:N` | Only when greater than 1, with N = Read Count minus 1 |
+| `Title`, then `ISBN13` prefix | language | Optional heuristic, on by default. A language marker in the title wins: `(Italian Edition)` gives `it`, `(English Edition)` `en`, likewise Spanish, French, German, Portuguese. Otherwise the ISBN prefix: `97888` gives `it`; `9780` and `9781` give `en`, except Amazon Publishing prefixes (`978-1-503`, `978-1-542`, `978-1-4778`, `978-1-61218`), which are used for books in many languages and give no language; else no language |
+
+Unused columns: `Book Id`, `Author l-f`, `Publisher`, `Binding`, `Year Published`, `Bookshelves with positions`, `Spoiler`, `Private Notes`.
+
+### 6.3 Exclusive shelves
+
+Goodreads allows custom exclusive shelves. The mapping is configurable (a JSON or CLI option); these are the defaults.
+
+| Shelf | Rows in test export | Lines produced |
+| --- | --- | --- |
+| `read` | 1283 | `+` and `=` |
+| `to-read`, `tbr` | 163 | `+` |
+| `someday` | 91 | `+` with `#someday` |
+| `reference` | 49 | skipped: not imported, counted in the summary (not a reading candidate) |
+| `bundle` | 46 | skipped: not imported, counted in the summary |
+| `gave-up-on`, `not-finished` | 27 | `+`, `>` and `x` (dates: `Date Read` if present, else `Date Added`) |
+| `wishlist` | 3 | `+` with `wanted` |
+| `currently-reading` | 3 | `+` and `>`, start date = import date |
+| any other shelf | | `+`, and a warning in the summary |
+
+### 6.4 Known limits
+
+- Language is not in the export: it only comes from the ISBN heuristic. Books with no ISBN (230 in the test export) have no language.
+- ASIN is not in the export, not even for Kindle editions.
+- Character axes are not in the export: books stay neutral to mood.
+- A current loan cannot be told apart from an owned book: fix by hand with `@`.
+- Real co-authors are mixed with translators in `Additional Authors`, so they are lost. Add them by hand.
+- For past rereads only the last date is exported. Statistics count only dated readings; `previous-reads` stays as information in the note.
+
+### 6.5 Duplicates
+
+Before writing, the importer looks up each book in the existing file and inside the export itself:
+
+1. same normalized ISBN;
+2. otherwise same normalized author and title (lowercase, accents and punctuation removed, series in parentheses removed, whitespace collapsed).
+
+A book already in the file produces no new `+`. If Goodreads has readings the file lacks, the importer proposes only the missing `=` lines. If the export contains the same work in two editions (5 cases in the test export), the rows become one id with the readings of both. The final summary lists added, merged, skipped (including rows on skipped shelves) and doubtful rows.
+
+### 6.6 Id generation on import
+
+The importer always writes explicit ids, derived with the rule in 2.2. On collision, append `-2`, `-3` and so on (truncating the base so the total stays within 16 characters).
+
+---
+
+## 7. Architecture
+
+A TypeScript core, two interfaces that use it, a private GitHub repository as storage and sync.
+
+| Component | Role | Environment |
+| --- | --- | --- |
+| `core` | parser, state, validator, engine, recipes, statistics, Goodreads import, line writer | pure TypeScript, no Node or browser APIs |
+| `metadata` | providers, lookup, search, enrich, cover URLs (section 9); the only package that uses the network, through an injected `fetch` | TypeScript, Node and browser |
+| `cli` | commands on a local clone of the repository | Node |
+| `pwa` | GUI for desktop and phone | browser, installable |
+| data repository | `tsundoku.txt`, `recipes.txt`, `.gitattributes` | GitHub, private |
+
+### 7.1 Core API (indicative)
+
+```ts
+parse(text: string): ParseResult                 // lines, events, diagnostics
+derive(parsed: ParseResult, asOf?: string): State // books, diagnostics
+parseRecipes(text: string): RecipeSet
+generate(state: State, recipe: Recipe, opts: {
+  kind: 'next' | 'season' | 'path';
+  mood?: MoodTerm[];
+  months?: number;
+  window?: Duration;
+  seed?: string;
+  asOf?: string;
+}): GenerateResult                               // queue, scores, dropped rules, seed used
+stats(state: State, opts?): Stats
+importGoodreads(csv: string, existing: State, opts?): ImportResult // lines to append, summary
+formatLine(event: Event): string                 // canonical line writer
+progress(list: ReadingList, state: State): ListProgress // section 8.3
+```
+
+All functions are pure. `asOf` is always injectable, for tests.
+
+### 7.2 Canonical line writer
+
+Lines written by the CLI or the PWA follow one canonical form:
+
+- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, language, year, status, via/loan, due, isbn, asin, tags, character.
+- Empty trailing segments are omitted.
+- Event lines: `OP DATE id tokens | note`.
+
+Hand-written lines do not need to be canonical.
+
+### 7.3 CLI
+
+Commands for v0.1:
+
+| Command | Action |
+| --- | --- |
+| `tsdku check` | validate `tsundoku.txt` and `recipes.txt` |
+| `tsdku next` | 3 candidates |
+| `tsdku season DURATION` | queue for a period |
+| `tsdku path --recipe NAME` | ordered list |
+| `tsdku add "Author \| Title" [tokens]` | append a `+`, print the id |
+| `tsdku start ID` | append `>` |
+| `tsdku finish ID [--rating N] [--note TEXT]` | append `=` |
+| `tsdku abandon ID [--note TEXT]` | append `x` |
+| `tsdku pause ID DURATION` | append `- ... pause:` |
+| `tsdku remove ID` | append `-` |
+| `tsdku back ID` | append `^` |
+| `tsdku set ID tokens...` | append `@` |
+| `tsdku stats` | statistics |
+| `tsdku list ...` | thematic lists, see 8.7 |
+| `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
+| `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
+
+Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
+
+### 7.4 PWA
+
+Screens: Next, Pile, Reading, Lists, Log, Stats, Add. In v0.1 recipes are edited only as text.
+
+Writing to the repository:
+
+1. Read `tsundoku.txt` and its `sha` through the GitHub Contents API.
+2. Append the line and save with the same `sha`.
+3. If GitHub answers with a conflict (409 or 422 on `sha`), read the file again, append the line again and retry, up to 3 times.
+
+Offline: new lines wait in a local queue (IndexedDB) and are sent when the connection returns. The last version of the file is cached, so `next` works offline.
+
+Authentication: a GitHub fine-grained personal access token, limited to one repository, with Contents read and write permission. Pasted once in the PWA and kept in browser storage. No intermediate server.
+
+### 7.5 Git and conflicts
+
+- Local clones use `.gitattributes` with `tsundoku.txt merge=union`, so parallel appends never conflict.
+- The PWA does not merge: it handles conflicts with the read and retry loop above.
+- Line order after a merge does not matter, because state is computed by date.
+
+### 7.6 Metadata, covers and scanning
+
+- Metadata lookup, search, enrich and covers: see section 9.
+- **ASIN**: identifier and link only, no autofill.
+- **Barcode scanning** with the camera: the `BarcodeDetector` API where available, otherwise a JavaScript library such as ZXing. A scanned ISBN goes through the same lookup as `tsdku add --isbn`.
+
+---
+
+## 8. Thematic lists
+
+A thematic list is a curated, persistent, ordered set of books with a title and a note ("Wolves and men: history, ethology, myth"). The user decides which books are in it and in what order; the list exists also when nothing is being generated. A book can belong to several lists. A list can hold books not yet owned (`wanted` in the pool).
+
+Lists are different from tags and recipes: a recipe with `filter: #wolves` is a dynamic query, a list is a hand-curated selection. A filter or a recipe can be promoted to a list as a starter (8.6), after which the list is curated by hand.
+
+Lists live in `tsundoku.txt`, as events, like everything else. This keeps a single file for the PWA to write, keeps `merge=union` safe, and gives each list a history.
+
+### 8.1 Syntax
+
+Operator `&`, followed by a date and a list id. The sub-operators mirror the book operators.
+
+| Form | Meaning |
+| --- | --- |
+| `& DATE [list-id] Title [\| note]` | Create a list |
+| `& DATE list-id + id...` | Append books at the end, in the given order |
+| `& DATE list-id - id...` | Remove books from the list |
+| `& DATE list-id = id...` | Set the order (see 8.2) |
+| `& DATE list-id @ Title [\| note]` | Change title and, if given, note |
+| `& DATE list-id x [\| note]` | Archive the list |
+| `& DATE list-id ^ [\| note]` | Reopen an archived list |
+
+The sub-operator is the first token after the list id. Member ops (`+`, `-`, `=`) take one or more book ids separated by spaces, and an optional `| note`.
+
+Example:
+
+```
+& 2026-12-02 [wolves] Wolves and men | history, ethology, myth
+& 2026-12-02 wolves + lupi-tempo lupi-uomini lefthand
+& 2026-12-03 wolves - citinv
+& 2026-12-04 wolves = lupi-uomini lupi-tempo lefthand
+& 2026-12-20 wolves x | enough wolves for now
+```
+
+List ids follow the book id pattern (`^[a-z0-9][a-z0-9-]{2,15}$`) and live in a separate namespace: a list and a book can share an id. The list id is always explicit; it is never derived.
+
+### 8.2 Semantics
+
+List events are replayed with all other events, ordered by `(date, lineNumber)`.
+
+- `+`: appends each id at the end, in the given order. An id already in the list is skipped with warning `W_LIST_DUPLICATE`.
+- `-`: removes each id. An id not in the list is skipped with warning `W_LIST_NOT_MEMBER`.
+- `=`: the listed ids move to the front, in the given order; members not listed keep their relative order and follow them. So a partial `=` never drops a book by mistake. A listed id that is not a member is skipped with warning `W_LIST_NOT_MEMBER` (it is not added).
+- `@`: replaces the title; replaces the note only when a note is given.
+- `x`: the list becomes `archived`. `^`: it becomes `open` again. `x` on an archived list or `^` on an open list: warning `W_NOOP`, ignored.
+- Member ops on an archived list are applied, with warning `W_LIST_ARCHIVED`.
+- A book that leaves the pool (`-` removal) stays in its lists, shown with its state.
+
+Errors (line ignored, as in 3.5):
+
+| Code | Case |
+| --- | --- |
+| `E_SYNTAX` | malformed `&` line, unknown sub-operator, member op with no ids |
+| `E_UNKNOWN_LIST` | list id with no create line |
+| `E_DUPLICATE_LIST` | second create with the same list id |
+| `E_UNKNOWN_ID` | a member op names a book id with no `+`; the whole line is ignored |
+
+### 8.3 Derived data
+
+```ts
+interface ReadingList {
+  id: string;
+  title: string;
+  note?: string;
+  createdOn: string;
+  status: 'open' | 'archived';
+  archivedOn?: string;
+  members: string[];          // book ids, in list order
+}
+```
+
+Progress of a list, computed against the book states:
+
+- **done**: members with at least one finished reading, at any date (also before the list was created);
+- **reading**: members in state `reading`;
+- **to read**: all other members, split by status (`owned`, `loan`, `wanted`, `unknown`) so the user sees what still has to be obtained.
+
+Progress is shown as `done / total`, for example `3 / 8`.
+
+### 8.4 Engine integration
+
+- Filter condition `list:ID`: the book is a member of list ID. `!list:ID` negates it. Unlike other conditions, membership is never "missing data": a non-member always fails `list:ID`.
+- Order key `order: list ID` (mode `ordered`): books in the list order; books that are not members go last, ordered by id.
+- `tsdku next --list ID` adds the condition `list:ID` to the chosen recipe. Without `--recipe`, it uses the built-in `list` recipe:
+
+```
+[list]
+mode: ordered
+order: list ID
+rereads: exclude
+```
+
+  So by default `next --list wolves` proposes the first 3 available, unread members in list order. `season` and `path` accept `--list` the same way.
+
+### 8.5 Writer
+
+Canonical forms (7.2):
+
+- `& DATE [list-id] Title | note`
+- `& DATE list-id SUBOP id id id | note`
+
+### 8.6 Promoting a filter or a recipe to a starter
+
+```
+tsdku list new ID "Title" [--note TEXT] [--from "CONDITIONS"] [--from-recipe NAME]
+```
+
+- `--from` takes filter conditions in recipe syntax, as one `filter:` line (commas for OR, `!` to negate). It matches all books in any state except `removed`, ordered by `year`, then `addedOn`, then id. Missing data is neutral here as in recipes, except `list:` conditions.
+- `--from-recipe` applies the recipe's filters (all its `filter:` lines) to all books in any state except `removed`. Order: the recipe's `order:` when its mode is `ordered`, otherwise score descending as in `weighted` (no mood, no sequence rules, no capacity).
+- The command writes the create line, then one `+` line with the matching ids in that order. With no match, it writes only the create line and prints a warning.
+- The result is a snapshot: later books matching the same filter are not added automatically.
+
+A Goodreads shelf imported as a tag becomes a list with `tsdku list new wolves "Wolves" --from "#wolves"`.
+
+### 8.7 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku list` | open lists with progress; `--all` includes archived ones |
+| `tsdku list show ID` | members in order, with state, status and last reading |
+| `tsdku list new ID "Title" [options]` | create, optionally from a filter or recipe (8.6) |
+| `tsdku list add ID BOOK...` | append `& ... +` |
+| `tsdku list remove ID BOOK...` | append `& ... -` |
+| `tsdku list order ID BOOK...` | append `& ... =` |
+| `tsdku list rename ID "Title" [--note TEXT]` | append `& ... @` |
+| `tsdku list archive ID` / `tsdku list reopen ID` | append `& ... x` / `& ... ^` |
+
+Write commands are validated before writing, as the other write commands (no error lines, no ignored lines).
+
+### 8.8 PWA
+
+A Lists screen: open lists with progress; a list view with members in order and their state; drag to reorder writes one `=` line with the full new order; add a book to a list from the book view; create a list from the current Pile filter.
+
+---
+
+## 9. Metadata and covers
+
+Search and import data from public bibliographic databases by ISBN, title or author; fill missing fields of existing books; resolve covers for the GUI.
+
+Network access lives only in a separate package, `packages/metadata`, never in core. Every function takes an injected `fetch`, so the same code runs in the CLI (Node) and in the PWA (browser).
+
+### 9.1 Providers
+
+| Provider | Role | Endpoints | Notes |
+| --- | --- | --- | --- |
+| Open Library | primary | `https://openlibrary.org/isbn/{isbn}.json` (edition), then the work and author records; `https://openlibrary.org/search.json` with `title`, `author` or `q` | open, no key. Send a descriptive `User-Agent` from the CLI |
+| Google Books | secondary | `https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}`, `q=intitle:...+inauthor:...` | no key needed for light use; optional key in config. Better coverage of Italian editions |
+
+Not included: OPAC SBN (its APIs require a service account and an API key issued by ICCU to libraries) and commercial catalogues.
+
+Verify the field names of both providers against live responses before writing the parsers, and keep recorded responses as test fixtures.
+
+### 9.2 Candidate model
+
+```ts
+interface Candidate {
+  provider: 'openlibrary' | 'googlebooks';
+  title: string;
+  authors: string[];
+  year?: number;         // year of first publication of the work
+  pages?: number;        // of this edition
+  language?: string;     // ISO 639-1
+  isbn13?: string;
+  isbn10?: string;
+  coverUrl?: string;
+  sourceUrl: string;     // page of the record, for the user to check
+}
+
+interface Provider {
+  name: string;
+  byIsbn(isbn: string, fetch: typeof globalThis.fetch): Promise<Candidate[]>;
+  search(q: { title?: string; author?: string; text?: string }, fetch: typeof globalThis.fetch): Promise<Candidate[]>;
+}
+```
+
+Field rules:
+
+- **Language**: Open Library uses MARC codes (`/languages/ita`); map them to ISO 639-1 (`ita` to `it`, `eng` to `en`, `fre` to `fr`, `ger` to `de`, `spa` to `es`, `jpn` to `ja`, and so on). Unknown codes give no language.
+- **Year**: `year:` is the year of the work. Prefer Open Library's work year (`first_publish_year` or the work record). Google Books `publishedDate` is the edition date: use it only when Open Library has no year, and mark it as uncertain in the output.
+- **Pages**: from the edition. For search results, Open Library `number_of_pages_median` is acceptable.
+- **ISBN**: normalized, ISBN-13 preferred.
+
+**Lookup by ISBN** queries providers in order (Open Library, then Google Books) and merges the results field by field: for each field, the first provider that has a value wins. The output keeps the provider of each field.
+
+**Search** queries both providers, merges candidates with the same ISBN-13, and ranks them: exact normalized title match first, then author surname match, then providers in order.
+
+### 9.3 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku lookup ISBN` | show the merged record and its sources |
+| `tsdku lookup "TEXT" [--title T] [--author A]` | show up to 10 ranked candidates |
+| `tsdku add --isbn ISBN [tokens]` | look up, then append a `+` line with author, title, pages, language, year and ISBN, plus the given tokens; prints the id |
+| `tsdku add --search "TEXT" [tokens]` | search, let the user pick a candidate on a terminal, then as above |
+| `tsdku enrich [--filter "CONDITIONS"] [--only isbn,pages,year,lang] [--dry-run] [--yes]` | fill missing fields of existing books (9.4) |
+
+All network commands print the provider of each value. Without network, they fail with a clear message and exit code 3.
+
+### 9.4 Enrich
+
+For each book in scope (all books, or those matching `--filter`, in any state):
+
+1. Skip it if none of the selected fields is missing.
+2. If it has an ISBN: lookup by ISBN.
+3. Otherwise, or when no provider knows the ISBN: search by title and first author. Search terms drop parts in parentheses (series, "Italian Edition") and search syntax characters. Accept candidates only when they are **strong matches**: same normalized title (series in parentheses removed) and same author surname. Otherwise list the book as doubtful, with the top 3 candidates.
+4. Take values from the strong matches in rank order. ISBN, language and pages come together from the first strong match that is an edition (it has an ISBN), so values of different editions are not mixed. Missing pages can come from any strong match; the language only from an edition, never from a work-level search result. The year prefers a work year over an edition date.
+5. Propose one `@` line that adds only the missing fields. Never overwrite an existing value.
+
+On a terminal, each proposal is confirmed one by one (yes / no / skip all), and for each doubtful book the user can pick one of its candidates by number (or none, or skip all doubtful books); a picked candidate follows the same rules as a strong match (only missing fields, language only from an edition). `--yes` accepts strong matches only, without asking, and never writes doubtful books. `--dry-run` writes nothing. The summary lists filled, doubtful, not found books, and found books with nothing new for the missing fields. "Not found" names the providers that failed, if any.
+
+Requests run one at a time with a pause between them (default 1 second, configurable). Responses are cached on disk in the CLI (user cache folder, 30 days), so a second run does not query again. Since `enrich` appends `@` lines, an interrupted run can simply be started again.
+
+### 9.5 Covers
+
+Covers are not stored in `tsundoku.txt`. The PWA resolves them when it shows a book:
+
+1. `cover:URL` token on the book, if present (manual override, see below);
+2. Open Library by ISBN: `https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg`, asking for a 404 instead of a blank image when there is no cover (`?default=false`);
+3. the Google Books thumbnail from a lookup by ISBN;
+4. a generated placeholder with title and author.
+
+Rules for the PWA:
+
+- Load covers only when the book is visible on screen, at most 2 requests at a time. Open Library limits requests for covers looked up by ISBN: check the current limit in its documentation and stay below it.
+- Keep images in the browser cache (Cache API). Remember misses for 30 days (IndexedDB), so a book without a cover is not requested again on every visit.
+- Show a small "Cover: Open Library" or "Cover: Google Books" credit in the book view, as Open Library asks for attribution.
+
+**New token** `cover:URL` (section 2.3): a manual cover for books with no ISBN or a wrong cover. Valid on `+` and `@`, removed with `-cover`. Only `https` URLs are accepted.
+
+---
+
+## 10. Out of scope for v0.1
+
+- Partial rereads and consultations.
+- Visual recipe editor in the PWA.
+- Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
+- Social features or public sharing.
+
+## 11. Open questions
+
+- [ ] Default weight values: tune after a few weeks of real use.
