@@ -18,3 +18,4 @@ export function load(text: string, asOf: string): State {
 export * from './prng.js';
 export * from './recipes.js';
 export * from './engine.js';
+export * from './stats.js';

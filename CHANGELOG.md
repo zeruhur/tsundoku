@@ -36,3 +36,12 @@
   - A dropped rule stays dropped for the rest of the queue.
   - `ordered` without `order:` uses `added`; `order: manual` keeps only the listed ids; missing sort keys go last.
   - Books without pages count as the median of the pool (or 250 if the pool has no page counts) for pace and season capacity.
+
+### Milestone 4: CLI
+
+- `tsdku` commands of SPEC 7.3: `check`, `next`, `season`, `path`, `add`, `start`, `finish`, `abandon`, `pause`, `remove`, `back`, `set`, `stats`. Global options `--file`, `--recipes`, `--as-of`, `--json`, plus `--date` for the date of written lines.
+- Write commands append one canonical line. The line is validated against the whole file first and refused (exit 1) if it would be an error or an ignored line (`W_ALREADY_READING`, `W_NO_OPEN_READING`, `W_NOOP`). The file's line endings are kept.
+- `check` validates `tsundoku.txt` and, when present, `recipes.txt`; exit code 0 without errors, 1 with errors. Usage errors exit with 2.
+- `season` asks for the pace on an interactive terminal when there is no history; otherwise 500 pages per month. `drawn` recipes without a seed get a random one, printed so the draw can be repeated with `--seed`.
+- `stats(state, opts)` in core (SPEC 5): per-year books and readings, pages, abandoned, average ratings, pace, distributions, pool health.
+- End-to-end test with the built binary on a temp copy of the example file.

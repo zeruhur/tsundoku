@@ -1,19 +1,36 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { formatDiagnostic, hasErrors, load } from '@zeruhur/tsundoku-core';
+import { createInterface } from 'node:readline/promises';
+import { main, todayLocal } from './cli.js';
 
-// Minimal entry point until milestone 4: `check` reports diagnostics.
-const args = process.argv.slice(2).filter((a) => a !== '--');
-const fileIdx = args.indexOf('--file');
-const base = process.env.INIT_CWD ?? process.cwd();
-const file = resolve(base, fileIdx >= 0 ? args[fileIdx + 1]! : 'tsundoku.txt');
-if (args[0] !== 'check') {
-  process.stderr.write('usage: tsdku check [--file PATH]\n');
-  process.exit(2);
-}
-const now = new Date();
-const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-const r = load(readFileSync(file, 'utf8'), today);
-for (const d of r.diagnostics) process.stdout.write(formatDiagnostic(d) + '\n');
-process.exit(hasErrors(r.diagnostics) ? 1 : 0);
+// Under `pnpm --filter ... dev`, scripts run in the package folder: resolve
+// relative paths against the folder the command was typed in.
+const cwd = process.env.npm_lifecycle_event === 'dev' && process.env.INIT_CWD ? process.env.INIT_CWD : process.cwd();
+
+const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+main(process.argv.slice(2), {
+  stdout: (s) => process.stdout.write(s),
+  stderr: (s) => process.stderr.write(s),
+  cwd,
+  today: todayLocal(),
+  ...(interactive
+    ? {
+        prompt: async (q: string) => {
+          const rl = createInterface({ input: process.stdin, output: process.stdout });
+          try {
+            return await rl.question(q);
+          } finally {
+            rl.close();
+          }
+        },
+      }
+    : {}),
+}).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (e: unknown) => {
+    process.stderr.write(`internal error: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
+    process.exitCode = 3;
+  },
+);
