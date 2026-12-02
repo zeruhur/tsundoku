@@ -203,8 +203,17 @@ importers:
       '@zeruhur/tsundoku-core':
         specifier: workspace:*
         version: link:../core
+      '@zeruhur/tsundoku-metadata':
+        specifier: workspace:*
+        version: link:../metadata
 
   packages/core: {}
+
+  packages/metadata:
+    dependencies:
+      '@zeruhur/tsundoku-core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

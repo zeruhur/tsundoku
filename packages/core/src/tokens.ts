@@ -4,6 +4,9 @@ import type { CharacterValue, Token } from './types.js';
 const CHARACTER_VALUES: readonly CharacterValue[] = ['light', 'dense', 'escape', 'reflective'];
 const TAG_RE = /^#[\p{L}\p{N}_-]+$/u;
 
+/** `https://host...` with no spaces. */
+export const COVER_URL_RE = /^https:\/\/[^\s/?#]+\S*$/;
+
 export type TokenResult = { ok: true; token: Token } | { ok: false; code: 'E_DATE'; message: string };
 
 /** Normalizes an ISBN-10 or ISBN-13: hyphens and spaces removed, `x` uppercased. Returns null if invalid. */
@@ -42,6 +45,7 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
     if (context !== '@' || !TAG_RE.test(raw.slice(1))) return unknown;
     return ok({ kind: 'untag', value: raw.slice(2) });
   }
+  if (raw === '-cover') return context === '@' ? ok({ kind: 'uncover' }) : unknown;
   if (raw.startsWith('-~')) {
     const v = raw.slice(2);
     if (context !== '@' || !isCharacterValue(v)) return unknown;
@@ -69,6 +73,9 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
       }
       case 'asin':
         return value ? ok({ kind: 'asin', value }) : unknown;
+      case 'cover':
+        // Manual cover URL, https only (SPEC 9.5).
+        return COVER_URL_RE.test(value) ? ok({ kind: 'cover', value }) : unknown;
     }
   }
   return unknown;
@@ -84,10 +91,12 @@ const RANK: Record<Token['kind'], number> = {
   due: 5,
   isbn: 6,
   asin: 7,
+  cover: 7.5,
   tag: 8,
   character: 9,
   untag: 10,
   uncharacter: 11,
+  uncover: 11.5,
   unknown: 12,
 };
 
@@ -119,6 +128,10 @@ export function formatToken(t: Token): string {
       return `isbn:${t.value}`;
     case 'asin':
       return `asin:${t.value}`;
+    case 'cover':
+      return `cover:${t.value}`;
+    case 'uncover':
+      return '-cover';
     case 'tag':
       return `#${t.value}`;
     case 'character':

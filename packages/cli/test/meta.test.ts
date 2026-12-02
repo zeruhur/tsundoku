@@ -1,0 +1,153 @@
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fixtureFetch } from '../../metadata/test/mock.js';
+import { main, type Io } from '../src/cli.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const enrichFixture = resolve(here, '../../metadata/test/fixtures/enrich.txt');
+const ASOF = '2026-12-02';
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'tsdku-meta-'));
+  copyFileSync(enrichFixture, join(dir, 'tsundoku.txt'));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+async function run(args: string[], opts: Partial<Io> = {}) {
+  let stdout = '';
+  let stderr = '';
+  const fetch = opts.fetch ?? fixtureFetch();
+  const code = await main([...args, '--no-cache', '--delay', '0'], {
+    stdout: (s) => (stdout += s),
+    stderr: (s) => (stderr += s),
+    cwd: dir,
+    today: ASOF,
+    fetch,
+    env: {},
+    ...opts,
+  });
+  return { code, stdout, stderr };
+}
+const file = () => readFileSync(join(dir, 'tsundoku.txt'), 'utf8');
+const lastLine = () => file().trimEnd().split('\n').at(-1);
+
+describe('lookup', () => {
+  it('by ISBN prints the merged record with the provider of each value', async () => {
+    const r = await run(['lookup', '978-88-04-66823-7']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('title    1984  (openlibrary)');
+    expect(r.stdout).toContain('year     1949  (openlibrary)');
+    expect(r.stdout).toContain('language it  (googlebooks)');
+    expect(r.stdout).toContain('source   https://openlibrary.org/books/OL30370493M  (openlibrary)');
+  });
+  it('by text lists ranked candidates', async () => {
+    const r = await run(['lookup', '--title', 'The Left Hand of Darkness', '--author', 'Ursula K. Le Guin']);
+    expect(r.code).toBe(0);
+    expect(r.stdout.split('\n')[0]).toBe(' 1. Ursula K. Le Guin | The Left Hand of Darkness (1969, 304p) [openlibrary]');
+    expect(r.stdout).toContain('isbn:9780441478125');
+  });
+  it('unknown ISBN exits 1; no network exits 3', async () => {
+    expect((await run(['lookup', '9798888888883'])).code).toBe(1);
+    const off = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ offline: true }) });
+    expect(off.code).toBe(3);
+    expect(off.stderr).toContain('cannot reach the metadata providers');
+  });
+  it('a provider error alone is a warning', async () => {
+    const r = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }) });
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain('warning: googlebooks: HTTP 429');
+  });
+});
+
+describe('add --isbn and --search', () => {
+  it('add --isbn writes author, title, pages, language, year and ISBN; given tokens win', async () => {
+    const r = await run(['add', '--isbn', '9780441013593', 'owned', '600p', '--id', 'dune2']);
+    expect(r.code).toBe(0);
+    expect(lastLine()).toBe('+ 2026-12-02 [dune2] Frank Herbert | Dune | 600p en year:1965 owned isbn:9780441013593');
+    expect(r.stderr).toContain('source pages: openlibrary');
+  });
+  it('add --isbn with an unknown ISBN fails without writing', async () => {
+    const before = file();
+    const r = await run(['add', '--isbn', '9798888888883']);
+    expect(r.code).toBe(1);
+    expect(file()).toBe(before);
+  });
+  it('add --search lets the user pick on a terminal, and needs one', async () => {
+    const r = await run(['add', '--search', 'The Left Hand of Darkness', '--id', 'lhod'], { prompt: async () => '2' });
+    expect(r.code).toBe(0);
+    expect(lastLine()).toBe('+ 2026-12-02 [lhod] Ursula K. Le Guin | The Left Hand of Darkness | 300p en year:1987 isbn:9780441478125');
+    expect((await run(['add', '--search', 'x'], { fetch: fixtureFetch() })).code).toBe(1);
+  });
+});
+
+describe('enrich', () => {
+  it('--dry-run proposes the expected @ lines and writes nothing', async () => {
+    const before = file();
+    const r = await run(['enrich', '--dry-run']);
+    expect(r.code).toBe(0);
+    expect(file()).toBe(before);
+    expect(r.stdout).toContain('  @ 2026-12-02 dune 528p en year:1965');
+    expect(r.stdout).toContain('  @ 2026-12-02 orwell it year:1949');
+    expect(r.stdout).toContain('  @ 2026-12-02 lefthand 304p year:1969');
+    expect(r.stdout).toContain('doubtful: kokoro (Kokoro), no strong match');
+    expect(r.stdout).toContain('doubtful: lefthand2 (Left Hand of Darkness), no strong match');
+    expect(r.stdout).toContain('dry run: proposed 3, filled 0, doubtful 2, not found 2');
+  });
+  it('--yes writes strong matches; the file then validates', async () => {
+    const r = await run(['enrich', '--yes', '--json']);
+    const j = JSON.parse(r.stdout);
+    expect(j.written).toEqual(['dune', 'orwell', 'lefthand']);
+    expect(file().trimEnd().split('\n').slice(-3)).toEqual(['@ 2026-12-02 dune 528p en year:1965', '@ 2026-12-02 orwell it year:1949', '@ 2026-12-02 lefthand 304p year:1969']);
+    expect((await run(['check'])).code).toBe(0);
+    // A second run has nothing left to fill for those books.
+    const again = JSON.parse((await run(['enrich', '--dry-run', '--json'])).stdout);
+    expect(again.proposals).toEqual([]);
+  });
+  it('asks one by one: yes, no, skip all', async () => {
+    const answers = ['y', 'n', 's'];
+    const r = await run(['enrich'], { prompt: async () => answers.shift()! });
+    expect(r.code).toBe(0);
+    expect(lastLine()).toBe('@ 2026-12-02 dune 528p en year:1965');
+    expect(file().match(/^@ /gm)).toHaveLength(1);
+  });
+  it('--only and --filter', async () => {
+    const r = await run(['enrich', '--dry-run', '--json', '--only', 'year', '--filter', 'author:Orwell']);
+    expect(JSON.parse(r.stdout).proposals.map((p: { line: string }) => p.line)).toEqual(['@ 2026-12-02 orwell year:1949']);
+  });
+  it('needs a terminal, --yes or --dry-run; validates options', async () => {
+    expect((await run(['enrich'])).code).toBe(2);
+    expect((await run(['enrich', '--dry-run', '--only', 'color'])).code).toBe(2);
+    expect((await run(['enrich', '--dry-run', '--filter', 'pages=3'])).code).toBe(2);
+  });
+});
+
+describe('disk cache and throttling', () => {
+  it('caches responses on disk and waits between requests', async () => {
+    const cacheDir = join(dir, 'cache');
+    const fetch = fixtureFetch();
+    const sleeps: number[] = [];
+    const go = () =>
+      main(['lookup', '9780441013593', '--delay', '2'], {
+        stdout: () => undefined,
+        stderr: () => undefined,
+        cwd: dir,
+        today: ASOF,
+        fetch,
+        env: {},
+        cacheDir,
+        sleep: async (ms) => void sleeps.push(ms),
+      });
+    expect(await go()).toBe(0);
+    const first = fetch.calls.length;
+    expect(first).toBeGreaterThan(1);
+    expect(sleeps.every((ms) => ms === 2000)).toBe(true);
+    expect(sleeps).toHaveLength(first - 1);
+    expect(readdirSync(cacheDir).length).toBe(first);
+    expect(await go()).toBe(0);
+    expect(fetch.calls.length).toBe(first);
+  });
+});

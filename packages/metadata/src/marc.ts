@@ -1,0 +1,70 @@
+/**
+ * MARC language codes (as used by Open Library, `/languages/ita`) to ISO 639-1.
+ * Unknown codes give no language (SPEC 9.2).
+ */
+export const MARC_TO_ISO: Record<string, string> = {
+  afr: 'af',
+  alb: 'sq',
+  ara: 'ar',
+  arm: 'hy',
+  baq: 'eu',
+  bel: 'be',
+  ben: 'bn',
+  bos: 'bs',
+  bre: 'br',
+  bul: 'bg',
+  cat: 'ca',
+  chi: 'zh',
+  cze: 'cs',
+  dan: 'da',
+  dut: 'nl',
+  eng: 'en',
+  epo: 'eo',
+  est: 'et',
+  fin: 'fi',
+  fre: 'fr',
+  geo: 'ka',
+  ger: 'de',
+  gle: 'ga',
+  glg: 'gl',
+  gre: 'el',
+  heb: 'he',
+  hin: 'hi',
+  hrv: 'hr',
+  hun: 'hu',
+  ice: 'is',
+  ind: 'id',
+  ita: 'it',
+  jpn: 'ja',
+  kor: 'ko',
+  lat: 'la',
+  lav: 'lv',
+  lit: 'lt',
+  mac: 'mk',
+  may: 'ms',
+  nor: 'no',
+  per: 'fa',
+  pol: 'pl',
+  por: 'pt',
+  rum: 'ro',
+  rus: 'ru',
+  slo: 'sk',
+  slv: 'sl',
+  spa: 'es',
+  srp: 'sr',
+  swe: 'sv',
+  tha: 'th',
+  tur: 'tr',
+  ukr: 'uk',
+  urd: 'ur',
+  vie: 'vi',
+  wel: 'cy',
+  yid: 'yi',
+};
+
+/** `/languages/ita` or `ita` to `it`; undefined when unknown. */
+export function marcToIso(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  const c = code.replace(/^\/languages\//, '').toLowerCase();
+  return MARC_TO_ISO[c];
+}

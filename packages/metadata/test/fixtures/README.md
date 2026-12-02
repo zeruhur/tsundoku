@@ -1,0 +1,5 @@
+# Metadata fixtures
+
+- `openlibrary/`: responses recorded from the live Open Library API on 2026-12-02 (edition, work, author, search and search by ISBN records). They are kept as returned. `test/mock.ts` serves each search file only for the exact query it was recorded with (title and author, or free text), and throws on any other request.
+- `googlebooks/`: **synthetic**. On 2026-12-02 the Google Books API refused keyless requests from the recording machine (HTTP 429, daily quota 0), so these files were written by hand in the documented `books#volumes` shape (`items[].volumeInfo` with `title`, `authors`, `publishedDate`, `pageCount`, `language`, `industryIdentifiers`, `imageLinks`, `infoLink`). Their values are invented for the tests and the volume ids start with `SYNTHETIC`. To check the field names against the live API, run `node packages/metadata/scripts/record-fixtures.mjs` with `GOOGLE_BOOKS_API_KEY` set: it writes `googlebooks/recorded/*.json`, and `metadata.test.ts` parses every recorded volume and fails if a title, author or ISBN is not read.
+- `enrich.txt`: a synthetic `tsundoku.txt` for the `enrich` tests.

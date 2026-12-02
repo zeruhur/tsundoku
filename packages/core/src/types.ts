@@ -54,6 +54,8 @@ export type Token =
   | { kind: 'due'; value: string }
   | { kind: 'isbn'; value: string }
   | { kind: 'asin'; value: string }
+  | { kind: 'cover'; value: string }
+  | { kind: 'uncover' }
   | { kind: 'tag'; value: string }
   | { kind: 'character'; value: CharacterValue }
   | { kind: 'untag'; value: string }
@@ -192,6 +194,8 @@ export interface Book {
   due?: string;
   isbn?: string;
   asin?: string;
+  /** Manual cover URL (`cover:` token, SPEC 9.5). */
+  cover?: string;
   tags: string[];
   character: { weight?: 'light' | 'dense'; tone?: 'escape' | 'reflective' };
   unknownTokens: string[];

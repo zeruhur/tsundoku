@@ -54,6 +54,12 @@ export function applyTokens(book: Book, tokens: Token[]): boolean {
       case 'asin':
         book.asin = t.value;
         break;
+      case 'cover':
+        book.cover = t.value;
+        break;
+      case 'uncover':
+        delete book.cover;
+        break;
       case 'tag':
         if (!book.tags.includes(t.value)) book.tags.push(t.value);
         break;

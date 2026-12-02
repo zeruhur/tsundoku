@@ -88,3 +88,19 @@
   - Pile age buckets count whole calendar months since `addedOn`.
   - Average rating in the year in review is the mean of every rating given that year.
   - A list is completed in the year when its last current member reached its first finished reading in that year; membership history is not considered.
+
+### Milestone 8: metadata
+
+- New package `@zeruhur/tsundoku-metadata` (`packages/metadata`), the only package with network access. Every function takes an injected `fetch`.
+  - Providers: Open Library (edition, author records, work year from `search.json?isbn=`, falling back to the work record; search) and Google Books (`volumes` by ISBN and by `intitle:`/`inauthor:`, optional API key).
+  - `lookupIsbn`: providers in order, merged field by field with the provider of each value. Google Books `publishedDate` is used for the year only when Open Library has none, and is marked uncertain.
+  - `searchBooks`: both providers, candidates with the same ISBN-13 merged, ranked by exact normalized title, then author surname, then provider order.
+  - MARC to ISO 639-1 language map, `isStrongMatch`, `enrich`/`planEnrich` (one `@` line per book with only the missing fields), `throttle`, `withCache` (200 and 404 answers, 30 days), `withHeaders`, cover resolver (`coverSources`, `coverCreditLine`, `placeholderCover`).
+- Core: `cover:URL` token (https only) on `+` and `@`, `-cover` removal on `@`, `Book.cover`. Canonical position: after `asin`, before tags.
+- CLI: `tsdku lookup ISBN`, `lookup "TEXT" [--title] [--author]`, `add --isbn ISBN [tokens]`, `add --search "TEXT" [tokens]` (pick on a terminal), `enrich [--filter] [--only] [--dry-run] [--yes]` with one-by-one confirmation (yes, no, skip all). Requests run one at a time with a pause (`--delay SECONDS`, default 1), responses are cached on disk in the user cache folder for 30 days (`--no-cache`, `TSDKU_CACHE_DIR`), a descriptive User-Agent is sent, `GOOGLE_BOOKS_API_KEY` is used when set. Without network: a clear message and exit code 3.
+- Fixtures: Open Library responses recorded from the live API. Google Books refused keyless requests from the recording machine (HTTP 429, daily quota 0), so its fixtures are synthetic, in the documented shape, and marked as such; `packages/metadata/scripts/record-fixtures.mjs` records real ones with a key, and a test parses any recorded file.
+- Interpretations:
+  - Open Library search results give no ISBN (a work lists many editions) and a language only when the work has exactly one.
+  - ISBN lookups count as strong matches for `enrich --yes`; title searches need the same normalized title and an author with the same surname. Name order matters: "Sōseki Natsume" does not match "Natsume Soseki".
+  - `add --isbn`: tokens given on the command line win over looked-up values of the same kind. `add --search` needs a terminal.
+  - `enrich` appends each accepted line immediately, so an interrupted run can be started again. Without a terminal it needs `--yes` or `--dry-run`.

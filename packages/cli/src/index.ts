@@ -13,6 +13,9 @@ main(process.argv.slice(2), {
   stderr: (s) => process.stderr.write(s),
   cwd,
   today: todayLocal(),
+  fetch: (url, init) => globalThis.fetch(url, init),
+  env: process.env,
+  ...(process.env['TSDKU_CACHE_DIR'] ? { cacheDir: process.env['TSDKU_CACHE_DIR'] } : {}),
   ...(interactive
     ? {
         prompt: async (q: string) => {

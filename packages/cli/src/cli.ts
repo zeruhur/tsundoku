@@ -38,7 +38,9 @@ import {
   type RecipeSet,
   type State,
 } from '@zeruhur/tsundoku-core';
+import { NetworkError, type FetchLike } from '@zeruhur/tsundoku-metadata';
 import { runImport } from './import.js';
+import { cmdAddFromMetadata, cmdEnrich, cmdLookup } from './meta.js';
 
 export interface Io {
   stdout: (s: string) => void;
@@ -48,6 +50,14 @@ export interface Io {
   today: string;
   /** Asks a question on an interactive terminal; undefined when not interactive. */
   prompt?: (question: string) => Promise<string>;
+  /** Network access for metadata commands; injected by tests. */
+  fetch?: FetchLike;
+  /** Pause between metadata requests; injected by tests. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Folder for the metadata disk cache (default: the user cache folder). */
+  cacheDir?: string;
+  /** Environment, for the Google Books key. */
+  env?: Record<string, string | undefined>;
 }
 
 export class CliError extends Error {
@@ -76,6 +86,14 @@ Commands:
   set ID tokens... [--note TEXT]
   stats [--year YYYY] [--month YYYY-MM] [--review YYYY]
   import goodreads FILE [--dry-run] [--yes] [--shelves FILE]
+
+Metadata (Open Library, Google Books):
+  lookup ISBN                            merged record and its sources
+  lookup "TEXT" [--title T] [--author A] up to 10 ranked candidates
+  add --isbn ISBN [tokens...]            look up, then add
+  add --search "TEXT" [tokens...]        search, pick a candidate, then add
+  enrich [--filter "CONDITIONS"] [--only isbn,pages,year,lang] [--dry-run] [--yes]
+  options: --delay SECONDS (default 1), --no-cache; GOOGLE_BOOKS_API_KEY is used when set
 
 Thematic lists:
   list [--all]                           open lists with progress
@@ -115,11 +133,11 @@ interface Ctx {
   values: Record<string, string | boolean | string[] | undefined>;
 }
 
-function out(ctx: Ctx, text: string): void {
+export function out(ctx: Ctx, text: string): void {
   ctx.io.stdout(text.endsWith('\n') ? text : text + '\n');
 }
 
-function err(ctx: Ctx, text: string): void {
+export function err(ctx: Ctx, text: string): void {
   ctx.io.stderr(text.endsWith('\n') ? text : text + '\n');
 }
 
@@ -127,7 +145,7 @@ function readText(path: string): string {
   return readFileSync(path, 'utf8');
 }
 
-function loadState(ctx: Ctx, required = true): { text: string; state: State } {
+export function loadState(ctx: Ctx, required = true): { text: string; state: State } {
   if (!existsSync(ctx.file)) {
     if (required) throw new CliError(`file not found: ${ctx.file}`);
     return { text: '', state: derive(parse(''), ctx.asOf) };
@@ -181,6 +199,14 @@ export async function main(argv: string[], io: Io): Promise<number> {
         all: { type: 'boolean' },
         from: { type: 'string' },
         'from-recipe': { type: 'string' },
+        isbn: { type: 'string' },
+        search: { type: 'string' },
+        title: { type: 'string' },
+        author: { type: 'string' },
+        filter: { type: 'string' },
+        only: { type: 'string' },
+        delay: { type: 'string' },
+        'no-cache': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -224,7 +250,12 @@ export async function main(argv: string[], io: Io): Promise<number> {
       case 'season':
         return await cmdGenerate(ctx, 'season', rest);
       case 'add':
+        if (values.isbn !== undefined || values.search !== undefined) return await cmdAddFromMetadata(ctx, rest);
         return cmdAdd(ctx, rest);
+      case 'lookup':
+        return await cmdLookup(ctx, rest);
+      case 'enrich':
+        return await cmdEnrich(ctx, rest);
       case 'start':
       case 'finish':
       case 'abandon':
@@ -248,6 +279,13 @@ export async function main(argv: string[], io: Io): Promise<number> {
       if (ctx.json) io.stdout(JSON.stringify({ error: e.message }) + '\n');
       else io.stderr(`error: ${e.message}\n`);
       return e.code;
+    }
+    if (e instanceof NetworkError) {
+      // SPEC 9.3: without network, a clear message and exit code 3.
+      const msg = `cannot reach the metadata providers (${e.errors.map((x) => x.message).join('; ')})`;
+      if (ctx.json) io.stdout(JSON.stringify({ error: msg }) + '\n');
+      else io.stderr(`error: ${msg}\n`);
+      return 3;
     }
     throw e;
   }
@@ -354,7 +392,7 @@ function printQueue(ctx: Ctx, r: GenerateResult, seasonArg?: string): void {
 }
 
 /** Validates new lines against the current file and appends them. Returns the events written. */
-function appendLines(ctx: Ctx, lines: string[]): { warnings: Diagnostic[] } {
+export function appendLines(ctx: Ctx, lines: string[]): { warnings: Diagnostic[] } {
   const existing = existsSync(ctx.file) ? readText(ctx.file) : '';
   const eol = existing.includes('\r\n') ? '\r\n' : '\n';
   const prefix = existing === '' || existing.endsWith('\n') ? '' : eol;
@@ -388,19 +426,24 @@ function writeEvent(ctx: Ctx, event: Event, extra: Record<string, unknown> = {})
 function cmdAdd(ctx: Ctx, rest: string[]): number {
   const [spec, ...tokens] = rest;
   if (spec === undefined || !spec.includes(' | ')) throw new CliError('usage: tsdku add "Author | Title" [tokens...]', 2);
+  const [author, title, ...more] = spec.split(' | ');
+  if (more.length > 0) throw new CliError('give tokens as separate arguments, not inside "Author | Title"', 2);
+  return addBook(ctx, author!, title!, tokens);
+}
+
+/** Validates and appends one `+` line. Shared by `add`, `add --isbn` and `add --search`. */
+export function addBook(ctx: Ctx, author: string, title: string, tokens: string[], extra: Record<string, unknown> = {}): number {
   const id = ctx.values.id as string | undefined;
   const note = ctx.values.note as string | undefined;
   if (note?.includes('\n')) throw new CliError('a note cannot contain line breaks', 2);
-  const [author, title, ...more] = spec.split(' | ');
-  if (more.length > 0) throw new CliError('give tokens as separate arguments, not inside "Author | Title"', 2);
-  const text = `+ ${ctx.date}${id ? ` [${id}]` : ''} ${author!.trim()} | ${title!.trim()} | ${tokens.join(' ')}${note ? ` | ${note}` : ''}`;
+  const text = `+ ${ctx.date}${id ? ` [${id}]` : ''} ${author.trim()} | ${title.trim()} | ${tokens.join(' ')}${note ? ` | ${note}` : ''}`;
   const r = parseLine(text, 1);
   const error = r.diagnostics.find((d) => d.level === 'error');
   if (!r.event || error) throw new CliError(error?.message ?? 'invalid book');
   const ev = r.event;
   if (ev.op !== '+') throw new CliError('invalid book');
   try {
-    return writeEvent(ctx, ev, { id: ev.id });
+    return writeEvent(ctx, ev, { id: ev.id, ...extra });
   } catch (e) {
     if (e instanceof CliError && e.message.includes('E_DUPLICATE_ID')) throw new CliError(`${e.message}; choose an id with --id`);
     throw e;
