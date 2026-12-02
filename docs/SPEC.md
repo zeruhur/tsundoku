@@ -84,10 +84,12 @@ On `+` and `@` lines, tokens are separated by spaces, in any order. The token ty
 | Due date | `due:2027-01-15` | Due date of the current loan. Only meaningful with `loan:` |
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13, hyphens ignored, stored normalized |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, stored as is |
+| Cover | `cover:https://...` | Manual cover URL, `https` only (section 9.5) |
 | Tag | `#essay` | Free tag. Regex `^#[\p{L}\p{N}_-]+$` |
 | Character | `~light`, `~dense`, `~escape`, `~reflective` | Manual character axes |
 | Tag removal | `-#essay` | Only on `@` |
 | Character removal | `-~dense` | Only on `@` |
+| Cover removal | `-cover` | Only on `@` |
 
 **Status** is a single value. Exactly one of: `owned`, `wanted`, `loan:SOURCE`, `?` (unknown). A new status token replaces the previous one. When the status changes away from `wanted`, `via:` is cleared. When the status changes away from `loan:`, `due:` is cleared.
 
@@ -390,6 +392,26 @@ Other views:
 
 `tsdku stats [--year YYYY] [--json]`.
 
+### 5.1 Statistics v2
+
+Added on top of the metrics above. All computed in core, with a `--json` output shaped for charts (arrays of `{ key, value }` or `{ period, ...values }`, sorted by key).
+
+| Metric | Definition |
+| --- | --- |
+| Monthly breakdown | for each `YYYY-MM`: finished readings, pages finished, abandoned readings |
+| Rating distribution | count of ratings per 0.5 bucket from 1 to 5; a rating goes to the bucket at or below it (`3.25` goes to `3`) |
+| Days to finish | for readings with both start and end: `end - start + 1` days; report median and mean |
+| Pages per day | for the same readings: pages divided by days to finish; report median and mean |
+| Abandon rate | per year: abandoned / (finished + abandoned) |
+| Rereads | per year: finished readings that are not the first finished reading of their book |
+| Top authors | top 10 by finished readings, ties broken by pages; each author of a book counts |
+| Pile age | `available` books with a known `addedOn`, in buckets: under 6 months, 6 to 12 months, 1 to 2 years, 2 to 5 years, over 5 years; plus the 10 oldest |
+| List progress | for each open list: done, reading, to read (8.3) |
+
+**Year in review** (`tsdku stats --review YYYY`): books and readings finished, pages, average rating, the highest rated books (rating 4.5 or more, at most 10), the longest and the shortest book, the first and the last finished reading, number of authors read for the first time that year, languages, lists completed that year (all members done, at any point in the year).
+
+CLI: `tsdku stats [--year YYYY] [--month YYYY-MM] [--review YYYY] [--json]`.
+
 ---
 
 ## 6. Goodreads import
@@ -472,6 +494,7 @@ A TypeScript core, two interfaces that use it, a private GitHub repository as st
 | Component | Role | Environment |
 | --- | --- | --- |
 | `core` | parser, state, validator, engine, recipes, statistics, Goodreads import, line writer | pure TypeScript, no Node or browser APIs |
+| `metadata` | providers, lookup, search, enrich, cover URLs (section 9); the only package that uses the network, through an injected `fetch` | TypeScript, Node and browser |
 | `cli` | commands on a local clone of the repository | Node |
 | `pwa` | GUI for desktop and phone | browser, installable |
 | data repository | `tsundoku.txt`, `recipes.txt`, `.gitattributes` | GitHub, private |
@@ -529,6 +552,7 @@ Commands for v0.1:
 | `tsdku stats` | statistics |
 | `tsdku list ...` | thematic lists, see 8.7 |
 | `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
+| `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
 
 Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
 
@@ -552,11 +576,11 @@ Authentication: a GitHub fine-grained personal access token, limited to one repo
 - The PWA does not merge: it handles conflicts with the read and retry loop above.
 - Line order after a merge does not matter, because state is computed by date.
 
-### 7.6 Metadata and scanning
+### 7.6 Metadata, covers and scanning
 
-- **Open Library** fills author, title, pages and year from an ISBN (`https://openlibrary.org/isbn/{isbn}.json`, then the author and work endpoints). If the service fails, the user fills in the fields by hand.
+- Metadata lookup, search, enrich and covers: see section 9.
 - **ASIN**: identifier and link only, no autofill.
-- **Barcode scanning** with the camera: the `BarcodeDetector` API where available, otherwise a JavaScript library such as ZXing.
+- **Barcode scanning** with the camera: the `BarcodeDetector` API where available, otherwise a JavaScript library such as ZXing. A scanned ISBN goes through the same lookup as `tsdku add --isbn`.
 
 ---
 
@@ -695,13 +719,108 @@ A Lists screen: open lists with progress; a list view with members in order and 
 
 ---
 
-## 9. Out of scope for v0.1
+## 9. Metadata and covers
+
+Search and import data from public bibliographic databases by ISBN, title or author; fill missing fields of existing books; resolve covers for the GUI.
+
+Network access lives only in a separate package, `packages/metadata`, never in core. Every function takes an injected `fetch`, so the same code runs in the CLI (Node) and in the PWA (browser).
+
+### 9.1 Providers
+
+| Provider | Role | Endpoints | Notes |
+| --- | --- | --- | --- |
+| Open Library | primary | `https://openlibrary.org/isbn/{isbn}.json` (edition), then the work and author records; `https://openlibrary.org/search.json` with `title`, `author` or `q` | open, no key. Send a descriptive `User-Agent` from the CLI |
+| Google Books | secondary | `https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}`, `q=intitle:...+inauthor:...` | no key needed for light use; optional key in config. Better coverage of Italian editions |
+
+Not included: OPAC SBN (its APIs require a service account and an API key issued by ICCU to libraries) and commercial catalogues.
+
+Verify the field names of both providers against live responses before writing the parsers, and keep recorded responses as test fixtures.
+
+### 9.2 Candidate model
+
+```ts
+interface Candidate {
+  provider: 'openlibrary' | 'googlebooks';
+  title: string;
+  authors: string[];
+  year?: number;         // year of first publication of the work
+  pages?: number;        // of this edition
+  language?: string;     // ISO 639-1
+  isbn13?: string;
+  isbn10?: string;
+  coverUrl?: string;
+  sourceUrl: string;     // page of the record, for the user to check
+}
+
+interface Provider {
+  name: string;
+  byIsbn(isbn: string, fetch: typeof globalThis.fetch): Promise<Candidate[]>;
+  search(q: { title?: string; author?: string; text?: string }, fetch: typeof globalThis.fetch): Promise<Candidate[]>;
+}
+```
+
+Field rules:
+
+- **Language**: Open Library uses MARC codes (`/languages/ita`); map them to ISO 639-1 (`ita` to `it`, `eng` to `en`, `fre` to `fr`, `ger` to `de`, `spa` to `es`, `jpn` to `ja`, and so on). Unknown codes give no language.
+- **Year**: `year:` is the year of the work. Prefer Open Library's work year (`first_publish_year` or the work record). Google Books `publishedDate` is the edition date: use it only when Open Library has no year, and mark it as uncertain in the output.
+- **Pages**: from the edition. For search results, Open Library `number_of_pages_median` is acceptable.
+- **ISBN**: normalized, ISBN-13 preferred.
+
+**Lookup by ISBN** queries providers in order (Open Library, then Google Books) and merges the results field by field: for each field, the first provider that has a value wins. The output keeps the provider of each field.
+
+**Search** queries both providers, merges candidates with the same ISBN-13, and ranks them: exact normalized title match first, then author surname match, then providers in order.
+
+### 9.3 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku lookup ISBN` | show the merged record and its sources |
+| `tsdku lookup "TEXT" [--title T] [--author A]` | show up to 10 ranked candidates |
+| `tsdku add --isbn ISBN [tokens]` | look up, then append a `+` line with author, title, pages, language, year and ISBN, plus the given tokens; prints the id |
+| `tsdku add --search "TEXT" [tokens]` | search, let the user pick a candidate on a terminal, then as above |
+| `tsdku enrich [--filter "CONDITIONS"] [--only isbn,pages,year,lang] [--dry-run] [--yes]` | fill missing fields of existing books (9.4) |
+
+All network commands print the provider of each value. Without network, they fail with a clear message and exit code 3.
+
+### 9.4 Enrich
+
+For each book in scope (all books, or those matching `--filter`, in any state):
+
+1. Skip it if none of the selected fields is missing.
+2. If it has an ISBN: lookup by ISBN.
+3. Otherwise: search by title and first author. Accept a candidate only when it is a **strong match**: same normalized title (series in parentheses removed) and same author surname. Otherwise list the book as doubtful, with the top 3 candidates.
+4. Propose one `@` line that adds only the missing fields. Never overwrite an existing value.
+
+On a terminal, each proposal is confirmed one by one (yes / no / skip all). `--yes` accepts strong matches only, without asking. `--dry-run` writes nothing. The summary lists filled, doubtful and not found books.
+
+Requests run one at a time with a pause between them (default 1 second, configurable). Responses are cached on disk in the CLI (user cache folder, 30 days), so a second run does not query again. Since `enrich` appends `@` lines, an interrupted run can simply be started again.
+
+### 9.5 Covers
+
+Covers are not stored in `tsundoku.txt`. The PWA resolves them when it shows a book:
+
+1. `cover:URL` token on the book, if present (manual override, see below);
+2. Open Library by ISBN: `https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg`, asking for a 404 instead of a blank image when there is no cover (`?default=false`);
+3. the Google Books thumbnail from a lookup by ISBN;
+4. a generated placeholder with title and author.
+
+Rules for the PWA:
+
+- Load covers only when the book is visible on screen, at most 2 requests at a time. Open Library limits requests for covers looked up by ISBN: check the current limit in its documentation and stay below it.
+- Keep images in the browser cache (Cache API). Remember misses for 30 days (IndexedDB), so a book without a cover is not requested again on every visit.
+- Show a small "Cover: Open Library" or "Cover: Google Books" credit in the book view, as Open Library asks for attribution.
+
+**New token** `cover:URL` (section 2.3): a manual cover for books with no ISBN or a wrong cover. Valid on `+` and `@`, removed with `-cover`. Only `https` URLs are accepted.
+
+---
+
+## 10. Out of scope for v0.1
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 
-## 10. Open questions
+## 11. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.

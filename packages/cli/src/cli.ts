@@ -27,6 +27,8 @@ import {
   starterFromConditions,
   starterFromRecipe,
   stats,
+  yearInReview,
+  type YearInReview,
   withListFilter,
   type Book,
   type Diagnostic,
@@ -72,7 +74,7 @@ Commands:
   remove ID [--note TEXT]
   back ID [--note TEXT]
   set ID tokens... [--note TEXT]
-  stats [--year YYYY]
+  stats [--year YYYY] [--month YYYY-MM] [--review YYYY]
   import goodreads FILE [--dry-run] [--yes] [--shelves FILE]
 
 Thematic lists:
@@ -170,6 +172,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         note: { type: 'string' },
         id: { type: 'string' },
         year: { type: 'string' },
+        month: { type: 'string' },
+        review: { type: 'string' },
         'dry-run': { type: 'boolean' },
         yes: { type: 'boolean' },
         shelves: { type: 'string' },
@@ -465,7 +469,14 @@ function cmdStats(ctx: Ctx): number {
   if (yearArg !== undefined && !/^\d{4}$/.test(yearArg)) throw new CliError(`invalid --year "${yearArg}"`, 2);
   const window = ctx.values.window !== undefined ? parseDuration(ctx.values.window as string) : CONFIG.defaultPaceWindow;
   if (!window) throw new CliError(`invalid --window "${ctx.values.window}"`, 2);
-  const s = stats(state, { ...(yearArg ? { year: Number(yearArg) } : {}), window });
+  const monthArg = ctx.values.month as string | undefined;
+  if (monthArg !== undefined && !(/^\d{4}-\d{2}$/.test(monthArg) && isValidDate(`${monthArg}-01`))) throw new CliError(`invalid --month "${monthArg}" (expected YYYY-MM)`, 2);
+  const reviewArg = ctx.values.review as string | undefined;
+  if (reviewArg !== undefined) {
+    if (!/^\d{4}$/.test(reviewArg)) throw new CliError(`invalid --review "${reviewArg}"`, 2);
+    return printReview(ctx, yearInReview(state, Number(reviewArg)));
+  }
+  const s = stats(state, { ...(yearArg ? { year: Number(yearArg) } : {}), ...(monthArg ? { month: monthArg } : {}), window });
   if (ctx.json) {
     out(ctx, JSON.stringify(s, null, 2));
     return 0;
@@ -494,6 +505,44 @@ function cmdStats(ctx: Ctx): number {
   out(ctx, `status: ${fmt(s.distribution.status)}`);
   out(ctx, `language: ${fmt(s.distribution.language)}`);
   out(ctx, `tags: ${fmt(s.distribution.tag)}`);
+
+  const v = s.v2;
+  const num = (n: number | null) => (n === null ? '-' : String(n));
+  out(ctx, '');
+  out(ctx, 'month    finished  pages  abandoned');
+  for (const m of v.monthly) out(ctx, `${m.period}  ${String(m.finished).padStart(8)}  ${String(m.pages).padStart(5)}  ${String(m.abandoned).padStart(9)}`);
+  out(ctx, `ratings: ${v.ratingDistribution.filter((r) => r.value > 0).map((r) => `${r.key}: ${r.value}`).join(', ') || '-'}`);
+  out(ctx, `days to finish: median ${num(v.daysToFinish.median)}, mean ${num(v.daysToFinish.mean)} (${v.daysToFinish.count} readings)`);
+  out(ctx, `pages per day: median ${num(v.pagesPerDay.median)}, mean ${num(v.pagesPerDay.mean)} (${v.pagesPerDay.count} readings)`);
+  out(ctx, `abandon rate: ${v.abandonRate.map((r) => `${r.key} ${Math.round(r.value * 100)}%`).join(', ') || '-'}`);
+  out(ctx, `rereads: ${v.rereads.map((r) => `${r.key} ${r.value}`).join(', ') || '-'}`);
+  out(ctx, `top authors: ${v.topAuthors.map((a) => `${a.key} (${a.value})`).join(', ') || '-'}`);
+  out(ctx, `pile age: ${v.pileAge.map((b) => `${b.key} ${b.value}`).join(', ')}`);
+  for (const b of v.oldestInPile) out(ctx, `  ${b.addedOn}  ${b.id} (${b.title})`);
+  for (const l of v.lists) out(ctx, `list ${l.list}: ${l.done} / ${l.total} done, ${l.reading} reading, ${l.toRead} to read`);
+  return 0;
+}
+
+function printReview(ctx: Ctx, r: YearInReview): number {
+  if (ctx.json) {
+    out(ctx, JSON.stringify(r, null, 2));
+    return 0;
+  }
+  const book = (b: { id: string; title: string; author: string[]; date: string; rating?: number; pages?: number } | null) =>
+    b === null ? '-' : `${b.author.join(' & ')} | ${b.title} (${b.date}${b.pages !== undefined ? `, ${b.pages}p` : ''}${b.rating !== undefined ? `, *${b.rating}` : ''})`;
+  out(ctx, `Year in review ${r.year}`);
+  out(ctx, `books finished: ${r.booksFinished}, readings: ${r.readingsFinished}, pages: ${r.pages}, average rating: ${r.avgRating ?? '-'}`);
+  out(ctx, `first: ${book(r.first)}`);
+  out(ctx, `last: ${book(r.last)}`);
+  out(ctx, `longest: ${book(r.longest)}`);
+  out(ctx, `shortest: ${book(r.shortest)}`);
+  out(ctx, `authors read for the first time: ${r.newAuthors}`);
+  out(ctx, `languages: ${r.languages.map((l) => `${l.key} ${l.value}`).join(', ') || '-'}`);
+  if (r.highestRated.length > 0) {
+    out(ctx, 'highest rated:');
+    for (const b of r.highestRated) out(ctx, `  ${book(b)}`);
+  }
+  for (const l of r.listsCompleted) out(ctx, `list completed ${l.completedOn}: ${l.list} (${l.title})`);
   return 0;
 }
 

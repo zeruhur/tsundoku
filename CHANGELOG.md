@@ -75,3 +75,16 @@
   - `--from` ordering: missing years go last; unknown `addedOn` sorts first, as in event ordering.
   - `list new --from-recipe` ignores the recipe's `rereads:` directive, since SPEC 8.6 only mentions its filters.
   - Mid-line `" | "` is refused in list titles and in `--note` for list commands.
+
+### Milestone 7: statistics v2
+
+- `statsV2(state, inRange)` in core, included in `stats()` as `v2` (SPEC 5.1): monthly breakdown, rating distribution in 0.5 buckets (at or below), days to finish and pages per day (median and mean), abandon rate and rereads per year, top 10 authors, pile age buckets with the 10 oldest books, progress of open lists. Arrays are chart-ready (`{ key, value }` or `{ period, ... }`).
+- `yearInReview(state, year)`: books and readings, pages, average rating, highest rated (4.5 or more), longest and shortest, first and last, authors read for the first time, languages, lists completed.
+- CLI: `tsdku stats --month YYYY-MM` and `--review YYYY`, with `--json`.
+- Synthetic fixture `packages/core/test/fixtures/stats.txt` with hand-computed values, including a reread, an abandoned book, a reading without start date and decimal ratings.
+- Interpretations:
+  - `--month` and `--year` limit the reading-based metrics; pile age, lists, distributions and pool health always describe the state at `asOf`. `--month` wins over `--year`.
+  - Days to finish and pages per day use finished readings only; pages per day skips books without a page count.
+  - Pile age buckets count whole calendar months since `addedOn`.
+  - Average rating in the year in review is the mean of every rating given that year.
+  - A list is completed in the year when its last current member reached its first finished reading in that year; membership history is not considered.

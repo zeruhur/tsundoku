@@ -344,3 +344,24 @@ describe('thematic lists', () => {
     expect((await run(['next', '--list', 'nope'])).code).toBe(1);
   });
 });
+
+describe('stats v2', () => {
+  const fixture = join(root, 'packages/core/test/fixtures/stats.txt');
+  it('--json is chart-ready and --month limits the period', async () => {
+    const j = JSON.parse((await run(['stats', '--file', fixture, '--as-of', '2026-12-31', '--month', '2026-05', '--json'])).stdout);
+    expect(j.v2.monthly).toEqual([{ period: '2026-05', finished: 1, pages: 400, abandoned: 0 }]);
+    expect(j.v2.ratingDistribution).toHaveLength(9);
+  });
+  it('--review prints the year in review', async () => {
+    const r = await run(['stats', '--file', fixture, '--as-of', '2026-12-31', '--review', '2026']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('books finished: 3, readings: 3, pages: 900, average rating: 4.75');
+    expect(r.stdout).toContain('authors read for the first time: 2');
+    const j = JSON.parse((await run(['stats', '--file', fixture, '--as-of', '2026-12-31', '--review', '2025', '--json'])).stdout);
+    expect(j.listsCompleted).toEqual([{ list: 'duo', title: 'Duo list', completedOn: '2025-07-05' }]);
+  });
+  it('rejects bad periods', async () => {
+    expect((await run(['stats', '--month', '2026-13'])).code).toBe(2);
+    expect((await run(['stats', '--review', '26'])).code).toBe(2);
+  });
+});

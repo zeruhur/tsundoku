@@ -23,9 +23,10 @@ packages/
     src/
     test/
       fixtures/
-  cli/         # `tsdku` binary, depends on core
+  metadata/    # providers (Open Library, Google Books), lookup, search, enrich, cover URLs; the only package with network access
+  cli/         # `tsdku` binary, depends on core and metadata
 apps/
-  pwa/         # installable GUI, depends on core
+  pwa/         # installable GUI, depends on core and metadata
 docs/
   SPEC.md
 examples/
@@ -35,7 +36,7 @@ examples/
 
 ## Rules for the core package
 
-- No Node or browser APIs in `packages/core`. No `fs`, no `fetch`, no `Date.now()` inside logic: the reference date (`asOf`) is always a parameter.
+- No Node or browser APIs in `packages/core`, and no network access: network code goes only in `packages/metadata`. No `fs`, no `fetch`, no `Date.now()` inside logic: the reference date (`asOf`) is always a parameter.
 - All public functions are pure and deterministic. Randomness only through a seedable PRNG passed in or seeded from an explicit string.
 - Dates are handled as `YYYY-MM-DD` strings and calendar arithmetic on them. Do not use timezone-dependent `Date` parsing for these values.
 - Parsing never throws on bad input: it returns diagnostics with line numbers and codes as defined in SPEC 3.5.
@@ -72,9 +73,17 @@ Work in this order. Each milestone ends with passing tests and a short note in `
 6. **Thematic lists** (SPEC 8)
    - `&` events in parser, writer and state; `ReadingList` and progress; every list diagnostic; `list:ID` filter and `order: list ID`; `--list` on `next`, `season`, `path`; the built-in `list` recipe; `tsdku list` commands, including `list new --from` and `--from-recipe`.
    - Done when: there is at least one test per row of the tables in SPEC 8.1 and 8.2, a partial `=` keeps every member, the `le-guin` list in `examples/tsundoku.txt` shows the right progress, and `list new --from "#scifi"` on the example file writes the expected two lines.
-7. **PWA, read-only**: load the file from GitHub, show Next, Pile, Reading, Lists, Log, Stats. Offline cache.
-8. **PWA, writing**: Add, start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue.
-9. **Metadata and scanning**: Open Library lookup by ISBN, barcode scanning.
+7. **Statistics v2** (SPEC 5.1)
+   - Monthly breakdown, rating distribution, days to finish, pages per day, abandon rate, rereads, top authors, pile age, list progress, year in review; `--month`, `--review` and chart-ready `--json`.
+   - Done when: every row of the table in SPEC 5.1 has a test on a synthetic fixture with known values, including a reread, an abandoned book, a reading without start date and a decimal rating.
+8. **Metadata** (SPEC 9)
+   - New package `packages/metadata` (`@zeruhur/tsundoku-metadata`). Providers Open Library and Google Books, merge by field with provenance, ranked search, MARC to ISO 639-1 language map, cover URL resolver.
+   - `cover:URL` token in core (parser, writer, state, `-cover` removal).
+   - CLI: `lookup`, `add --isbn`, `add --search`, `enrich` with confirmation, `--yes` for strong matches only, rate limiting and disk cache.
+   - Network rules: every function takes an injected `fetch`; unit tests never touch the network and use recorded responses as fixtures. Record the fixtures once from the live APIs, and check the field names against them.
+   - Done when: `enrich --dry-run` on a fixture file proposes the expected `@` lines, never overwrites existing values, and lists title-only searches without a strong match as doubtful.
+9. **PWA, read-only**: load the file from GitHub; show Next, Pile, Reading, Lists, Log, Stats (with charts from the stats JSON). Covers as in SPEC 9.5: lazy loading, at most 2 requests at a time, browser cache, remembered misses, credit line. Offline cache.
+10. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
 
 ## Test data and privacy
 
