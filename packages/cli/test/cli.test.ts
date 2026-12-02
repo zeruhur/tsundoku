@@ -31,7 +31,8 @@ async function run(args: string[], opts: Partial<Io> = {}) {
   });
   return { code, stdout, stderr };
 }
-const file = () => readFileSync(join(dir, 'tsundoku.txt'), 'utf8');
+// Line endings normalized: git may check the fixtures out with CRLF on Windows.
+const file = () => readFileSync(join(dir, 'tsundoku.txt'), 'utf8').replace(/\r\n/g, '\n');
 const lastLine = () => file().trimEnd().split('\n').at(-1);
 
 describe('end to end with the built binary', () => {
