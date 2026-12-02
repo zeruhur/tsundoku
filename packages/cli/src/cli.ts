@@ -40,7 +40,7 @@ import {
 } from '@zeruhur/tsundoku-core';
 import { NetworkError, type FetchLike } from '@zeruhur/tsundoku-metadata';
 import { runImport } from './import.js';
-import { cmdAddFromMetadata, cmdEnrich, cmdLookup } from './meta.js';
+import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage } from './meta.js';
 
 export interface Io {
   stdout: (s: string) => void;
@@ -282,7 +282,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     }
     if (e instanceof NetworkError) {
       // SPEC 9.3: without network, a clear message and exit code 3.
-      const msg = `cannot reach the metadata providers (${e.errors.map((x) => x.message).join('; ')})`;
+      const msg = `cannot reach the metadata providers (${e.errors.map((x) => explainProviderMessage(x.message, io.env)).join('; ')})`;
       if (ctx.json) io.stdout(JSON.stringify({ error: msg }) + '\n');
       else io.stderr(`error: ${msg}\n`);
       return 3;

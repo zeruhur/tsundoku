@@ -19,6 +19,42 @@ export function throttle(fetch: FetchLike, delayMs: number, sleep: (ms: number) 
   };
 }
 
+export interface RetryOptions {
+  /** Waits before each new attempt; its length is the number of retries. Default 2 s, 5 s, 10 s. */
+  delaysMs?: number[];
+  /** HTTP statuses worth retrying. Default 500, 502, 503, 504 (not 429: a quota does not reset in seconds). */
+  retryStatuses?: number[];
+  sleep?: (ms: number) => Promise<void>;
+  /** Called before each retry, for a progress message. */
+  onRetry?: (input: string, attempt: number, reason: string) => void;
+}
+
+/**
+ * Retries a request after a network error (a thrown fetch, for example a
+ * connect timeout) or a server error, waiting longer each time.
+ */
+export function withRetry(fetch: FetchLike, opts: RetryOptions = {}): FetchLike {
+  const delays = opts.delaysMs ?? [2000, 5000, 10000];
+  const statuses = new Set(opts.retryStatuses ?? [500, 502, 503, 504]);
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  return async (input, init) => {
+    for (let attempt = 0; ; attempt++) {
+      let reason: string;
+      try {
+        const res = await fetch(input, init);
+        if (!statuses.has(res.status) || attempt >= delays.length) return res;
+        reason = `HTTP ${res.status}`;
+      } catch (e) {
+        if (attempt >= delays.length) throw e;
+        const cause = (e as { cause?: { code?: string } }).cause?.code;
+        reason = cause ?? (e instanceof Error ? e.message : String(e));
+      }
+      opts.onRetry?.(input, attempt + 1, reason);
+      await sleep(delays[attempt]!);
+    }
+  };
+}
+
 export interface CachedResponse {
   status: number;
   body: string;

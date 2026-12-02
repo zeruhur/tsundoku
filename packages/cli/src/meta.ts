@@ -13,6 +13,7 @@ import {
   toIsbn13,
   withCache,
   withHeaders,
+  withRetry,
   type CachedResponse,
   type Candidate,
   type EnrichField,
@@ -61,14 +62,31 @@ function metadataOptions(ctx: Ctx): MetadataOptions {
   const delayArg = ctx.values.delay as string | undefined;
   const delay = delayArg === undefined ? 1 : Number(delayArg);
   if (!(delay >= 0)) throw new CliError(`invalid --delay "${delayArg}" (seconds)`, 2);
-  let f: FetchLike = throttle(withHeaders(base, { 'User-Agent': USER_AGENT }), delay * 1000, ctx.io.sleep);
+  // Connections to Open Library can take more than Node's 10-second connect
+  // timeout: retry network errors and server errors, inside the throttle so a
+  // retry keeps its turn.
+  const retrying = withRetry(withHeaders(base, { 'User-Agent': USER_AGENT }), {
+    ...(ctx.io.sleep ? { sleep: ctx.io.sleep } : {}),
+    onRetry: (url, attempt, reason) => {
+      if (!ctx.json) err(ctx, `retry ${attempt}/3 for ${new URL(url).hostname} (${reason})`);
+    },
+  });
+  let f: FetchLike = throttle(retrying, delay * 1000, ctx.io.sleep);
   if (!ctx.values['no-cache']) f = withCache(f, diskStore(ctx.io.cacheDir ?? defaultCacheDir(ctx.io.env)));
   const key = ctx.io.env?.['GOOGLE_BOOKS_API_KEY'];
   return { fetch: f, providers: defaultProviders(key || undefined) };
 }
 
+/** Explains a Google Books 429 when no key is set: keyless requests often have no quota at all. */
+export function explainProviderMessage(message: string, env: Record<string, string | undefined> | undefined): string {
+  if (message === 'googlebooks: HTTP 429' && !env?.['GOOGLE_BOOKS_API_KEY']) {
+    return `${message} (quota exceeded; GOOGLE_BOOKS_API_KEY is not set in this shell)`;
+  }
+  return message;
+}
+
 function warnAll(ctx: Ctx, warnings: string[]): void {
-  for (const w of new Set(warnings)) err(ctx, `warning: ${w}`);
+  for (const w of new Set(warnings)) err(ctx, `warning: ${explainProviderMessage(w, ctx.io.env)}`);
 }
 
 function looksLikeIsbn(s: string): boolean {

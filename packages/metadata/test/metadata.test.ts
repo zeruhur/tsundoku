@@ -19,6 +19,7 @@ import {
   toIsbn13,
   volumeToCandidate,
   withCache,
+  withRetry,
   type CachedResponse,
 } from '../src/index.js';
 import { fixtureFetch, readFixtureText } from './mock.js';
@@ -291,5 +292,40 @@ describe('recorded Google Books responses, when present', () => {
         expect(c!.authors.length + (c!.isbn13 ? 1 : 0), f).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('withRetry', () => {
+  const ok = { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+  it('retries thrown errors and 5xx with growing waits, then succeeds', async () => {
+    const sleeps: number[] = [];
+    const seen: string[] = [];
+    let n = 0;
+    const flaky = async () => {
+      n++;
+      if (n === 1) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+      if (n === 2) return { ...ok, ok: false, status: 503 };
+      return ok;
+    };
+    const f = withRetry(flaky, { sleep: async (ms) => void sleeps.push(ms), onRetry: (_u, a, r) => void seen.push(`${a} ${r}`) });
+    expect((await f('https://x')).status).toBe(200);
+    expect(sleeps).toEqual([2000, 5000]);
+    expect(seen).toEqual(['1 UND_ERR_CONNECT_TIMEOUT', '2 HTTP 503']);
+  });
+  it('gives up after the last retry, and never retries a 429', async () => {
+    let n = 0;
+    const down = async () => {
+      n++;
+      throw new TypeError('fetch failed');
+    };
+    await expect(withRetry(down, { sleep: async () => undefined })('https://x')).rejects.toThrow('fetch failed');
+    expect(n).toBe(4);
+    let m = 0;
+    const quota = async () => {
+      m++;
+      return { ...ok, ok: false, status: 429 };
+    };
+    expect((await withRetry(quota, { sleep: async () => undefined })('https://x')).status).toBe(429);
+    expect(m).toBe(1);
   });
 });

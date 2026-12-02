@@ -28,6 +28,7 @@ async function run(args: string[], opts: Partial<Io> = {}) {
     today: ASOF,
     fetch,
     env: {},
+    sleep: async () => undefined,
     ...opts,
   });
   return { code, stdout, stderr };
@@ -55,6 +56,16 @@ describe('lookup', () => {
     const off = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ offline: true }) });
     expect(off.code).toBe(3);
     expect(off.stderr).toContain('cannot reach the metadata providers');
+  });
+  it('retries network errors three times before giving up, and explains a keyless 429', async () => {
+    const off = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ offline: true }) });
+    expect(off.code).toBe(3);
+    expect(off.stderr.match(/retry \d\/3 for openlibrary\.org/g)).toHaveLength(3);
+    expect(off.stderr.match(/retry \d\/3 for www\.googleapis\.com/g)).toHaveLength(3);
+    const keyless = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }) });
+    expect(keyless.stderr).toContain('GOOGLE_BOOKS_API_KEY is not set in this shell');
+    const keyed = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }), env: { GOOGLE_BOOKS_API_KEY: 'k' } });
+    expect(keyed.stderr).not.toContain('is not set');
   });
   it('a provider error alone is a warning', async () => {
     const r = await run(['lookup', '9780441013593'], { fetch: fixtureFetch({ googleStatus: 429 }) });

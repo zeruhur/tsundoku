@@ -105,3 +105,4 @@
   - `add --isbn`: tokens given on the command line win over looked-up values of the same kind. `add --search` needs a terminal.
   - `enrich` appends each accepted line immediately, so an interrupted run can be started again. Without a terminal it needs `--yes` or `--dry-run`.
 - Google Books fixtures recorded from the live API (with a key) and used by the tests for the exact queries they were recorded with; the parser read every recorded volume unchanged. Synthetic files remain only for queries that were not recorded.
+- Metadata requests are retried after network errors and server errors (3 retries, after 2, 5 and 10 seconds), since connections to Open Library can take longer than Node's 10-second connect timeout. A 429 is not retried; when `GOOGLE_BOOKS_API_KEY` is not set, the message says so.
