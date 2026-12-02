@@ -18,6 +18,23 @@ export function formatLine(e: Event): string {
     return segs.reduce((acc, s, i) => (i === 0 ? s : s === '' ? `${acc} |` : `${acc} | ${s}`), '');
   }
 
+  const withNote = (head: string) => (e.note !== undefined && e.note !== '' ? `${head} | ${e.note}` : head);
+
+  if (e.op === '&') {
+    // SPEC 8.5: `& DATE [list-id] Title | note` and `& DATE list-id SUBOP ... | note`.
+    switch (e.sub) {
+      case 'new':
+        return withNote(`& ${e.date} [${e.list}] ${e.title}`);
+      case '@':
+        return withNote(`& ${e.date} ${e.list} @ ${e.title}`);
+      case 'x':
+      case '^':
+        return withNote(`& ${e.date} ${e.list} ${e.sub}`);
+      default:
+        return withNote(`& ${e.date} ${e.list} ${e.sub} ${e.ids.join(' ')}`);
+    }
+  }
+
   const parts: string[] = [e.op, e.date, e.id];
   switch (e.op) {
     case '@':
@@ -30,6 +47,5 @@ export function formatLine(e: Event): string {
       if (e.pause) parts.push(`pause:${formatDuration(e.pause)}`);
       break;
   }
-  const head = parts.join(' ');
-  return e.note !== undefined && e.note !== '' ? `${head} | ${e.note}` : head;
+  return withNote(parts.join(' '));
 }

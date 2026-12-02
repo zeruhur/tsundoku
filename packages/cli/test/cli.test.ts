@@ -59,14 +59,14 @@ describe('end to end with the built binary', () => {
 
     const check = tsdku('check');
     expect(check.status).toBe(0);
-    expect(check.stdout).toContain('9 books, 0 errors');
+    expect(check.stdout).toContain('9 books, 1 list, 0 errors');
   });
 
   it('check exits 1 on errors', () => {
     writeFileSync(join(dir, 'tsundoku.txt'), file() + '> 2026-12-01 citimv\n');
     const r = spawnSync(process.execPath, [bin, 'check', '--as-of', ASOF], { cwd: dir, encoding: 'utf8' });
     expect(r.status).toBe(1);
-    expect(r.stdout).toContain('line 27: error E_UNKNOWN_ID: unknown id "citimv" (did you mean "citinv"?)');
+    expect(r.stdout).toContain('line 32: error E_UNKNOWN_ID: unknown id "citimv" (did you mean "citinv"?)');
   });
 });
 
@@ -247,5 +247,100 @@ describe('import goodreads', () => {
   it('usage errors', async () => {
     expect((await run(['import', 'storygraph', 'x.csv'])).code).toBe(2);
     expect((await run(['import', 'goodreads', 'missing.csv'])).code).toBe(1);
+  });
+});
+
+describe('thematic lists', () => {
+  it('list new --from "#scifi" writes the expected two lines', async () => {
+    const r = await run(['list', 'new', 'scifi', 'Science fiction', '--from', '#scifi']);
+    expect(r.code).toBe(0);
+    expect(file().trimEnd().split('\n').slice(-2)).toEqual(['& 2026-12-02 [scifi] Science fiction', '& 2026-12-02 scifi + dune lefthand']);
+    expect((await run(['check'])).code).toBe(0);
+  });
+
+  it('list new --from-recipe, --note, and an empty starter', async () => {
+    const r = await run(['list', 'new', 'guin', 'Le Guin', '--from-recipe', 'le-guin-path', '--note', 'starter']);
+    expect(r.code).toBe(0);
+    expect(file().trimEnd().split('\n').slice(-2)).toEqual(['& 2026-12-02 [guin] Le Guin | starter', '& 2026-12-02 guin + earthsea lefthand']);
+    const empty = await run(['list', 'new', 'nothing', 'Nothing', '--from', '#nope']);
+    expect(empty.code).toBe(0);
+    expect(empty.stderr).toContain('no book matches');
+    expect(lastLine()).toBe('& 2026-12-02 [nothing] Nothing');
+    expect((await run(['list', 'new', 'plain', 'Plain list'])).code).toBe(0);
+    expect(lastLine()).toBe('& 2026-12-02 [plain] Plain list');
+  });
+
+  it('writes every list event and shows progress', async () => {
+    const steps: [string[], string][] = [
+      [['list', 'new', 'wolves', 'Wolves and men', '--note', 'history, ethology, myth'], '& 2026-12-02 [wolves] Wolves and men | history, ethology, myth'],
+      [['list', 'add', 'wolves', 'kokoro', 'dune', 'earthsea'], '& 2026-12-02 wolves + kokoro dune earthsea'],
+      [['list', 'remove', 'wolves', 'dune'], '& 2026-12-02 wolves - dune'],
+      [['list', 'order', 'wolves', 'earthsea'], '& 2026-12-02 wolves = earthsea'],
+      [['list', 'rename', 'wolves', 'Wolves'], '& 2026-12-02 wolves @ Wolves'],
+      [['list', 'archive', 'wolves', '--note', 'enough'], '& 2026-12-02 wolves x | enough'],
+      [['list', 'reopen', 'wolves'], '& 2026-12-02 wolves ^'],
+    ];
+    for (const [args, line] of steps) {
+      const r = await run(args);
+      expect(r.stderr, args.join(' ')).toBe('');
+      expect(r.code).toBe(0);
+      expect(lastLine()).toBe(line);
+    }
+    const show = await run(['list', 'show', 'wolves']);
+    expect(show.stdout).toContain('wolves: Wolves (open), 1 / 2 done');
+    expect(show.stdout).toMatch(/1\. earthsea .*finished 2024-04-20 \*4\.5/);
+    expect(show.stdout).toMatch(/2\. kokoro /);
+    const all = JSON.parse((await run(['list', '--json'])).stdout);
+    expect(all.map((l: { id: string; progress: { label: string } }) => [l.id, l.progress.label])).toEqual([
+      ['le-guin', '1 / 2'],
+      ['wolves', '1 / 2'],
+    ]);
+  });
+
+  it('list hides archived lists unless --all', async () => {
+    await run(['list', 'archive', 'le-guin']);
+    expect((await run(['list'])).stdout).toContain('no open lists');
+    expect((await run(['list', '--all'])).stdout).toContain('le-guin  Le Guin reading path  1 / 2 (archived)');
+  });
+
+  it('refuses list lines that would be errors or ignored', async () => {
+    const before = file();
+    const bad: [string[], string][] = [
+      [['list', 'add', 'le-guin', 'earthsea'], 'W_LIST_DUPLICATE'],
+      [['list', 'remove', 'le-guin', 'dune'], 'W_LIST_NOT_MEMBER'],
+      [['list', 'order', 'le-guin', 'dune'], 'W_LIST_NOT_MEMBER'],
+      [['list', 'reopen', 'le-guin'], 'W_NOOP'],
+      [['list', 'add', 'wolfs', 'dune'], 'E_UNKNOWN_LIST'],
+      [['list', 'add', 'le-guin', 'citimv'], 'E_UNKNOWN_ID'],
+      [['list', 'new', 'le-guin', 'Again'], 'E_DUPLICATE_LIST'],
+    ];
+    for (const [args, code] of bad) {
+      const r = await run(args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain(code);
+    }
+    expect(file()).toBe(before);
+    for (const args of [['list', 'add', 'le-guin'], ['list', 'new', 'x1y', 'A | B'], ['list', 'new', 'abc', 'T', '--from', '#a', '--from-recipe', 'b'], ['list', 'new', 'abc', 'T', '--from', 'pages=3'], ['list', 'bogus', 'abc'], ['list', 'show']]) {
+      expect((await run(args)).code, args.join(' ')).toBe(2);
+    }
+  });
+
+  it('member ops on an archived list are written with a warning', async () => {
+    await run(['list', 'archive', 'le-guin']);
+    const r = await run(['list', 'add', 'le-guin', 'dune']);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain('W_LIST_ARCHIVED');
+  });
+
+  it('--list on next, season and path', async () => {
+    const next = JSON.parse((await run(['next', '--list', 'le-guin', '--json'])).stdout);
+    expect(next.recipe).toBe('list');
+    expect(next.queue.map((q: { id: string }) => q.id)).toEqual(['lefthand']);
+    const path = JSON.parse((await run(['path', '--list', 'le-guin', '--json'])).stdout);
+    expect(path.queue.map((q: { id: string }) => q.id)).toEqual(['lefthand']);
+    const season = JSON.parse((await run(['season', '3m', '--list', 'le-guin', '--recipe', 'clear-the-pile', '--seed', 'x', '--json'])).stdout);
+    expect(season.recipe).toBe('clear-the-pile');
+    expect(season.queue).toEqual([]);
+    expect((await run(['next', '--list', 'nope'])).code).toBe(1);
   });
 });

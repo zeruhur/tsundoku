@@ -4,7 +4,8 @@ import { classifyToken, sortTokens } from './tokens.js';
 import type { Diagnostic, Event, ParseResult, Token } from './types.js';
 
 export const RATING_RE = /^\*([1-4](\.\d{1,2})?|5(\.0{1,2})?)$/;
-const OPS = new Set(['+', '@', '>', '=', 'x', '-', '^']);
+const OPS = new Set(['+', '@', '>', '=', 'x', '-', '^', '&']);
+const LIST_MEMBER_OPS = new Set(['+', '-', '=']);
 
 /**
  * Splits a line into segments on ` | `. A segment may be empty, so
@@ -37,6 +38,7 @@ export function parseLine(rawLine: string, line: number): LineOutcome {
   const words = head.split(/\s+/).slice(1);
 
   if (op === '+') return parseAdd(words, segments, line, diagnostics);
+  if (op === '&') return parseList(words, segments, line);
 
   // Event lines: OP DATE id [tokens] [| note]
   const [date, id, ...rest] = words;
@@ -136,6 +138,44 @@ function parseAdd(words: string[], segments: string[], line: number, diagnostics
   const ev: Event = { op: '+', line, date, id, authors, title, tokens: sortTokens(tokens) };
   if (derivedId) ev.derivedId = true;
   return { event: withNote(ev, note), diagnostics };
+}
+
+/** Thematic list lines (SPEC 8.1): `& DATE [list-id] Title | note` or `& DATE list-id SUBOP ... | note`. */
+function parseList(words: string[], segments: string[], line: number): LineOutcome {
+  const fail = (code: Diagnostic['code'], message: string): LineOutcome => ({ diagnostics: [{ line, level: 'error', code, message }] });
+  const [date, target, ...rest] = words;
+  if (date === undefined) return fail('E_SYNTAX', `missing date after "&"`);
+  if (!isValidDate(date)) return fail('E_DATE', `invalid date "${date}"`);
+  if (target === undefined) return fail('E_SYNTAX', `missing list id after "& ${date}"`);
+  const note = joinNote(segments.slice(1));
+
+  if (target.startsWith('[')) {
+    const m = /^\[(.*)\]$/.exec(target);
+    if (!m || !isValidId(m[1]!)) return fail('E_SYNTAX', `invalid list id "${target}"`);
+    const title = rest.join(' ');
+    if (title === '') return fail('E_SYNTAX', `missing title for list "${m[1]}"`);
+    return { event: withNote({ op: '&', sub: 'new', line, date, list: m[1]!, title }, note), diagnostics: [] };
+  }
+
+  if (!isValidId(target)) return fail('E_SYNTAX', `invalid list id "${target}"`);
+  const [sub, ...args] = rest;
+  if (sub === undefined) return fail('E_SYNTAX', `missing sub-operator after "& ${date} ${target}" (expected + - = @ x ^)`);
+  if (LIST_MEMBER_OPS.has(sub)) {
+    if (args.length === 0) return fail('E_SYNTAX', `"& ${sub}" needs at least one book id`);
+    const bad = args.find((a) => !isValidId(a));
+    if (bad !== undefined) return fail('E_SYNTAX', `invalid book id "${bad}"`);
+    return { event: withNote({ op: '&', sub: sub as '+' | '-' | '=', line, date, list: target, ids: args }, note), diagnostics: [] };
+  }
+  if (sub === '@') {
+    const title = args.join(' ');
+    if (title === '') return fail('E_SYNTAX', `"& @" needs a title`);
+    return { event: withNote({ op: '&', sub: '@', line, date, list: target, title }, note), diagnostics: [] };
+  }
+  if (sub === 'x' || sub === '^') {
+    if (args.length > 0) return fail('E_SYNTAX', `unexpected text after "& ${date} ${target} ${sub}": "${args.join(' ')}"`);
+    return { event: withNote({ op: '&', sub, line, date, list: target }, note), diagnostics: [] };
+  }
+  return fail('E_SYNTAX', `unknown list sub-operator "${sub}" (expected + - = @ x ^)`);
 }
 
 function joinNote(segs: string[]): string | undefined {

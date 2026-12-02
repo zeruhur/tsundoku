@@ -69,9 +69,12 @@ Work in this order. Each milestone ends with passing tests and a short note in `
 5. **Goodreads import** (SPEC 6)
    - CSV parsing, mapping, exclusive shelves, duplicates, preview and summary.
    - Done when: tests pass on a synthetic fixture that covers every row of the mapping tables in SPEC 6.2 and 6.3 (ISBN as `="..."`, empty `Date Read`, decimal ratings, HTML reviews with `<br/>`, custom exclusive shelves, two editions of the same work, `Read Count` greater than 1).
-6. **PWA, read-only**: load the file from GitHub, show Next, Pile, Reading, Log, Stats. Offline cache.
-7. **PWA, writing**: Add, start, finish, abandon, pause through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue.
-8. **Metadata and scanning**: Open Library lookup by ISBN, barcode scanning.
+6. **Thematic lists** (SPEC 8)
+   - `&` events in parser, writer and state; `ReadingList` and progress; every list diagnostic; `list:ID` filter and `order: list ID`; `--list` on `next`, `season`, `path`; the built-in `list` recipe; `tsdku list` commands, including `list new --from` and `--from-recipe`.
+   - Done when: there is at least one test per row of the tables in SPEC 8.1 and 8.2, a partial `=` keeps every member, the `le-guin` list in `examples/tsundoku.txt` shows the right progress, and `list new --from "#scifi"` on the example file writes the expected two lines.
+7. **PWA, read-only**: load the file from GitHub, show Next, Pile, Reading, Lists, Log, Stats. Offline cache.
+8. **PWA, writing**: Add, start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue.
+9. **Metadata and scanning**: Open Library lookup by ISBN, barcode scanning.
 
 ## Test data and privacy
 

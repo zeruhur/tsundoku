@@ -7,6 +7,8 @@ import {
   computePace,
   derive,
   durationInMonths,
+  findBook,
+  findList,
   findRecipe,
   formatDiagnostic,
   formatLine,
@@ -14,12 +16,19 @@ import {
   hasErrors,
   isMoodTerm,
   isValidDate,
+  listRecipe,
   parse,
   parseDuration,
+  parseFilterLine,
   parseLine,
   parseRecipes,
+  progress,
   RATING_RE,
+  starterFromConditions,
+  starterFromRecipe,
   stats,
+  withListFilter,
+  type Book,
   type Diagnostic,
   type Event,
   type GenerateResult,
@@ -52,9 +61,9 @@ const USAGE = `Usage: tsdku <command> [options]
 
 Commands:
   check                                  validate tsundoku.txt and recipes.txt
-  next [--recipe NAME] [--mood TERM...]  3 candidates
-  season DURATION [--recipe NAME] [--mood TERM...] [--window DURATION] [--pace N]
-  path --recipe NAME                     ordered list
+  next [--recipe NAME] [--list ID] [--mood TERM...]   3 candidates
+  season DURATION [--recipe NAME] [--list ID] [--mood TERM...] [--window DURATION] [--pace N]
+  path --recipe NAME | --list ID         ordered list
   add "Author | Title" [tokens...] [--id ID] [--note TEXT]
   start ID [--note TEXT]
   finish ID [--rating N] [--note TEXT]
@@ -65,6 +74,17 @@ Commands:
   set ID tokens... [--note TEXT]
   stats [--year YYYY]
   import goodreads FILE [--dry-run] [--yes] [--shelves FILE]
+
+Thematic lists:
+  list [--all]                           open lists with progress
+  list show ID                           members in order
+  list new ID "Title" [--note TEXT] [--from "CONDITIONS" | --from-recipe NAME]
+  list add ID BOOK...
+  list remove ID BOOK...
+  list order ID BOOK...
+  list rename ID "Title" [--note TEXT]
+  list archive ID [--note TEXT]
+  list reopen ID [--note TEXT]
 
 Global options:
   --file PATH      default ./tsundoku.txt
@@ -80,7 +100,7 @@ export function todayLocal(d = new Date()): string {
 }
 
 /** Lines that would be ignored with these warnings are refused instead of appended. */
-const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP']);
+const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP', 'W_LIST_DUPLICATE', 'W_LIST_NOT_MEMBER']);
 
 interface Ctx {
   io: Io;
@@ -153,6 +173,10 @@ export async function main(argv: string[], io: Io): Promise<number> {
         'dry-run': { type: 'boolean' },
         yes: { type: 'boolean' },
         shelves: { type: 'string' },
+        list: { type: 'string' },
+        all: { type: 'boolean' },
+        from: { type: 'string' },
+        'from-recipe': { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -205,6 +229,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
       case 'back':
       case 'set':
         return cmdEvent(ctx, command, rest);
+      case 'list':
+        return cmdList(ctx, rest);
       case 'stats':
         return cmdStats(ctx);
       case 'import':
@@ -236,7 +262,8 @@ function cmdCheck(ctx: Ctx): number {
     for (const d of state.diagnostics) out(ctx, formatDiagnostic(d));
     for (const d of recipeDiags) out(ctx, `${basename(ctx.recipesPath)}: ${formatDiagnostic(d)}`);
     const books = state.books.length;
-    out(ctx, `${books} book${books === 1 ? '' : 's'}, ${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}`);
+    const lists = state.lists.length;
+    out(ctx, `${books} book${books === 1 ? '' : 's'}, ${lists} list${lists === 1 ? '' : 's'}, ${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}`);
   }
   return errors > 0 ? 1 : 0;
 }
@@ -247,9 +274,13 @@ async function cmdGenerate(ctx: Ctx, kind: 'next' | 'season' | 'path', rest: str
   const recipes = loadRecipes(ctx);
   if (recipes) warnIfErrors(ctx, recipes.diagnostics, basename(ctx.recipesPath));
   const name = ctx.values.recipe as string | undefined;
-  if (kind === 'path' && name === undefined) throw new CliError('path needs --recipe NAME', 2);
-  const recipe = findRecipe(recipes, name ?? 'default');
-  if (!recipe) throw new CliError(`unknown recipe "${name}"`);
+  const listId = ctx.values.list as string | undefined;
+  if (kind === 'path' && name === undefined && listId === undefined) throw new CliError('path needs --recipe NAME or --list ID', 2);
+  if (listId !== undefined && !findList(state, listId)) throw new CliError(`unknown list "${listId}"`);
+  // `--list ID` adds `list:ID` to the recipe; without `--recipe` it uses the built-in `list` recipe (SPEC 8.4).
+  const base = name === undefined && listId !== undefined ? listRecipe(listId) : findRecipe(recipes, name ?? 'default');
+  if (!base) throw new CliError(`unknown recipe "${name}"`);
+  const recipe = listId !== undefined ? withListFilter(base, listId) : base;
 
   const mood: MoodTerm[] = [];
   for (const m of (ctx.values.mood as string[] | undefined) ?? []) {
@@ -464,6 +495,130 @@ function cmdStats(ctx: Ctx): number {
   out(ctx, `language: ${fmt(s.distribution.language)}`);
   out(ctx, `tags: ${fmt(s.distribution.tag)}`);
   return 0;
+}
+
+function describeLastReading(b: Book): string {
+  const r = b.readings[b.readings.length - 1];
+  if (!r) return '-';
+  if (r.outcome === 'open') return `reading since ${r.start}`;
+  if (r.outcome === 'abandoned') return `abandoned ${r.end}`;
+  return `finished ${r.end ?? '?'}${r.rating !== undefined ? ` *${r.rating}` : ''}`;
+}
+
+/** Parses a generated `&` line exactly like a hand-written one, then appends it. */
+function writeListLine(ctx: Ctx, text: string): number {
+  const r = parseLine(text, 1);
+  const error = r.diagnostics.find((d) => d.level === 'error');
+  if (!r.event || error) throw new CliError(error?.message ?? `invalid line "${text}"`);
+  return writeEvent(ctx, r.event);
+}
+
+function cmdList(ctx: Ctx, rest: string[]): number {
+  const [sub, id, ...args] = rest;
+  const note = ctx.values.note as string | undefined;
+  if (note?.includes('\n') || note?.includes(' | ')) throw new CliError('a note cannot contain line breaks or " | "', 2);
+  const noteSuffix = note ? ` | ${note}` : '';
+  const needId = () => {
+    if (id === undefined) throw new CliError(`usage: tsdku list ${sub} ID ...`, 2);
+    return id;
+  };
+  const isWrite = sub !== undefined && sub !== 'show';
+  if (isWrite && !existsSync(ctx.file)) throw new CliError(`file not found: ${ctx.file}`);
+
+  switch (sub) {
+    case undefined: {
+      const { state } = loadState(ctx);
+      const lists = state.lists.filter((l) => ctx.values.all || l.status === 'open');
+      if (ctx.json) {
+        out(ctx, JSON.stringify(lists.map((l) => ({ ...l, progress: progress(l, state) })), null, 2));
+        return 0;
+      }
+      if (lists.length === 0) out(ctx, ctx.values.all ? 'no lists' : 'no open lists');
+      for (const l of lists) {
+        out(ctx, `${l.id}  ${l.title}  ${progress(l, state).label}${l.status === 'archived' ? ' (archived)' : ''}`);
+      }
+      return 0;
+    }
+    case 'show': {
+      const { state } = loadState(ctx);
+      const l = findList(state, needId());
+      if (!l) throw new CliError(`unknown list "${id}"`);
+      const p = progress(l, state);
+      const books = l.members.map((m) => findBook(state, m)!).filter(Boolean);
+      if (ctx.json) {
+        out(ctx, JSON.stringify({ ...l, progress: p, books: books.map((b) => ({ id: b.id, title: b.title, author: b.author, state: b.state, status: b.status, lastReading: b.readings[b.readings.length - 1] ?? null })) }, null, 2));
+        return 0;
+      }
+      out(ctx, `${l.id}: ${l.title} (${l.status}), ${p.label} done`);
+      if (l.note) out(ctx, l.note);
+      const width = String(books.length).length;
+      books.forEach((b, i) => {
+        out(ctx, `${String(i + 1).padStart(width)}. ${b.id}  ${b.author.join(' & ')} | ${b.title}  ${b.state}, ${b.status}  ${describeLastReading(b)}`);
+      });
+      const toGet = [...p.toRead.wanted, ...p.toRead.unknown];
+      if (toGet.length > 0) out(ctx, `to obtain: ${toGet.join(', ')}`);
+      return 0;
+    }
+    case 'new': {
+      const listId = needId();
+      const [title, ...extra] = args;
+      if (title === undefined || title.trim() === '' || extra.length > 0) throw new CliError('usage: tsdku list new ID "Title" [--note TEXT] [--from "CONDITIONS" | --from-recipe NAME]', 2);
+      if (title.includes(' | ')) throw new CliError('a title cannot contain " | "', 2);
+      const from = ctx.values.from as string | undefined;
+      const fromRecipe = ctx.values['from-recipe'] as string | undefined;
+      if (from !== undefined && fromRecipe !== undefined) throw new CliError('use --from or --from-recipe, not both', 2);
+      const create = parseLine(`& ${ctx.date} [${listId}] ${title.trim()}${noteSuffix}`, 1);
+      const createError = create.diagnostics.find((d) => d.level === 'error');
+      if (!create.event || createError) throw new CliError(createError?.message ?? 'invalid list');
+
+      let ids: string[] | undefined;
+      if (from !== undefined || fromRecipe !== undefined) {
+        const { state } = loadState(ctx);
+        if (from !== undefined) {
+          const conds = parseFilterLine(from);
+          if (!conds) throw new CliError(`malformed conditions "${from}"`, 2);
+          ids = starterFromConditions(state, conds);
+        } else {
+          const recipe = findRecipe(loadRecipes(ctx), fromRecipe);
+          if (!recipe) throw new CliError(`unknown recipe "${fromRecipe}"`);
+          ids = starterFromRecipe(state, recipe, ctx.asOf);
+        }
+      }
+      const lines = [formatLine(create.event)];
+      if (ids && ids.length > 0) lines.push(formatLine({ op: '&', sub: '+', line: 0, date: ctx.date, list: listId, ids }));
+      const { warnings } = appendLines(ctx, lines);
+      const noMatch = ids !== undefined && ids.length === 0;
+      if (ctx.json) out(ctx, JSON.stringify({ lines, members: ids ?? [], warnings }, null, 2));
+      else {
+        for (const l of lines) out(ctx, l);
+        if (noMatch) err(ctx, 'warning: no book matches; the list was created empty');
+      }
+      return 0;
+    }
+    case 'add':
+    case 'remove':
+    case 'order': {
+      const listId = needId();
+      if (args.length === 0) throw new CliError(`usage: tsdku list ${sub} ID BOOK...`, 2);
+      const op = sub === 'add' ? '+' : sub === 'remove' ? '-' : '=';
+      return writeListLine(ctx, `& ${ctx.date} ${listId} ${op} ${args.join(' ')}${noteSuffix}`);
+    }
+    case 'rename': {
+      const listId = needId();
+      const [title, ...extra] = args;
+      if (title === undefined || title.trim() === '' || extra.length > 0) throw new CliError('usage: tsdku list rename ID "Title" [--note TEXT]', 2);
+      if (title.includes(' | ')) throw new CliError('a title cannot contain " | "', 2);
+      return writeListLine(ctx, `& ${ctx.date} ${listId} @ ${title.trim()}${noteSuffix}`);
+    }
+    case 'archive':
+    case 'reopen': {
+      const listId = needId();
+      if (args.length > 0) throw new CliError(`unexpected arguments: ${args.join(' ')}`, 2);
+      return writeListLine(ctx, `& ${ctx.date} ${listId} ${sub === 'archive' ? 'x' : '^'}${noteSuffix}`);
+    }
+    default:
+      throw new CliError(`unknown list command "${sub}" (show, new, add, remove, order, rename, archive, reopen)`, 2);
+  }
 }
 
 export type { Ctx };

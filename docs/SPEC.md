@@ -46,6 +46,7 @@ Every line is an event: an operator, a date, a book id, then fields. Segments ar
 | `x` | Abandon a reading | `x DATE id [\| reason]` |
 | `-` | Remove from the pool, for a period or for good | `- DATE id [pause:DURATION] [\| reason]` |
 | `^` | Put a read or removed book back in the pool | `^ DATE id [\| reason]` |
+| `&` | Thematic list event (see section 8) | `& DATE list-id ...` |
 | `;` | Comment, ignored by the parser | `; text` |
 
 Blank lines are ignored. Leading and trailing whitespace is trimmed.
@@ -293,7 +294,7 @@ Mood is chosen at generation time and is never stored in the file. Every term mu
 
 | Command | Result |
 | --- | --- |
-| `tsdku next [--recipe NAME] [--mood TERM...]` | 3 candidates to choose from |
+| `tsdku next [--recipe NAME] [--list ID] [--mood TERM...]` | 3 candidates to choose from |
 | `tsdku season DURATION [--recipe NAME] [--mood TERM...] [--window DURATION]` | A queue sized on the reading pace |
 | `tsdku path --recipe NAME` | A list in the declared order, with no capacity limit |
 
@@ -347,7 +348,7 @@ Directives:
 | `rereads:` | `exclude`, `allow`, `quota N/M` | default `exclude` |
 | `weight:` | `NAME [xFACTOR] [DURATION]` | omitted values take the defaults in 4.3 |
 | `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` | `every N COND`: at least one COND book in every N consecutive positions |
-| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...` | only for `ordered` |
+| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID` | only for `ordered` |
 | `seed:` | any string | only for `drawn` |
 
 Filter conditions:
@@ -362,6 +363,7 @@ Filter conditions:
 | pages | `pages<300`, `pages>300` |
 | added before / after | `added<2024-01-01`, `added>2024-01-01` |
 | reread | `reread` |
+| member of a thematic list (section 8) | `list:wolves` |
 
 Note: language in filters uses `lang:` to avoid ambiguity with other two-letter words.
 
@@ -491,6 +493,7 @@ generate(state: State, recipe: Recipe, opts: {
 stats(state: State, opts?): Stats
 importGoodreads(csv: string, existing: State, opts?): ImportResult // lines to append, summary
 formatLine(event: Event): string                 // canonical line writer
+progress(list: ReadingList, state: State): ListProgress // section 8.3
 ```
 
 All functions are pure. `asOf` is always injectable, for tests.
@@ -524,13 +527,14 @@ Commands for v0.1:
 | `tsdku back ID` | append `^` |
 | `tsdku set ID tokens...` | append `@` |
 | `tsdku stats` | statistics |
+| `tsdku list ...` | thematic lists, see 8.7 |
 | `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
 
 Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
 
 ### 7.4 PWA
 
-Screens: Next, Pile, Reading, Log, Stats, Add. In v0.1 recipes are edited only as text.
+Screens: Next, Pile, Reading, Lists, Log, Stats, Add. In v0.1 recipes are edited only as text.
 
 Writing to the repository:
 
@@ -556,13 +560,148 @@ Authentication: a GitHub fine-grained personal access token, limited to one repo
 
 ---
 
-## 8. Out of scope for v0.1
+## 8. Thematic lists
+
+A thematic list is a curated, persistent, ordered set of books with a title and a note ("Wolves and men: history, ethology, myth"). The user decides which books are in it and in what order; the list exists also when nothing is being generated. A book can belong to several lists. A list can hold books not yet owned (`wanted` in the pool).
+
+Lists are different from tags and recipes: a recipe with `filter: #wolves` is a dynamic query, a list is a hand-curated selection. A filter or a recipe can be promoted to a list as a starter (8.6), after which the list is curated by hand.
+
+Lists live in `tsundoku.txt`, as events, like everything else. This keeps a single file for the PWA to write, keeps `merge=union` safe, and gives each list a history.
+
+### 8.1 Syntax
+
+Operator `&`, followed by a date and a list id. The sub-operators mirror the book operators.
+
+| Form | Meaning |
+| --- | --- |
+| `& DATE [list-id] Title [\| note]` | Create a list |
+| `& DATE list-id + id...` | Append books at the end, in the given order |
+| `& DATE list-id - id...` | Remove books from the list |
+| `& DATE list-id = id...` | Set the order (see 8.2) |
+| `& DATE list-id @ Title [\| note]` | Change title and, if given, note |
+| `& DATE list-id x [\| note]` | Archive the list |
+| `& DATE list-id ^ [\| note]` | Reopen an archived list |
+
+The sub-operator is the first token after the list id. Member ops (`+`, `-`, `=`) take one or more book ids separated by spaces, and an optional `| note`.
+
+Example:
+
+```
+& 2026-12-02 [wolves] Wolves and men | history, ethology, myth
+& 2026-12-02 wolves + lupi-tempo lupi-uomini lefthand
+& 2026-12-03 wolves - citinv
+& 2026-12-04 wolves = lupi-uomini lupi-tempo lefthand
+& 2026-12-20 wolves x | enough wolves for now
+```
+
+List ids follow the book id pattern (`^[a-z0-9][a-z0-9-]{2,15}$`) and live in a separate namespace: a list and a book can share an id. The list id is always explicit; it is never derived.
+
+### 8.2 Semantics
+
+List events are replayed with all other events, ordered by `(date, lineNumber)`.
+
+- `+`: appends each id at the end, in the given order. An id already in the list is skipped with warning `W_LIST_DUPLICATE`.
+- `-`: removes each id. An id not in the list is skipped with warning `W_LIST_NOT_MEMBER`.
+- `=`: the listed ids move to the front, in the given order; members not listed keep their relative order and follow them. So a partial `=` never drops a book by mistake. A listed id that is not a member is skipped with warning `W_LIST_NOT_MEMBER` (it is not added).
+- `@`: replaces the title; replaces the note only when a note is given.
+- `x`: the list becomes `archived`. `^`: it becomes `open` again. `x` on an archived list or `^` on an open list: warning `W_NOOP`, ignored.
+- Member ops on an archived list are applied, with warning `W_LIST_ARCHIVED`.
+- A book that leaves the pool (`-` removal) stays in its lists, shown with its state.
+
+Errors (line ignored, as in 3.5):
+
+| Code | Case |
+| --- | --- |
+| `E_SYNTAX` | malformed `&` line, unknown sub-operator, member op with no ids |
+| `E_UNKNOWN_LIST` | list id with no create line |
+| `E_DUPLICATE_LIST` | second create with the same list id |
+| `E_UNKNOWN_ID` | a member op names a book id with no `+`; the whole line is ignored |
+
+### 8.3 Derived data
+
+```ts
+interface ReadingList {
+  id: string;
+  title: string;
+  note?: string;
+  createdOn: string;
+  status: 'open' | 'archived';
+  archivedOn?: string;
+  members: string[];          // book ids, in list order
+}
+```
+
+Progress of a list, computed against the book states:
+
+- **done**: members with at least one finished reading, at any date (also before the list was created);
+- **reading**: members in state `reading`;
+- **to read**: all other members, split by status (`owned`, `loan`, `wanted`, `unknown`) so the user sees what still has to be obtained.
+
+Progress is shown as `done / total`, for example `3 / 8`.
+
+### 8.4 Engine integration
+
+- Filter condition `list:ID`: the book is a member of list ID. `!list:ID` negates it. Unlike other conditions, membership is never "missing data": a non-member always fails `list:ID`.
+- Order key `order: list ID` (mode `ordered`): books in the list order; books that are not members go last, ordered by id.
+- `tsdku next --list ID` adds the condition `list:ID` to the chosen recipe. Without `--recipe`, it uses the built-in `list` recipe:
+
+```
+[list]
+mode: ordered
+order: list ID
+rereads: exclude
+```
+
+  So by default `next --list wolves` proposes the first 3 available, unread members in list order. `season` and `path` accept `--list` the same way.
+
+### 8.5 Writer
+
+Canonical forms (7.2):
+
+- `& DATE [list-id] Title | note`
+- `& DATE list-id SUBOP id id id | note`
+
+### 8.6 Promoting a filter or a recipe to a starter
+
+```
+tsdku list new ID "Title" [--note TEXT] [--from "CONDITIONS"] [--from-recipe NAME]
+```
+
+- `--from` takes filter conditions in recipe syntax, as one `filter:` line (commas for OR, `!` to negate). It matches all books in any state except `removed`, ordered by `year`, then `addedOn`, then id. Missing data is neutral here as in recipes, except `list:` conditions.
+- `--from-recipe` applies the recipe's filters (all its `filter:` lines) to all books in any state except `removed`. Order: the recipe's `order:` when its mode is `ordered`, otherwise score descending as in `weighted` (no mood, no sequence rules, no capacity).
+- The command writes the create line, then one `+` line with the matching ids in that order. With no match, it writes only the create line and prints a warning.
+- The result is a snapshot: later books matching the same filter are not added automatically.
+
+A Goodreads shelf imported as a tag becomes a list with `tsdku list new wolves "Wolves" --from "#wolves"`.
+
+### 8.7 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku list` | open lists with progress; `--all` includes archived ones |
+| `tsdku list show ID` | members in order, with state, status and last reading |
+| `tsdku list new ID "Title" [options]` | create, optionally from a filter or recipe (8.6) |
+| `tsdku list add ID BOOK...` | append `& ... +` |
+| `tsdku list remove ID BOOK...` | append `& ... -` |
+| `tsdku list order ID BOOK...` | append `& ... =` |
+| `tsdku list rename ID "Title" [--note TEXT]` | append `& ... @` |
+| `tsdku list archive ID` / `tsdku list reopen ID` | append `& ... x` / `& ... ^` |
+
+Write commands are validated before writing, as the other write commands (no error lines, no ignored lines).
+
+### 8.8 PWA
+
+A Lists screen: open lists with progress; a list view with members in order and their state; drag to reorder writes one `=` line with the full new order; add a book to a list from the book view; create a list from the current Pile filter.
+
+---
+
+## 9. Out of scope for v0.1
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 
-## 9. Open questions
+## 10. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.

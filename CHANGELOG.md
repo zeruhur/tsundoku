@@ -59,3 +59,19 @@
   - Shelf names that are not valid tags have invalid characters replaced with `-` (`book club` becomes `#book-club`).
   - A rating that does not fit `*1` to `*5` with two decimals is dropped and the row is listed as doubtful.
   - Without a terminal, writing needs `--yes`.
+
+### Milestone 6: thematic lists
+
+- `&` events (SPEC 8.1) in the parser and the canonical writer: create, `+`, `-`, `=`, `@`, `x`, `^`, with notes. List ids have their own namespace.
+- State: `state.lists` (`ReadingList`), replayed with every other event by `(date, line)`. Partial `=` moves the listed ids to the front and keeps every member. New diagnostics `E_UNKNOWN_LIST`, `E_DUPLICATE_LIST`, `W_LIST_DUPLICATE`, `W_LIST_NOT_MEMBER`, `W_LIST_ARCHIVED`; `E_UNKNOWN_ID` and `W_NOOP` also apply to list lines.
+- `progress(list, state)`: done, reading, and to read by status, with a `done / total` label.
+- Engine: filter condition `list:ID` (membership is never missing data), `order: list ID`, the built-in `list` recipe, `withListFilter` for `--list`.
+- Starters: `starterFromConditions` (`--from`) and `starterFromRecipe` (`--from-recipe`), over every book except removed ones.
+- CLI: `--list ID` on `next`, `season` and `path` (`path --list ID` needs no `--recipe`); `tsdku list`, `list show`, `list new` (with `--from` or `--from-recipe`), `list add`, `remove`, `order`, `rename`, `archive`, `reopen`. List lines are validated before writing like other write commands. `check` now also counts lists.
+- Interpretations:
+  - Each book carries `lists`, the sorted ids of the lists it belongs to (derived field, not in SPEC 3.4), used by the `list:` filter.
+  - A second create line is the duplicate in file order, as for book ids.
+  - Write commands refuse lines that would be partly ignored (`W_LIST_DUPLICATE`, `W_LIST_NOT_MEMBER`), and allow member ops on archived lists with the `W_LIST_ARCHIVED` warning.
+  - `--from` ordering: missing years go last; unknown `addedOn` sorts first, as in event ordering.
+  - `list new --from-recipe` ignores the recipe's `rereads:` directive, since SPEC 8.6 only mentions its filters.
+  - Mid-line `" | "` is refused in list titles and in `--note` for list commands.

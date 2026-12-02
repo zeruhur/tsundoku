@@ -14,6 +14,12 @@ export type DiagnosticCode =
   | 'W_NOOP'
   | 'W_UNKNOWN_TOKEN'
   | 'W_LOAN_OVERDUE'
+  // thematic lists (SPEC 8)
+  | 'E_UNKNOWN_LIST'
+  | 'E_DUPLICATE_LIST'
+  | 'W_LIST_DUPLICATE'
+  | 'W_LIST_NOT_MEMBER'
+  | 'W_LIST_ARCHIVED'
   // recipes.txt
   | 'E_RECIPE_SYNTAX'
   | 'E_RECIPE_DIRECTIVE'
@@ -54,7 +60,7 @@ export type Token =
   | { kind: 'uncharacter'; value: CharacterValue }
   | { kind: 'unknown'; raw: string };
 
-export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^';
+export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&';
 
 interface EventBase {
   /** 1-based line number in the source text. 0 for events built in code. */
@@ -112,7 +118,44 @@ export interface BackEvent extends EventBase {
   id: string;
 }
 
-export type Event = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent;
+/** `& DATE [list-id] Title | note` */
+export interface ListCreateEvent extends EventBase {
+  op: '&';
+  sub: 'new';
+  date: string;
+  list: string;
+  title: string;
+}
+
+/** `& DATE list-id + id...`, `- id...`, `= id...` */
+export interface ListMembersEvent extends EventBase {
+  op: '&';
+  sub: '+' | '-' | '=';
+  date: string;
+  list: string;
+  ids: string[];
+}
+
+/** `& DATE list-id @ Title | note` */
+export interface ListRenameEvent extends EventBase {
+  op: '&';
+  sub: '@';
+  date: string;
+  list: string;
+  title: string;
+}
+
+/** `& DATE list-id x | note` and `& DATE list-id ^ | note` */
+export interface ListStatusEvent extends EventBase {
+  op: '&';
+  sub: 'x' | '^';
+  date: string;
+  list: string;
+}
+
+export type ListEvent = ListCreateEvent | ListMembersEvent | ListRenameEvent | ListStatusEvent;
+export type BookEvent = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent;
+export type Event = BookEvent | ListEvent;
 
 export interface ParseResult {
   events: Event[];
@@ -156,7 +199,23 @@ export interface Book {
   pausedUntil?: string;
   readings: Reading[];
   notes: BookNote[];
+  /** Ids of the thematic lists the book belongs to, sorted (SPEC 8). */
+  lists: string[];
   /** Line of the `+` event. */
+  line: number;
+}
+
+/** A thematic list (SPEC 8.3). */
+export interface ReadingList {
+  id: string;
+  title: string;
+  note?: string;
+  createdOn: string;
+  status: 'open' | 'archived';
+  archivedOn?: string;
+  /** Book ids, in list order. */
+  members: string[];
+  /** Line of the create event. */
   line: number;
 }
 
@@ -164,5 +223,7 @@ export interface State {
   asOf: string;
   /** Books in the order of their `+` lines. */
   books: Book[];
+  /** Thematic lists in the order of their create lines. */
+  lists: ReadingList[];
   diagnostics: Diagnostic[];
 }

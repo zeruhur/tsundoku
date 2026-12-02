@@ -16,6 +16,7 @@ export type Condition = { negate: boolean } & (
   | { kind: 'pages'; op: '<' | '>'; value: number }
   | { kind: 'added'; op: '<' | '>'; value: string }
   | { kind: 'reread' }
+  | { kind: 'list'; value: string }
 );
 
 export type RereadPolicy = { kind: 'exclude' } | { kind: 'allow' } | { kind: 'quota'; n: number; m: number };
@@ -31,7 +32,7 @@ export type SequenceRule =
   | { kind: 'alternate'; field: 'language' | 'status'; text: string }
   | { kind: 'every'; n: number; cond: Condition; text: string };
 
-export type Order = { kind: 'key'; key: 'year' | 'added' | 'pages' } | { kind: 'manual'; ids: string[] };
+export type Order = { kind: 'key'; key: 'year' | 'added' | 'pages' } | { kind: 'manual'; ids: string[] } | { kind: 'list'; list: string };
 
 export interface Recipe {
   name: string;
@@ -95,7 +96,9 @@ export function parseCondition(raw: string): Condition | null {
   if (s.startsWith('~')) return isCharacterValue(s.slice(1)) ? { negate, kind: 'character', value: s.slice(1) as CharacterValue } : null;
   if (s in STATUS_WORDS) return { negate, kind: 'status', value: STATUS_WORDS[s]! };
   if (s === 'reread') return { negate, kind: 'reread' };
-  let m = /^lang:([a-z]{2})$/.exec(s);
+  let m = /^list:(\S+)$/.exec(s);
+  if (m) return ID_RE.test(m[1]!) ? { negate, kind: 'list', value: m[1]! } : null;
+  m = /^lang:([a-z]{2})$/.exec(s);
   if (m) return { negate, kind: 'lang', value: m[1]! };
   m = /^author:(?:"([^"]+)"|(\S+))$/.exec(s);
   if (m) return { negate, kind: 'author', value: (m[1] ?? m[2])! };
@@ -138,6 +141,9 @@ function evalPlain(c: Condition, b: Book): boolean | null {
       return c.op === '<' ? b.addedOn < c.value : b.addedOn > c.value;
     case 'reread':
       return isReread(b);
+    case 'list':
+      // Membership is never missing data: a non-member fails (SPEC 8.4).
+      return b.lists.includes(c.value);
   }
 }
 
@@ -171,7 +177,16 @@ export function formatCondition(c: Condition): string {
       return `${n}added${c.op}${c.value}`;
     case 'reread':
       return `${n}reread`;
+    case 'list':
+      return `${n}list:${c.value}`;
   }
+}
+
+/** Parses one `filter:` value: conditions separated by commas (OR), `!` to negate. Null when malformed. */
+export function parseFilterLine(value: string): Condition[] | null {
+  const conds = splitOr(value).map(parseCondition);
+  if (conds.length === 0 || conds.some((c) => c === null)) return null;
+  return conds as Condition[];
 }
 
 /** Parses `recipes.txt` (SPEC 4.8). Never throws. */
@@ -296,7 +311,9 @@ export function parseRecipes(text: string): RecipeSet {
           else err(line, 'E_RECIPE_ORDER', `unexpected text after "order: ${parts[0]}"`);
         } else if (parts[0] === 'manual' && parts.length > 1 && parts.slice(1).every((id) => ID_RE.test(id))) {
           r.order = { kind: 'manual', ids: parts.slice(1) };
-        } else err(line, 'E_RECIPE_ORDER', `invalid order "${value}" (expected year, added, pages or manual id1 id2 ...)`);
+        } else if (parts[0] === 'list' && parts.length === 2 && ID_RE.test(parts[1]!)) {
+          r.order = { kind: 'list', list: parts[1]! };
+        } else err(line, 'E_RECIPE_ORDER', `invalid order "${value}" (expected year, added, pages, manual id1 id2 ... or list ID)`);
         r.orderLine = line;
         break;
       }
@@ -344,6 +361,16 @@ weight: status
 
 /** The built-in `default` recipe (SPEC 4.7). */
 export const DEFAULT_RECIPE: Recipe = parseRecipes(DEFAULT_RECIPE_TEXT).recipes[0]!;
+
+/** The built-in `list` recipe for a thematic list (SPEC 8.4). */
+export function listRecipe(listId: string): Recipe {
+  return { name: 'list', line: 0, mode: 'ordered', filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], order: { kind: 'list', list: listId } };
+}
+
+/** A copy of the recipe with the extra filter line `list:ID`, as `--list ID` does (SPEC 8.4). */
+export function withListFilter(recipe: Recipe, listId: string): Recipe {
+  return { ...recipe, filters: [...recipe.filters, [{ negate: false, kind: 'list', value: listId }]] };
+}
 
 /** Finds a recipe by name; `default` falls back to the built-in recipe. */
 export function findRecipe(set: RecipeSet | undefined, name = 'default'): Recipe | undefined {

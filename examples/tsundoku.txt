@@ -24,3 +24,8 @@ x 2026-11-25 braudel | too dense right now
 > 2026-11-03 citinv
 = 2026-11-20 citinv *4.5 | now I get it, the thin cities
 > 2026-11-28 dune
+
+; lists
+& 2026-12-01 [le-guin] Le Guin reading path | Earthsea first, then Hainish
+& 2026-12-01 le-guin + lefthand earthsea
+& 2026-12-02 le-guin = earthsea

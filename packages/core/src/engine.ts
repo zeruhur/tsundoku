@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
-import { addDuration, diffDays, durationInMonths, subtractDuration, type Duration } from './dates.js';
+import { addDuration, compareDates, diffDays, durationInMonths, subtractDuration, type Duration } from './dates.js';
 import { rngFromSeed } from './prng.js';
-import { evalCondition, passesFilters, type Recipe, type SequenceRule, type WeightSpec } from './recipes.js';
+import { evalCondition, passesFilterLine, passesFilters, type Condition, type Recipe, type SequenceRule, type WeightSpec } from './recipes.js';
 import { finishedCount, isReread, lastFinished, lastRating } from './state.js';
 import type { Book, State } from './types.js';
 
@@ -233,8 +233,22 @@ function cmpStr(a: string, b: string): number {
 }
 
 /** Ordered mode: missing values go last, ties broken by id. */
-function orderCandidates(cands: Candidate[], recipe: Recipe, warnings: string[]): Candidate[] {
+function orderCandidates(cands: Candidate[], recipe: Recipe, warnings: string[], state: State): Candidate[] {
   const order = recipe.order ?? { kind: 'key', key: 'added' };
+  if (order.kind === 'list') {
+    // Members in list order; non-members last, by id (SPEC 8.4).
+    const list = state.lists.find((l) => l.id === order.list);
+    if (!list) warnings.push(`unknown list "${order.list}" in "order: list"`);
+    const pos = new Map((list?.members ?? []).map((id, i) => [id, i]));
+    return [...cands].sort((x, y) => {
+      const a = pos.get(x.book.id);
+      const b = pos.get(y.book.id);
+      if (a !== undefined && b !== undefined) return a - b;
+      if (a !== undefined) return -1;
+      if (b !== undefined) return 1;
+      return cmpStr(x.book.id, y.book.id);
+    });
+  }
   if (order.kind === 'manual') {
     const byId = new Map(cands.map((c) => [c.book.id, c]));
     const out: Candidate[] = [];
@@ -358,6 +372,43 @@ function buildQueue(
   return { queue, dropped };
 }
 
+/** Books eligible for a list starter: every state except `removed` (SPEC 8.6). */
+function starterPool(state: State): Book[] {
+  return state.books.filter((b) => b.state !== 'removed');
+}
+
+/**
+ * Ids matching one `filter:` line, ordered by year, then addedOn, then id
+ * (`list new --from`, SPEC 8.6). Missing years go last; unknown addedOn sorts first.
+ */
+export function starterFromConditions(state: State, conditions: Condition[]): string[] {
+  return starterPool(state)
+    .filter((b) => passesFilterLine(conditions, b))
+    .sort((x, y) => {
+      if (x.year !== y.year) {
+        if (x.year === undefined) return 1;
+        if (y.year === undefined) return -1;
+        return x.year - y.year;
+      }
+      return compareDates(x.addedOn, y.addedOn) || cmpStr(x.id, y.id);
+    })
+    .map((b) => b.id);
+}
+
+/**
+ * Ids matching a recipe's filters (`list new --from-recipe`, SPEC 8.6): its
+ * order when the mode is `ordered`, otherwise score descending as in `weighted`.
+ * No mood, no sequence rules, no capacity, no rereads directive.
+ */
+export function starterFromRecipe(state: State, recipe: Recipe, asOf = state.asOf): string[] {
+  const ctx = buildContext(state, asOf);
+  const cands: Candidate[] = starterPool(state)
+    .filter((b) => passesFilters(recipe, b))
+    .map((b) => ({ book: b, ...scoreBook(b, recipe, [], ctx), reread: isReread(b) }));
+  const ordered = recipe.mode === 'ordered' ? orderCandidates(cands, recipe, [], state) : weightedOrder(cands);
+  return ordered.map((c) => c.book.id);
+}
+
 /** Generates a queue from the current state and a recipe (SPEC 4). Pure and deterministic. */
 export function generate(state: State, recipe: Recipe, opts: GenerateOptions): GenerateResult {
   const asOf = opts.asOf ?? state.asOf;
@@ -377,7 +428,7 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
   let ordered: Candidate[];
   switch (recipe.mode) {
     case 'ordered':
-      ordered = orderCandidates(cands, recipe, warnings);
+      ordered = orderCandidates(cands, recipe, warnings, state);
       break;
     case 'weighted':
       ordered = weightedOrder(cands);
