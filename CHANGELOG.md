@@ -114,3 +114,10 @@
 - `tsdku config`: settings in the user config folder (`%APPDATA%\tsundoku\config.json` on Windows), outside any repository. `config set google-books-key` asks for the key when it is not given, so it stays out of the shell history; `config` shows whether it is set without printing it; `config unset` removes it. `GOOGLE_BOOKS_API_KEY`, when set, wins over the file. `TSDKU_CONFIG` overrides the file path.
 - `enrich` on a terminal offers each doubtful book's candidates, numbered with their record links: pick one to write its `@` line (only missing fields, language only from an edition), `n` for none, `s` to skip all doubtful books. Never with `--yes` or `--dry-run`. SPEC 9.4 updated.
 - Goodreads import language heuristic (SPEC 6.2 updated): a language marker in the title, such as "(Italian Edition)", wins over the ISBN prefix; Amazon Publishing prefixes (978-1-503, 978-1-542, 978-1-4778, 978-1-61218) give no language instead of `en`, since they are used for books in many languages.
+
+### Documentation and status
+
+- `docs/NOTATION.md`: the `tsundoku.txt` notation on its own (line structure, fields, events, tokens, lists, replay, diagnostics, canonical form, grammar, a verified complete example), for readers and for anyone writing a tool.
+- `docs/CLI.md`: user manual of `tsdku` (install, every command with real output, recipes, lists, statistics, Goodreads import, metadata and enrich, settings, exit codes, troubleshooting).
+- `README.md` with an overview and the project status; `CLAUDE.md` gains a Status section and the rule to keep the docs in step with behavior.
+- An internal error now exits with code 4, so that code 3 means only "no network".

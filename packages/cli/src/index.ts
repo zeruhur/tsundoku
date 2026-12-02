@@ -36,6 +36,6 @@ main(process.argv.slice(2), {
   },
   (e: unknown) => {
     process.stderr.write(`internal error: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
-    process.exitCode = 3;
+    process.exitCode = 4;
   },
 );
