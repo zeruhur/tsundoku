@@ -48,7 +48,7 @@ describe('lookup', () => {
     const r = await run(['lookup', '--title', 'The Left Hand of Darkness', '--author', 'Ursula K. Le Guin']);
     expect(r.code).toBe(0);
     expect(r.stdout.split('\n')[0]).toBe(' 1. Ursula K. Le Guin | The Left Hand of Darkness (1969, 304p) [openlibrary]');
-    expect(r.stdout).toContain('isbn:9780441478125');
+    expect(r.stdout).toContain('isbn:9781473221635');
   });
   it('unknown ISBN exits 1; no network exits 3', async () => {
     expect((await run(['lookup', '9798888888883'])).code).toBe(1);

@@ -104,3 +104,4 @@
   - ISBN lookups count as strong matches for `enrich --yes`; title searches need the same normalized title and an author with the same surname. Name order matters: "Sōseki Natsume" does not match "Natsume Soseki".
   - `add --isbn`: tokens given on the command line win over looked-up values of the same kind. `add --search` needs a terminal.
   - `enrich` appends each accepted line immediately, so an interrupted run can be started again. Without a terminal it needs `--yes` or `--dry-run`.
+- Google Books fixtures recorded from the live API (with a key) and used by the tests for the exact queries they were recorded with; the parser read every recorded volume unchanged. Synthetic files remain only for queries that were not recorded.

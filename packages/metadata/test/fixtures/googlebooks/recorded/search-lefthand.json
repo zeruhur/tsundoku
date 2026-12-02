@@ -1,0 +1,800 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 111,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "MDveDQAAQBAJ",
+      "etag": "ta6qH3uxP9o",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/MDveDQAAQBAJ",
+      "volumeInfo": {
+        "title": "The Left Hand of Darkness",
+        "subtitle": "A groundbreaking feminist literary masterpiece",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Hachette UK",
+        "publishedDate": "2017-04-13",
+        "description": "'A rich and complex story of friendship and love' GUARDIAN 'Love doesn't just sit there, like a stone, it has to be made, like bread; remade all the time, made new' Two people, until recently strangers, find themselves on a long, tortuous and dangerous journey across the ice. One is an outcast, forced to leave his beloved homeland; the other is fleeing from a different kind of persecution. What they have in common is curiosity, about others and themselves, and an almost unshakeable belief that the world can be a better place. As they journey for over 800 miles, across the harshest, most inhospitable landscape, they discover the true meaning of friendship, and of love. Readers love The Left Hand of Darkness: 'This book overwhelmed me with how good it was, and how different it ended up from what I expected . . . a deep story of humanity, love, betrayal, alienation, and acceptance' Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐ 'The world is so rich in detail that it becomes an adventure to explore it, and the nuanced character dynamics keep the pages turning . . . a fabulous exploration of fluid gender and sexuality' Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐ 'This novel is just the right balance of nuance, world-building and philosophical musings that culminate into a staggeringly empathetic work . . . a great work of feminism' Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐ 'A masterful and visionary story, one of the most beautiful SF novels I have read' Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐ 'A landmark in the field of science fiction literature . . . This is a story about loneliness and need for closeness as well' Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐ 'Ursula K. Le Guin asks, what if gender were not fixed, but serially changeable? . . . The Left Hand of Darkness is a book about journeys, both literal and metaphorical. It is that rare and precious thing: an original and mind-opening book' Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781473221635"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1473221633"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": false
+        },
+        "pageCount": 311,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "2.9.10.0.preview.2",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=MDveDQAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=MDveDQAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=MDveDQAAQBAJ&printsec=frontcover&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=1&source=gbs_api",
+        "infoLink": "https://play.google.com/store/books/details?id=MDveDQAAQBAJ&source=gbs_api",
+        "canonicalVolumeLink": "https://play.google.com/store/books/details?id=MDveDQAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "FOR_SALE",
+        "isEbook": true,
+        "listPrice": {
+          "amount": 5.49,
+          "currencyCode": "EUR"
+        },
+        "retailPrice": {
+          "amount": 5.49,
+          "currencyCode": "EUR"
+        },
+        "buyLink": "https://play.google.com/store/books/details?id=MDveDQAAQBAJ&rdid=book-MDveDQAAQBAJ&rdot=1&source=gbs_api",
+        "offers": [
+          {
+            "finskyOfferType": 1,
+            "listPrice": {
+              "amountInMicros": 5490000,
+              "currencyCode": "EUR"
+            },
+            "retailPrice": {
+              "amountInMicros": 5490000,
+              "currencyCode": "EUR"
+            }
+          }
+        ]
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true,
+          "acsTokenLink": "http://books.google.it/books/download/The_Left_Hand_of_Darkness-sample-epub.acsm?id=MDveDQAAQBAJ&format=epub&output=acs4_fulfillment_token&dl_type=sample&source=gbs_api"
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=MDveDQAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": ". . This is a story about loneliness and need for closeness as well&#39; Goodreads reviewer, ⭐ ⭐ ⭐ ⭐ ⭐ &#39;Ursula K. Le Guin asks, what if gender were not fixed, but serially changeable? . ."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "hfibPwAACAAJ",
+      "etag": "6gzHYKOF92A",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/hfibPwAACAAJ",
+      "volumeInfo": {
+        "title": "The Left Hand of Darkness",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Virago Press",
+        "publishedDate": "1997-07",
+        "description": "Winter is an Earth-like planet with two major differences: conditions are semi artic even at the warmest time of the year, and the inhabitants are all of the same sex. Tucked away in a remote corner of the universe, they have no knowledge of space travel or of life beyond their own world. And when a strange envoy from space brings news of a vast coalition of planets which they are invited to join, he is met with fear, mistrust and disbelief. . . 'The Left Hand of Darkness' is a groundbreaking work of feminist science fiction, an imaginative masterpiece which poses challenging questions about sexuality, sexism and the organisation of society.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_10",
+            "identifier": "1860491898"
+          },
+          {
+            "type": "ISBN_13",
+            "identifier": "9781860491894"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": false
+        },
+        "pageCount": 248,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "preview-1.0.0",
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=hfibPwAACAAJ&printsec=frontcover&img=1&zoom=5&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=hfibPwAACAAJ&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=hfibPwAACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=2&source=gbs_api",
+        "infoLink": "http://books.google.it/books?id=hfibPwAACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/The_Left_Hand_of_Darkness.html?hl=&id=hfibPwAACAAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "NO_PAGES",
+        "embeddable": false,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=hfibPwAACAAJ&hl=&source=gbs_api",
+        "accessViewStatus": "NONE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "Winner of both the Hugo and Nebula Awards on its first publication in 1969, this classic SF novel is the story of Winter, a planet with semi-arctic conditions and inhabitants all of the same sex."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "zhERCgAAQBAJ",
+      "etag": "7z/7sVrNk80",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/zhERCgAAQBAJ",
+      "volumeInfo": {
+        "title": "The Left Hand of Darkness",
+        "subtitle": "50th Anniversary Edition",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Penguin",
+        "publishedDate": "2000-07-01",
+        "description": "50TH ANNIVERSARY EDITION—WITH A NEW INTRODUCTION BY DAVID MITCHELL AND A NEW AFTERWORD BY CHARLIE JANE ANDERS Ursula K. Le Guin’s groundbreaking work of science fiction—winner of the Hugo and Nebula Awards. A lone human ambassador is sent to the icebound planet of Winter, a world without sexual prejudice, where the inhabitants’ gender is fluid. His goal is to facilitate Winter’s inclusion in a growing intergalactic civilization. But to do so he must bridge the gulf between his own views and those of the strange, intriguing culture he encounters... Embracing the aspects of psychology, society, and human emotion on an alien world, The Left Hand of Darkness stands as a landmark achievement in the annals of intellectual science fiction.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781101665398"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1101665394"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": false
+        },
+        "pageCount": 337,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "4.21.20.0.preview.2",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=zhERCgAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=zhERCgAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=zhERCgAAQBAJ&printsec=frontcover&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=3&source=gbs_api",
+        "infoLink": "https://play.google.com/store/books/details?id=zhERCgAAQBAJ&source=gbs_api",
+        "canonicalVolumeLink": "https://play.google.com/store/books/details?id=zhERCgAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "FOR_SALE",
+        "isEbook": true,
+        "listPrice": {
+          "amount": 8.18,
+          "currencyCode": "EUR"
+        },
+        "retailPrice": {
+          "amount": 8.18,
+          "currencyCode": "EUR"
+        },
+        "buyLink": "https://play.google.com/store/books/details?id=zhERCgAAQBAJ&rdid=book-zhERCgAAQBAJ&rdot=1&source=gbs_api",
+        "offers": [
+          {
+            "finskyOfferType": 1,
+            "listPrice": {
+              "amountInMicros": 8180000,
+              "currencyCode": "EUR"
+            },
+            "retailPrice": {
+              "amountInMicros": 8180000,
+              "currencyCode": "EUR"
+            }
+          }
+        ]
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true,
+          "acsTokenLink": "http://books.google.it/books/download/The_Left_Hand_of_Darkness-sample-epub.acsm?id=zhERCgAAQBAJ&format=epub&output=acs4_fulfillment_token&dl_type=sample&source=gbs_api"
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=zhERCgAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "Embracing the aspects of psychology, society, and human emotion on an alien world, The Left Hand of Darkness stands as a landmark achievement in the annals of intellectual science fiction."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "2bNl0ZF25LgC",
+      "etag": "H7E8MmKaZgQ",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/2bNl0ZF25LgC",
+      "volumeInfo": {
+        "title": "The Left Hand Of Darkness",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Hachette UK",
+        "publishedDate": "2012-12-06",
+        "description": "Winter is an Earth-like planet with two major differences: conditions are semi artic even at the warmest time of the year, and the inhabitants are all of the same sex. Tucked away in a remote corner of the universe, they have no knowledge of space travel or of life beyond their own world. And when a strange envoy from space brings news of a vast coalition of planets which they are invited to join, he is met with fear, mistrust and disbelief . . . 'The Left Hand of Darkness' is a groundbreaking work of feminist science fiction, an imaginative masterpiece which poses challenging questions about sexuality, sexism and the organisation of society.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781405525275"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1405525274"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": false
+        },
+        "pageCount": 251,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "0.11.12.0.preview.2",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=2bNl0ZF25LgC&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=2bNl0ZF25LgC&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=2bNl0ZF25LgC&pg=PT170&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=4&source=gbs_api",
+        "infoLink": "http://books.google.it/books?id=2bNl0ZF25LgC&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/The_Left_Hand_Of_Darkness.html?hl=&id=2bNl0ZF25LgC"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true,
+          "acsTokenLink": "http://books.google.it/books/download/The_Left_Hand_Of_Darkness-sample-epub.acsm?id=2bNl0ZF25LgC&format=epub&output=acs4_fulfillment_token&dl_type=sample&source=gbs_api"
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=2bNl0ZF25LgC&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "Ursula \u003cb\u003eK. Le Guin\u003c/b\u003e. with a gentleness that I did not know was in him . After a while he too came to speak of isolation , of loneliness . &#39; Your race is appallingly alone in its world . No other mammalian species . No other ambisexual&nbsp;..."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "ZGrrAQAACAAJ",
+      "etag": "bn2ZKIXs4eo",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/ZGrrAQAACAAJ",
+      "volumeInfo": {
+        "title": "The Left Hand of Darkness",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Ace Books",
+        "publishedDate": "1984",
+        "description": "A groundbreaking work of science fiction, The Left Hand of Darkness tells the story of a lone human emissary to Winter, an alien world whose inhabitants can change their gender. His goal is to facilitate Winter's inclusion in a growing intergalactic civilization. But to do so he must bridge the gulf between his own views and those of the completely dissimilar culture that he encounters. Embracing the aspects of psychology, society, and human emotion on an alien world, The Left Hand of Darkness stands as a landmark achievement in the annals of intellectual science fiction. Copyright © Libri GmbH. All rights reserved.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_10",
+            "identifier": "0441478107"
+          },
+          {
+            "type": "ISBN_13",
+            "identifier": "9780441478101"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": false
+        },
+        "pageCount": 304,
+        "printType": "BOOK",
+        "categories": [
+          "Gethen (Imaginary place)"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "preview-1.0.0",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=ZGrrAQAACAAJ&printsec=frontcover&img=1&zoom=5&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=ZGrrAQAACAAJ&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=ZGrrAQAACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=5&source=gbs_api",
+        "infoLink": "http://books.google.it/books?id=ZGrrAQAACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/The_Left_Hand_of_Darkness.html?hl=&id=ZGrrAQAACAAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "NO_PAGES",
+        "embeddable": false,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=ZGrrAQAACAAJ&hl=&source=gbs_api",
+        "accessViewStatus": "NONE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "A groundbreaking work of science fiction, The Left Hand of Darkness tells the story of a lone human emissary to Winter, an alien world whose inhabitants can change their gender."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "y-ds0QEACAAJ",
+      "etag": "D1nkYpsXZ0I",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/y-ds0QEACAAJ",
+      "volumeInfo": {
+        "title": "The Left Hand of Darkness",
+        "subtitle": "A Groundbreaking Feminist Literary Masterpiece",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Weidenfeld & Nicolson",
+        "publishedDate": "2026-02-19",
+        "description": "'One of the literary greats of the twentieth century' Margaret Atwood Two people, until recently strangers, find themselves on a long, tortuous and dangerous journey across the ice. One is an outcast, forced to leave his beloved homeland; the other is fleeing from a different kind of persecution. What they have in common is curiosity, about others and themselves - and an almost unshakeable belief that the world can be a better place. As they journey for over 800 miles, across the harshest, most inhospitable landscape, they discover the true meaning of friendship, and of love. WITH AN INTRODUCTION FROM DAVID MITCHELL",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_10",
+            "identifier": "1399638319"
+          },
+          {
+            "type": "ISBN_13",
+            "identifier": "9781399638319"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": false
+        },
+        "pageCount": 0,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "preview-1.0.0",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=y-ds0QEACAAJ&printsec=frontcover&img=1&zoom=5&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=y-ds0QEACAAJ&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=y-ds0QEACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=6&source=gbs_api",
+        "infoLink": "http://books.google.it/books?id=y-ds0QEACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/The_Left_Hand_of_Darkness.html?hl=&id=y-ds0QEACAAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "NO_PAGES",
+        "embeddable": false,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=y-ds0QEACAAJ&hl=&source=gbs_api",
+        "accessViewStatus": "NONE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "A visionary classic, The Left Hand of Darkness reshaped fiction with its radical exploration of gender, human connection and power. WITH AN INTRODUCTION FROM DAVID MITCHELL"
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "6fE48uH9zGQC",
+      "etag": "9YE4cWO16qs",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/6fE48uH9zGQC",
+      "volumeInfo": {
+        "title": "The Beginning Place",
+        "subtitle": "A Novel",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Macmillan + ORM",
+        "publishedDate": "2005-03-01",
+        "description": "From multi-award-winning, literary legend Ursula K. Le Guin comes a speculative fiction classic, The Beginning Place. Fleeing from the monotony of his life, Hugh Rogers finds his way to \"the beginning place\"—a gateway to Tembreabrezi, an idyllic, unchanging world of eternal twilight. Irena Pannis was thirteen when she first found the beginning place. Now, seven years later, she has grown to know and love the gentle inhabitants of Tembreabrezi, or Mountaintown, and she sees Hugh as a trespasser. But then a monstrous shadow threatens to destroy Mountaintown, and Hugh and Irena join forces to seek it out. Along the way, they begin to fall in love. Are they on their way to a new beginning...or a fateful end? At the Publisher's request, this title is being sold without Digital Rights Management Software (DRM) applied.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781466824461"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "1466824468"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": true
+        },
+        "pageCount": 173,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "3.12.12.0.preview.3",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=6fE48uH9zGQC&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=6fE48uH9zGQC&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=6fE48uH9zGQC&printsec=frontcover&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=7&source=gbs_api",
+        "infoLink": "https://play.google.com/store/books/details?id=6fE48uH9zGQC&source=gbs_api",
+        "canonicalVolumeLink": "https://play.google.com/store/books/details?id=6fE48uH9zGQC"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "FOR_SALE",
+        "isEbook": true,
+        "listPrice": {
+          "amount": 17.67,
+          "currencyCode": "EUR"
+        },
+        "retailPrice": {
+          "amount": 17.67,
+          "currencyCode": "EUR"
+        },
+        "buyLink": "https://play.google.com/store/books/details?id=6fE48uH9zGQC&rdid=book-6fE48uH9zGQC&rdot=1&source=gbs_api",
+        "offers": [
+          {
+            "finskyOfferType": 1,
+            "listPrice": {
+              "amountInMicros": 17670000,
+              "currencyCode": "EUR"
+            },
+            "retailPrice": {
+              "amountInMicros": 17670000,
+              "currencyCode": "EUR"
+            }
+          }
+        ]
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true
+        },
+        "pdf": {
+          "isAvailable": true
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=6fE48uH9zGQC&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "From multi-award-winning, literary legend Ursula K. Le Guin comes a speculative fiction classic, The Beginning Place."
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "xt5IygEACAAJ",
+      "etag": "xk8mCGDj220",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/xt5IygEACAAJ",
+      "volumeInfo": {
+        "title": "The Left Hand of Darkness",
+        "authors": [
+          "Ursula Le Guin"
+        ],
+        "publishedDate": "1977",
+        "industryIdentifiers": [
+          {
+            "type": "OTHER",
+            "identifier": "OCLC:1053911597"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": false
+        },
+        "pageCount": 205,
+        "printType": "BOOK",
+        "categories": [
+          "Science fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "preview-1.0.0",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=xt5IygEACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=8&source=gbs_api",
+        "infoLink": "http://books.google.it/books?id=xt5IygEACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/The_Left_Hand_of_Darkness.html?hl=&id=xt5IygEACAAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "NO_PAGES",
+        "embeddable": false,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=xt5IygEACAAJ&hl=&source=gbs_api",
+        "accessViewStatus": "NONE",
+        "quoteSharingAllowed": false
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "6CymngEACAAJ",
+      "etag": "ZXvYRgr6uuQ",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/6CymngEACAAJ",
+      "volumeInfo": {
+        "title": "Dualism, Aggression, Gender, and Alienness in Ursula K. Le Guin's \" The Left Hand of Darkness \" and the Short Fiction of James Tiptree, Jr",
+        "authors": [
+          "Emily Capettini",
+          "James Tiptree (Jr.)",
+          "Ursula K. Le Guin"
+        ],
+        "publishedDate": "2012",
+        "industryIdentifiers": [
+          {
+            "type": "OTHER",
+            "identifier": "OCLC:849671443"
+          }
+        ],
+        "readingModes": {
+          "text": false,
+          "image": false
+        },
+        "pageCount": 140,
+        "printType": "BOOK",
+        "categories": [
+          "American literature"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "preview-1.0.0",
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=6CymngEACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=9&source=gbs_api",
+        "infoLink": "http://books.google.it/books?id=6CymngEACAAJ&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/Dualism_Aggression_Gender_and_Alienness.html?hl=&id=6CymngEACAAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "NOT_FOR_SALE",
+        "isEbook": false
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "NO_PAGES",
+        "embeddable": false,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": false
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=6CymngEACAAJ&hl=&source=gbs_api",
+        "accessViewStatus": "NONE",
+        "quoteSharingAllowed": false
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "6d18DQAAQBAJ",
+      "etag": "EnxiLAgv14g",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/6d18DQAAQBAJ",
+      "volumeInfo": {
+        "title": "Worlds of Exile and Illusion",
+        "subtitle": "Three Complete Novels of the Hainish Series in One Volume--Rocannon's World; Planet of Exile; City of Illusions",
+        "authors": [
+          "Ursula K. Le Guin"
+        ],
+        "publisher": "Orb Books",
+        "publishedDate": "2016-12-13",
+        "description": "Worlds of Exile and Illusion contains three novels in the Hainish Series from Ursula K. Le Guin, one of the greatest science fiction writers and many times the winner of the Hugo and Nebula Awards. Her career as a novelist was launched by the three novels contained here. These books, Rocannon's World, Planet of Exile, and City of Illusions, are set in the same universe as Le Guin's groundbreaking classic, The Left Hand of Darkness. At the Publisher's request, this title is being sold without Digital Rights Management Software (DRM) applied.",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9780765397669"
+          },
+          {
+            "type": "ISBN_10",
+            "identifier": "0765397668"
+          }
+        ],
+        "readingModes": {
+          "text": true,
+          "image": false
+        },
+        "pageCount": 383,
+        "printType": "BOOK",
+        "categories": [
+          "Fiction"
+        ],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": true,
+        "contentVersion": "1.14.9.0.preview.2",
+        "panelizationSummary": {
+          "containsEpubBubbles": false,
+          "containsImageBubbles": false
+        },
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=6d18DQAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=6d18DQAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.it/books?id=6d18DQAAQBAJ&printsec=frontcover&dq=intitle:The+Left+Hand+of+Darkness+inauthor:Ursula+K.+Le+Guin&hl=&cd=10&source=gbs_api",
+        "infoLink": "https://play.google.com/store/books/details?id=6d18DQAAQBAJ&source=gbs_api",
+        "canonicalVolumeLink": "https://play.google.com/store/books/details?id=6d18DQAAQBAJ"
+      },
+      "saleInfo": {
+        "country": "IT",
+        "saleability": "FOR_SALE",
+        "isEbook": true,
+        "listPrice": {
+          "amount": 12.88,
+          "currencyCode": "EUR"
+        },
+        "retailPrice": {
+          "amount": 12.88,
+          "currencyCode": "EUR"
+        },
+        "buyLink": "https://play.google.com/store/books/details?id=6d18DQAAQBAJ&rdid=book-6d18DQAAQBAJ&rdot=1&source=gbs_api",
+        "offers": [
+          {
+            "finskyOfferType": 1,
+            "listPrice": {
+              "amountInMicros": 12880000,
+              "currencyCode": "EUR"
+            },
+            "retailPrice": {
+              "amountInMicros": 12880000,
+              "currencyCode": "EUR"
+            }
+          }
+        ]
+      },
+      "accessInfo": {
+        "country": "IT",
+        "viewability": "PARTIAL",
+        "embeddable": true,
+        "publicDomain": false,
+        "textToSpeechPermission": "ALLOWED",
+        "epub": {
+          "isAvailable": true
+        },
+        "pdf": {
+          "isAvailable": false
+        },
+        "webReaderLink": "http://play.google.com/books/reader?id=6d18DQAAQBAJ&hl=&source=gbs_api",
+        "accessViewStatus": "SAMPLE",
+        "quoteSharingAllowed": false
+      },
+      "searchInfo": {
+        "textSnippet": "Her career as a novelist was launched by the three novels contained here. These books, Rocannon&#39;s World, Planet of Exile, and City of Illusions, are set in the same universe as Le Guin&#39;s groundbreaking classic, The Left Hand of Darkness."
+      }
+    }
+  ]
+}

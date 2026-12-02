@@ -90,8 +90,8 @@ describe('Open Library (recorded responses)', () => {
   });
 });
 
-describe('Google Books (synthetic responses in the documented shape)', () => {
-  it('parses a volume; publishedDate is an uncertain year; thumbnails become https', async () => {
+describe('Google Books (recorded responses)', () => {
+  it('parses a volume; publishedDate is an uncertain year; thumbnails become https; no pageCount gives no pages', async () => {
     const [c] = await googleBooks().byIsbn('9788804668237', fixtureFetch());
     expect(c).toEqual({
       provider: 'googlebooks',
@@ -99,18 +99,21 @@ describe('Google Books (synthetic responses in the documented shape)', () => {
       authors: ['George Orwell'],
       year: 2016,
       yearUncertain: true,
-      pages: 333,
       language: 'it',
       isbn13: '9788804668237',
       isbn10: '8804668237',
-      coverUrl: 'https://books.google.com/books/content?id=SYNTHETIC01&printsec=frontcover&img=1&zoom=1',
-      sourceUrl: 'http://books.google.com/books?id=SYNTHETIC01',
+      coverUrl: 'https://books.google.com/books/content?id=-BXrDAEACAAJ&printsec=frontcover&img=1&zoom=1&source=gbs_api',
+      sourceUrl: 'https://books.google.com/books/about/1984.html?hl=&id=-BXrDAEACAAJ',
     });
   });
-  it('no items gives no candidate; a key is passed when configured', async () => {
+  it('reads pages, language and both ISBNs; a key is passed when configured', async () => {
     const f = fixtureFetch();
-    expect(await googleBooks({ apiKey: 'k1' }).byIsbn('9780441013593', f)).toEqual([]);
+    const [c] = await googleBooks({ apiKey: 'k1' }).byIsbn('9780441013593', f);
+    expect(c).toMatchObject({ title: 'Dune', authors: ['Frank Herbert'], year: 2005, yearUncertain: true, pages: 548, language: 'en', isbn13: '9780441013593', isbn10: '0441013597' });
     expect(f.calls[0]).toContain('&key=k1');
+  });
+  it('no items gives no candidate', async () => {
+    expect(await googleBooks().byIsbn('9798888888883', fixtureFetch())).toEqual([]);
   });
   it('ignores volumes without a title', () => {
     expect(volumeToCandidate({ volumeInfo: {} })).toBeUndefined();
@@ -157,14 +160,18 @@ describe('lookup by ISBN', () => {
 describe('search', () => {
   it('ranks exact title, then author surname, then provider order', async () => {
     const { result } = await searchBooks({ title: 'The Left Hand of Darkness', author: 'Ursula K. Le Guin' }, { fetch: fixtureFetch() });
-    expect(result.map((c) => [c.provider, c.title.slice(0, 30)])).toEqual([
-      ['openlibrary', 'The Left Hand of Darkness'],
-      ['googlebooks', 'The Left Hand of Darkness'],
-      ['openlibrary', 'Ursula K. Le Guin: Hainish Nov'],
-      ['openlibrary', expect.any(String)],
-      ['openlibrary', expect.any(String)],
-      ['openlibrary', expect.any(String)],
-      ['googlebooks', 'Ursula K. Le Guin: Conversatio'],
+    // Exact titles first (Open Library before Google Books), then the other matches; at most 10.
+    expect(result.map((c) => [c.provider, c.title.slice(0, 30), c.isbn13 ?? null])).toEqual([
+      ['openlibrary', 'The Left Hand of Darkness', null],
+      ['googlebooks', 'The Left Hand of Darkness', '9781473221635'],
+      ['googlebooks', 'The Left Hand of Darkness', '9781860491894'],
+      ['googlebooks', 'The Left Hand of Darkness', '9781101665398'],
+      ['googlebooks', 'The Left Hand Of Darkness', '9781405525275'],
+      ['googlebooks', 'The Left Hand of Darkness', '9780441478101'],
+      ['googlebooks', 'The Left Hand of Darkness', '9781399638319'],
+      ['googlebooks', 'The Left Hand of Darkness', null],
+      ['openlibrary', 'Ursula K. Le Guin: Hainish Nov', null],
+      ['openlibrary', 'Earthsea & The Left Hand of Da', null],
     ]);
   });
   it('merges candidates with the same ISBN-13', async () => {

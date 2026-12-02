@@ -45,8 +45,15 @@ export function fixtureFetch(opts: { googleStatus?: number; offline?: boolean } 
     if (url.hostname === 'www.googleapis.com' && url.pathname === '/books/v1/volumes') {
       if (opts.googleStatus) return respond(opts.googleStatus, '{"error": {"code": 429}}');
       const q = url.searchParams.get('q') ?? '';
-      if (q === 'isbn:9788804668237') return file('googlebooks/isbn-9788804668237.synthetic.json');
-      if (q.includes('intitle:The Left Hand of Darkness') || q === 'The Left Hand of Darkness') return file('googlebooks/search-lefthand.synthetic.json');
+      // Recorded responses (scripts/record-fixtures.mjs), matched on the exact query.
+      const recorded: Record<string, string> = {
+        'isbn:9788804668237': 'isbn-9788804668237.json',
+        'isbn:9780441013593': 'isbn-9780441013593.json',
+        'intitle:The Left Hand of Darkness inauthor:Ursula K. Le Guin': 'search-lefthand.json',
+      };
+      if (recorded[q]) return file(`googlebooks/recorded/${recorded[q]}`);
+      // Queries that were not recorded: synthetic answers in the same shape.
+      if (q === 'The Left Hand of Darkness') return file('googlebooks/search-lefthand.synthetic.json');
       return file('googlebooks/empty.synthetic.json');
     }
     throw new Error(`unexpected request in test: ${input}`);
