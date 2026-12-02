@@ -1,0 +1,448 @@
+import { CONFIG } from './config.js';
+import { addDuration, diffDays, durationInMonths, subtractDuration, type Duration } from './dates.js';
+import { rngFromSeed } from './prng.js';
+import { evalCondition, passesFilters, type Recipe, type SequenceRule, type WeightSpec } from './recipes.js';
+import { finishedCount, isReread, lastFinished, lastRating } from './state.js';
+import type { Book, State } from './types.js';
+
+export const MOOD_TERMS = ['light', 'dense', 'escape', 'reflective', 'short', 'long', 'familiar', 'new'] as const;
+export type MoodTerm = (typeof MOOD_TERMS)[number];
+
+const MOOD_OPPOSITE: Record<MoodTerm, MoodTerm> = {
+  light: 'dense',
+  dense: 'light',
+  escape: 'reflective',
+  reflective: 'escape',
+  short: 'long',
+  long: 'short',
+  familiar: 'new',
+  new: 'familiar',
+};
+
+export function isMoodTerm(s: string): s is MoodTerm {
+  return (MOOD_TERMS as readonly string[]).includes(s);
+}
+
+export type GenerateKind = 'next' | 'season' | 'path';
+
+export interface GenerateOptions {
+  kind: GenerateKind;
+  mood?: MoodTerm[];
+  /** Length of a `season`, in months. */
+  months?: number;
+  /** Window for the pace (default 6 months). */
+  window?: Duration;
+  /** Overrides the recipe's seed for `drawn`. */
+  seed?: string;
+  /** Reference date; defaults to `state.asOf`. */
+  asOf?: string;
+  /** Pace to use when there is no history (pages per month). Default 500. */
+  pace?: number;
+  /** Number of candidates for `next` (default 3). */
+  count?: number;
+}
+
+export interface QueueItem {
+  id: string;
+  title: string;
+  author: string[];
+  pages?: number;
+  score: number;
+  /** Factor of every weight and mood term that changed the score. */
+  factors: Record<string, number>;
+  reread: boolean;
+}
+
+export interface DroppedRule {
+  rule: string;
+  /** 1-based queue position at which the rule was dropped. */
+  position: number;
+}
+
+export interface Pace {
+  pagesPerMonth: number;
+  source: 'history' | 'given' | 'default';
+}
+
+export interface GenerateResult {
+  kind: GenerateKind;
+  recipe: string;
+  mode: Recipe['mode'];
+  asOf: string;
+  queue: QueueItem[];
+  droppedRules: DroppedRule[];
+  /** Seed used for `drawn`. */
+  seed?: string;
+  pace?: Pace;
+  /** For `season`: pages to fill and pages in the queue. */
+  targetPages?: number;
+  totalPages?: number;
+  warnings: string[];
+}
+
+function median(values: number[]): number | undefined {
+  if (values.length === 0) return undefined;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+/** Median page count of the pool (available books), used for books without pages. */
+export function poolMedianPages(state: State): number {
+  const pool = state.books.filter((b) => b.state === 'available' && b.pages !== undefined).map((b) => b.pages!);
+  return median(pool) ?? CONFIG.fallbackPages;
+}
+
+/**
+ * Pages per month over the window ending at `asOf` (SPEC 4.6). Returns null when
+ * the window has no finished reading with a page count.
+ */
+export function computePace(state: State, window: Duration = CONFIG.defaultPaceWindow, asOf = state.asOf): number | null {
+  const start = subtractDuration(asOf, window);
+  const med = poolMedianPages(state);
+  let sum = 0;
+  let withPages = 0;
+  for (const b of state.books) {
+    for (const r of b.readings) {
+      if (r.outcome !== 'finished' || r.end === null || r.end <= start || r.end > asOf) continue;
+      if (b.pages !== undefined) withPages++;
+      sum += b.pages ?? med;
+    }
+  }
+  if (withPages === 0) return null;
+  return sum / durationInMonths(window);
+}
+
+const norm = (a: string) => a.trim().toLowerCase();
+
+interface Context {
+  asOf: string;
+  /** Author -> most recent finished reading date, over every book. */
+  authorLastFinished: Map<string, string>;
+  /** Author -> ids of books with a finished reading. */
+  authorFinishedBooks: Map<string, Set<string>>;
+}
+
+function buildContext(state: State, asOf: string): Context {
+  const authorLastFinished = new Map<string, string>();
+  const authorFinishedBooks = new Map<string, Set<string>>();
+  for (const b of state.books) {
+    const last = lastFinished(b);
+    if (last === undefined) continue;
+    for (const a of b.author.map(norm)) {
+      const prev = authorLastFinished.get(a);
+      if (prev === undefined || last > prev) authorLastFinished.set(a, last);
+      if (!authorFinishedBooks.has(a)) authorFinishedBooks.set(a, new Set());
+      authorFinishedBooks.get(a)!.add(b.id);
+    }
+  }
+  return { asOf, authorLastFinished, authorFinishedBooks };
+}
+
+/** Factor of one weight for one book (SPEC 4.3). 1 when the book lacks the data. */
+export function weightFactor(w: WeightSpec, b: Book, ctx: Context): number {
+  const since = (d: Duration) => subtractDuration(ctx.asOf, d);
+  switch (w.name) {
+    case 'loan-due': {
+      if (b.status !== 'loan' || b.due === undefined) return 1;
+      const limit = addDuration(ctx.asOf, w.duration ?? CONFIG.weights['loan-due'].duration!);
+      return b.due <= limit ? w.factor : 1;
+    }
+    case 'age': {
+      if (b.addedOn === null || b.addedOn > ctx.asOf) return 1;
+      const years = diffDays(b.addedOn, ctx.asOf) / 365.2425;
+      return Math.min(1 + CONFIG.ageIncrementPerYear * years, w.factor);
+    }
+    case 'recent-author': {
+      const from = since(w.duration ?? CONFIG.weights['recent-author'].duration!);
+      const hit = b.author.map(norm).some((a) => {
+        const last = ctx.authorLastFinished.get(a);
+        return last !== undefined && last > from && last <= ctx.asOf;
+      });
+      return hit ? w.factor : 1;
+    }
+    case 'recent-abandon': {
+      const from = since(w.duration ?? CONFIG.weights['recent-abandon'].duration!);
+      const hit = b.readings.some((r) => r.outcome === 'abandoned' && r.end !== null && r.end > from && r.end <= ctx.asOf);
+      return hit ? w.factor : 1;
+    }
+    case 'reread': {
+      if (!isReread(b)) return 1;
+      const last = lastFinished(b);
+      const from = since(w.duration ?? CONFIG.weights.reread.duration!);
+      if (last === undefined || last > from) return 1;
+      const rating = lastRating(b);
+      return rating === undefined ? 1 : rating / CONFIG.rereadRatingDivisor;
+    }
+    case 'status':
+      return CONFIG.statusFactors[b.status];
+  }
+}
+
+/** Whether a book matches a mood term: true, false (opposite) or null (neutral). */
+export function moodMatch(term: MoodTerm, b: Book, ctx: Context): boolean | null {
+  switch (term) {
+    case 'light':
+    case 'dense':
+      return b.character.weight === undefined ? null : b.character.weight === term;
+    case 'escape':
+    case 'reflective':
+      return b.character.tone === undefined ? null : b.character.tone === term;
+    case 'short':
+    case 'long': {
+      if (b.pages === undefined) return null;
+      const isShort = b.pages < CONFIG.shortLongThreshold;
+      return term === 'short' ? isShort : !isShort;
+    }
+    case 'familiar':
+    case 'new': {
+      const familiar =
+        finishedCount(b) >= 1 ||
+        b.author.map(norm).some((a) => [...(ctx.authorFinishedBooks.get(a) ?? [])].some((id) => id !== b.id));
+      return term === 'familiar' ? familiar : !familiar;
+    }
+  }
+}
+
+export function scoreBook(b: Book, recipe: Recipe, mood: MoodTerm[], ctx: Context): { score: number; factors: Record<string, number> } {
+  let score = 1;
+  const factors: Record<string, number> = {};
+  for (const w of recipe.weights) {
+    const f = weightFactor(w, b, ctx);
+    if (f !== 1) factors[w.name] = (factors[w.name] ?? 1) * f;
+    score *= f;
+  }
+  for (const term of mood) {
+    const m = moodMatch(term, b, ctx);
+    const f = m === null ? 1 : m ? CONFIG.mood.match : CONFIG.mood.opposite;
+    if (f !== 1) factors[`mood:${term}`] = (factors[`mood:${term}`] ?? 1) * f;
+    score *= f;
+  }
+  return { score, factors };
+}
+
+interface Candidate {
+  book: Book;
+  score: number;
+  factors: Record<string, number>;
+  reread: boolean;
+}
+
+function cmpStr(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Ordered mode: missing values go last, ties broken by id. */
+function orderCandidates(cands: Candidate[], recipe: Recipe, warnings: string[]): Candidate[] {
+  const order = recipe.order ?? { kind: 'key', key: 'added' };
+  if (order.kind === 'manual') {
+    const byId = new Map(cands.map((c) => [c.book.id, c]));
+    const out: Candidate[] = [];
+    for (const id of order.ids) {
+      const c = byId.get(id);
+      if (c) out.push(c);
+      else warnings.push(`"${id}" in the manual order is not in the pool after filters`);
+    }
+    return out;
+  }
+  const key = (b: Book): string | number | undefined =>
+    order.key === 'year' ? b.year : order.key === 'pages' ? b.pages : (b.addedOn ?? undefined);
+  return [...cands].sort((x, y) => {
+    const a = key(x.book);
+    const b = key(y.book);
+    if (a === undefined && b !== undefined) return 1;
+    if (b === undefined && a !== undefined) return -1;
+    if (a !== undefined && b !== undefined && a !== b) return a < b ? -1 : 1;
+    return cmpStr(x.book.id, y.book.id);
+  });
+}
+
+function weightedOrder(cands: Candidate[]): Candidate[] {
+  return [...cands].sort((x, y) => {
+    if (x.score !== y.score) return y.score - x.score;
+    const a = x.book.addedOn;
+    const b = y.book.addedOn;
+    if (a !== b) {
+      if (a === null) return -1;
+      if (b === null) return 1;
+      return cmpStr(a, b);
+    }
+    return cmpStr(x.book.id, y.book.id);
+  });
+}
+
+/** Efraimidis-Spirakis weighted sampling without replacement. */
+function drawnOrder(cands: Candidate[], seed: string): Candidate[] {
+  const rng = rngFromSeed(seed);
+  const keyed = [...cands]
+    .sort((x, y) => cmpStr(x.book.id, y.book.id))
+    .map((c) => ({ c, key: Math.pow(rng(), 1 / c.score) }));
+  keyed.sort((x, y) => y.key - x.key || cmpStr(x.c.book.id, y.c.book.id));
+  return keyed.map((k) => k.c);
+}
+
+interface Rule {
+  text: string;
+  ok: (queue: Candidate[], c: Candidate) => boolean;
+}
+
+function toRule(r: SequenceRule): Rule {
+  switch (r.kind) {
+    case 'no-consecutive':
+      return {
+        text: `sequence: ${r.text}`,
+        ok: (q, c) => {
+          const prev = q[q.length - 1];
+          return !(prev && evalCondition(r.cond, prev.book) === true && evalCondition(r.cond, c.book) === true);
+        },
+      };
+    case 'alternate':
+      return {
+        text: `sequence: ${r.text}`,
+        ok: (q, c) => {
+          const prev = q[q.length - 1];
+          if (!prev) return true;
+          const get = (b: Book) => (r.field === 'language' ? b.language : b.status === 'unknown' ? undefined : b.status);
+          const a = get(prev.book);
+          const b = get(c.book);
+          return a === undefined || b === undefined || a !== b;
+        },
+      };
+    case 'every':
+      return {
+        text: `sequence: ${r.text}`,
+        ok: (q, c) => {
+          if (q.length + 1 < r.n) return true;
+          const window = [...q.slice(q.length - (r.n - 1)), c];
+          return window.some((x) => evalCondition(r.cond, x.book) === true);
+        },
+      };
+  }
+}
+
+function quotaRule(n: number, m: number): Rule {
+  return {
+    text: `rereads: quota ${n}/${m}`,
+    ok: (q, c) => {
+      if (!c.reread) return true;
+      const window = q.slice(Math.max(0, q.length - (m - 1)));
+      return window.filter((x) => x.reread).length + 1 <= n;
+    },
+  };
+}
+
+/**
+ * Builds the queue one book at a time (SPEC 4.1 step 6). When no candidate
+ * satisfies every active rule, the weakest one (the last declared still
+ * active) is dropped for the rest of the queue.
+ */
+function buildQueue(
+  ordered: Candidate[],
+  rules: Rule[],
+  done: (queue: Candidate[]) => boolean,
+): { queue: Candidate[]; dropped: DroppedRule[] } {
+  const remaining = [...ordered];
+  const active = [...rules];
+  const queue: Candidate[] = [];
+  const dropped: DroppedRule[] = [];
+  while (remaining.length > 0 && !done(queue)) {
+    let idx = -1;
+    for (;;) {
+      idx = remaining.findIndex((c) => active.every((r) => r.ok(queue, c)));
+      if (idx >= 0 || active.length === 0) break;
+      const rule = active.pop()!;
+      dropped.push({ rule: rule.text, position: queue.length + 1 });
+    }
+    queue.push(remaining.splice(idx < 0 ? 0 : idx, 1)[0]!);
+  }
+  return { queue, dropped };
+}
+
+/** Generates a queue from the current state and a recipe (SPEC 4). Pure and deterministic. */
+export function generate(state: State, recipe: Recipe, opts: GenerateOptions): GenerateResult {
+  const asOf = opts.asOf ?? state.asOf;
+  const mood = opts.mood ?? [];
+  const warnings: string[] = [];
+  const ctx = buildContext(state, asOf);
+
+  // 1-2. Pool and filters.
+  const pool = state.books.filter((b) => b.state === 'available');
+  const filtered = pool.filter((b) => passesFilters(recipe, b) && (recipe.rereads.kind !== 'exclude' || !isReread(b)));
+
+  // 3-4. Score and mood.
+  const cands: Candidate[] = filtered.map((b) => ({ book: b, ...scoreBook(b, recipe, mood, ctx), reread: isReread(b) }));
+
+  // 5. Selection.
+  let seed: string | undefined;
+  let ordered: Candidate[];
+  switch (recipe.mode) {
+    case 'ordered':
+      ordered = orderCandidates(cands, recipe, warnings);
+      break;
+    case 'weighted':
+      ordered = weightedOrder(cands);
+      break;
+    case 'drawn':
+      seed = opts.seed ?? recipe.seed ?? '';
+      ordered = drawnOrder(cands, seed);
+      break;
+  }
+
+  // 6. Sequence, with capacity.
+  const rules: Rule[] = [];
+  if (recipe.rereads.kind === 'quota') rules.push(quotaRule(recipe.rereads.n, recipe.rereads.m));
+  rules.push(...recipe.sequence.map(toRule));
+
+  const median = poolMedianPages(state);
+  let pace: Pace | undefined;
+  let targetPages: number | undefined;
+  let done: (q: Candidate[]) => boolean;
+  if (opts.kind === 'next') {
+    const count = opts.count ?? CONFIG.nextCount;
+    done = (q) => q.length >= count;
+  } else if (opts.kind === 'season') {
+    const history = computePace(state, opts.window ?? CONFIG.defaultPaceWindow, asOf);
+    pace =
+      history !== null
+        ? { pagesPerMonth: history, source: 'history' }
+        : opts.pace !== undefined
+          ? { pagesPerMonth: opts.pace, source: 'given' }
+          : { pagesPerMonth: CONFIG.defaultPace, source: 'default' };
+    const target = pace.pagesPerMonth * (opts.months ?? 1);
+    targetPages = target;
+    done = (q) => q.reduce((s, c) => s + (c.book.pages ?? median), 0) >= target;
+  } else {
+    done = () => false;
+  }
+
+  const { queue, dropped } = buildQueue(ordered, rules, done);
+
+  const result: GenerateResult = {
+    kind: opts.kind,
+    recipe: recipe.name,
+    mode: recipe.mode,
+    asOf,
+    queue: queue.map((c) => {
+      const item: QueueItem = { id: c.book.id, title: c.book.title, author: c.book.author, score: round(c.score), factors: roundAll(c.factors), reread: c.reread };
+      if (c.book.pages !== undefined) item.pages = c.book.pages;
+      return item;
+    }),
+    droppedRules: dropped,
+    warnings,
+  };
+  if (seed !== undefined) result.seed = seed;
+  if (pace) result.pace = { ...pace, pagesPerMonth: round(pace.pagesPerMonth) };
+  if (targetPages !== undefined) {
+    result.targetPages = round(targetPages);
+    result.totalPages = queue.reduce((s, c) => s + (c.book.pages ?? median), 0);
+  }
+  return result;
+}
+
+function round(n: number): number {
+  return Math.round(n * 10000) / 10000;
+}
+
+function roundAll(r: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, round(v)]));
+}

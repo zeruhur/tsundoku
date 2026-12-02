@@ -1,0 +1,333 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`snapshots on the example files > drawn with a fixed seed is stable 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "path",
+  "mode": "drawn",
+  "queue": [
+    {
+      "author": [
+        "Marcus Aurelius",
+      ],
+      "factors": {
+        "age": 1.3474,
+      },
+      "id": "meditations",
+      "pages": 254,
+      "reread": false,
+      "score": 1.3474,
+      "title": "Meditations",
+    },
+    {
+      "author": [
+        "Natsume Soseki",
+      ],
+      "factors": {},
+      "id": "kokoro",
+      "pages": 248,
+      "reread": false,
+      "score": 1,
+      "title": "Kokoro",
+    },
+    {
+      "author": [
+        "Pratchett",
+        "Gaiman",
+      ],
+      "factors": {
+        "age": 1.0159,
+      },
+      "id": "pratchett-good",
+      "pages": 412,
+      "reread": false,
+      "score": 1.0159,
+      "title": "Good Omens",
+    },
+  ],
+  "recipe": "clear-the-pile",
+  "seed": "winter-2026",
+  "warnings": [],
+}
+`;
+
+exports[`snapshots on the example files > ordered (le-guin-path) 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "path",
+  "mode": "ordered",
+  "queue": [
+    {
+      "author": [
+        "Le Guin",
+      ],
+      "factors": {},
+      "id": "lefthand",
+      "pages": 320,
+      "reread": false,
+      "score": 1,
+      "title": "The Left Hand of Darkness",
+    },
+  ],
+  "recipe": "le-guin-path",
+  "warnings": [],
+}
+`;
+
+exports[`snapshots on the example files > weighted (default recipe) > next 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "next",
+  "mode": "weighted",
+  "queue": [
+    {
+      "author": [
+        "Le Guin",
+      ],
+      "factors": {
+        "status": 1.5,
+      },
+      "id": "lefthand",
+      "pages": 320,
+      "reread": false,
+      "score": 1.5,
+      "title": "The Left Hand of Darkness",
+    },
+    {
+      "author": [
+        "Natsume Soseki",
+      ],
+      "factors": {},
+      "id": "kokoro",
+      "pages": 248,
+      "reread": false,
+      "score": 1,
+      "title": "Kokoro",
+    },
+    {
+      "author": [
+        "Marcus Aurelius",
+      ],
+      "factors": {},
+      "id": "meditations",
+      "pages": 254,
+      "reread": false,
+      "score": 1,
+      "title": "Meditations",
+    },
+  ],
+  "recipe": "default",
+  "warnings": [],
+}
+`;
+
+exports[`snapshots on the example files > weighted (default recipe) > path 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "path",
+  "mode": "weighted",
+  "queue": [
+    {
+      "author": [
+        "Le Guin",
+      ],
+      "factors": {
+        "status": 1.5,
+      },
+      "id": "lefthand",
+      "pages": 320,
+      "reread": false,
+      "score": 1.5,
+      "title": "The Left Hand of Darkness",
+    },
+    {
+      "author": [
+        "Natsume Soseki",
+      ],
+      "factors": {},
+      "id": "kokoro",
+      "pages": 248,
+      "reread": false,
+      "score": 1,
+      "title": "Kokoro",
+    },
+    {
+      "author": [
+        "Marcus Aurelius",
+      ],
+      "factors": {},
+      "id": "meditations",
+      "pages": 254,
+      "reread": false,
+      "score": 1,
+      "title": "Meditations",
+    },
+    {
+      "author": [
+        "Pratchett",
+        "Gaiman",
+      ],
+      "factors": {},
+      "id": "pratchett-good",
+      "pages": 412,
+      "reread": false,
+      "score": 1,
+      "title": "Good Omens",
+    },
+  ],
+  "recipe": "default",
+  "warnings": [],
+}
+`;
+
+exports[`snapshots on the example files > weighted (default recipe) > season 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "season",
+  "mode": "weighted",
+  "pace": {
+    "pagesPerMonth": 27.3333,
+    "source": "history",
+  },
+  "queue": [
+    {
+      "author": [
+        "Le Guin",
+      ],
+      "factors": {
+        "status": 1.5,
+      },
+      "id": "lefthand",
+      "pages": 320,
+      "reread": false,
+      "score": 1.5,
+      "title": "The Left Hand of Darkness",
+    },
+  ],
+  "recipe": "default",
+  "targetPages": 82,
+  "totalPages": 320,
+  "warnings": [],
+}
+`;
+
+exports[`snapshots on the example files > weighted (slow-winter) 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "path",
+  "mode": "weighted",
+  "queue": [
+    {
+      "author": [
+        "Natsume Soseki",
+      ],
+      "factors": {},
+      "id": "kokoro",
+      "pages": 248,
+      "reread": false,
+      "score": 1,
+      "title": "Kokoro",
+    },
+    {
+      "author": [
+        "Marcus Aurelius",
+      ],
+      "factors": {},
+      "id": "meditations",
+      "pages": 254,
+      "reread": false,
+      "score": 1,
+      "title": "Meditations",
+    },
+    {
+      "author": [
+        "Le Guin",
+      ],
+      "factors": {},
+      "id": "lefthand",
+      "pages": 320,
+      "reread": false,
+      "score": 1,
+      "title": "The Left Hand of Darkness",
+    },
+  ],
+  "recipe": "slow-winter",
+  "warnings": [],
+}
+`;
+
+exports[`snapshots on the example files > weighted with mood 1`] = `
+{
+  "asOf": "2026-12-02",
+  "droppedRules": [],
+  "kind": "path",
+  "mode": "weighted",
+  "queue": [
+    {
+      "author": [
+        "Natsume Soseki",
+      ],
+      "factors": {
+        "mood:escape": 0.5,
+        "mood:short": 2,
+      },
+      "id": "kokoro",
+      "pages": 248,
+      "reread": false,
+      "score": 1,
+      "title": "Kokoro",
+    },
+    {
+      "author": [
+        "Pratchett",
+        "Gaiman",
+      ],
+      "factors": {
+        "mood:escape": 2,
+        "mood:short": 0.5,
+      },
+      "id": "pratchett-good",
+      "pages": 412,
+      "reread": false,
+      "score": 1,
+      "title": "Good Omens",
+    },
+    {
+      "author": [
+        "Le Guin",
+      ],
+      "factors": {
+        "mood:short": 0.5,
+        "status": 1.5,
+      },
+      "id": "lefthand",
+      "pages": 320,
+      "reread": false,
+      "score": 0.75,
+      "title": "The Left Hand of Darkness",
+    },
+    {
+      "author": [
+        "Marcus Aurelius",
+      ],
+      "factors": {
+        "mood:escape": 0.5,
+        "mood:short": 0.5,
+      },
+      "id": "meditations",
+      "pages": 254,
+      "reread": false,
+      "score": 0.25,
+      "title": "Meditations",
+    },
+  ],
+  "recipe": "default",
+  "warnings": [],
+}
+`;

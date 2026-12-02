@@ -15,3 +15,6 @@ import type { State } from './types.js';
 export function load(text: string, asOf: string): State {
   return deriveState(parseText(text), asOf);
 }
+export * from './prng.js';
+export * from './recipes.js';
+export * from './engine.js';

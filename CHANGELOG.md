@@ -20,3 +20,19 @@
 - Every diagnostic code of SPEC 3.5, with "did you mean" suggestions (Levenshtein distance 2 or less) and the `line N: level CODE: message` format.
 - Helpers: `finishedCount`, `abandonedCount`, `lastFinished`, `lastRating`, `isReread`; `load(text, asOf)` parses and derives in one step.
 - Interpretations: explicit ids are registered before derived ones, so a derived id that collides with an explicit id is the line reported as `E_DUPLICATE_ID`; `W_LOAN_OVERDUE` is reported on the line that set the current `due:`; `lastRating` is the rating of the most recent rated finished reading.
+
+### Milestone 3: recipes and engine
+
+- `parseRecipes(text)`: every directive of SPEC 4.8, filter conditions with `!`, OR inside a line and AND across lines, recipe diagnostics with line numbers (`E_RECIPE_SYNTAX`, `E_RECIPE_DIRECTIVE`, `E_RECIPE_MODE`, `E_RECIPE_WEIGHT`, `E_RECIPE_CONDITION`, `E_RECIPE_SEQUENCE`, `E_RECIPE_ORDER`, `E_RECIPE_REREADS`, `E_DUPLICATE_RECIPE`, `W_RECIPE_IGNORED`). Built-in `default` recipe.
+- `generate(state, recipe, opts)`: pool, filters, rereads (`exclude`, `allow`, `quota N/M`), the six weights, mood terms, the three selection modes, sequence rules with relaxation of the last declared active rule, and capacity for `season`.
+- `drawn` uses Efraimidis-Spirakis keys with mulberry32 seeded by an FNV-1a hash of the seed string.
+- `computePace(state, window, asOf)` returns null when there is no history.
+- Snapshot tests for `weighted` and `ordered` on the example files; `drawn` with a fixed seed is stable.
+- Interpretations:
+  - Missing data is neutral in filters too: a book with no value for a condition is never excluded by it (`~reflective` keeps books with no tone axis; `owned` keeps books with status `?`).
+  - The mood accepts both sides of each pair (`dense`, `reflective`, `long`, `new` as well).
+  - `recent-author` counts finished readings of any book by that author, including the book itself.
+  - `rereads: quota` takes part in relaxation as the strongest rule, so it is dropped last.
+  - A dropped rule stays dropped for the rest of the queue.
+  - `ordered` without `order:` uses `added`; `order: manual` keeps only the listed ids; missing sort keys go last.
+  - Books without pages count as the median of the pool (or 250 if the pool has no page counts) for pace and season capacity.
