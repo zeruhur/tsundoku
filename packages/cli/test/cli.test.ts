@@ -209,3 +209,43 @@ describe('stats', () => {
     expect(j.years).toEqual([expect.objectContaining({ year: 2026, booksFinished: 1, readingsFinished: 1, booksAbandoned: 1 })]);
   });
 });
+
+describe('import goodreads', () => {
+  const csv = join(root, 'packages/core/test/fixtures/goodreads.csv');
+  it('--dry-run shows the preview and summary without writing', async () => {
+    const before = file();
+    const r = await run(['import', 'goodreads', csv, '--dry-run']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('Preview:');
+    expect(r.stdout).toContain('; import goodreads 2026-12-02');
+    expect(r.stdout).toContain('rows: 18, added: 13, merged: 3, skipped: 2, doubtful: 1');
+    expect(r.stderr).toContain('unknown exclusive shelf "on-hold"');
+    expect(file()).toBe(before);
+  });
+  it('asks before writing, and needs --yes without a terminal', async () => {
+    const before = file();
+    expect((await run(['import', 'goodreads', csv])).code).toBe(1);
+    expect((await run(['import', 'goodreads', csv], { prompt: async () => 'n' })).stdout).toContain('not written');
+    expect(file()).toBe(before);
+    const r = await run(['import', 'goodreads', csv], { prompt: async () => 'y' });
+    expect(r.code).toBe(0);
+    expect(file().startsWith(before)).toBe(true);
+    expect(file()).toContain('\n\n; import goodreads 2026-12-02\n+ 2024-03-01 [rinaldi-ponte]');
+    expect((await run(['check'])).code).toBe(0);
+    const again = await run(['import', 'goodreads', csv, '--yes']);
+    expect(again.stdout).toContain('nothing to add');
+  });
+  it('--json --yes writes and reports; --shelves maps custom shelves', async () => {
+    writeFileSync(join(dir, 'shelves.json'), JSON.stringify({ 'on-hold': 'skip' }));
+    const r = await run(['import', 'goodreads', csv, '--json', '--yes', '--shelves', 'shelves.json']);
+    const j = JSON.parse(r.stdout);
+    expect(j.written).toBe(true);
+    expect(j.summary.skippedByShelf).toEqual({ reference: 1, bundle: 1, 'on-hold': 1 });
+    writeFileSync(join(dir, 'bad.json'), JSON.stringify({ 'on-hold': 'later' }));
+    expect((await run(['import', 'goodreads', csv, '--dry-run', '--shelves', 'bad.json'])).code).toBe(1);
+  });
+  it('usage errors', async () => {
+    expect((await run(['import', 'storygraph', 'x.csv'])).code).toBe(2);
+    expect((await run(['import', 'goodreads', 'missing.csv'])).code).toBe(1);
+  });
+});

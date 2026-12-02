@@ -45,3 +45,17 @@
 - `season` asks for the pace on an interactive terminal when there is no history; otherwise 500 pages per month. `drawn` recipes without a seed get a random one, printed so the draw can be repeated with `--seed`.
 - `stats(state, opts)` in core (SPEC 5): per-year books and readings, pages, abandoned, average ratings, pace, distributions, pool health.
 - End-to-end test with the built binary on a temp copy of the example file.
+
+### Milestone 5: Goodreads import
+
+- Dependency-free RFC 4180 CSV parser in core (`parseCsv`, `parseCsvRecords`): quoted fields with commas, doubled quotes and line breaks, CRLF, BOM.
+- `importGoodreads(csv, state, opts)`: column mapping of SPEC 6.2 by header name, exclusive shelves of SPEC 6.3 with a configurable map, HTML review cleanup, ISBN language heuristic, duplicates by ISBN or normalized author and title (in the file and inside the export), explicit ids with `-2`, `-3` suffixes. Returns the lines to append, opened by `; import goodreads DATE`, and a summary (added, merged, skipped by shelf, doubtful rows, warnings).
+- `tsdku import goodreads FILE [--dry-run] [--yes] [--shelves FILE]`: preview and summary, confirmation on a terminal, `--yes` otherwise. `--shelves` takes a JSON object such as `{"on-hold": "to-read"}`.
+- Synthetic fixture `packages/core/test/fixtures/goodreads.csv` covering every mapping row.
+- Interpretations:
+  - Books already in the file, and second editions inside the export, contribute only `=` lines for readings not yet recorded (same date). A `read` row without `Date Read` counts as recorded when the book already has a finished reading.
+  - `Read Count` and the review go together in the `=` note: `previous-reads:N / review`. For abandoned books the review becomes the note of `x`.
+  - When the id cannot be derived (for example, a title in a non-Latin script), the id is `gr-BOOKID`.
+  - Shelf names that are not valid tags have invalid characters replaced with `-` (`book club` becomes `#book-club`).
+  - A rating that does not fit `*1` to `*5` with two decimals is dropped and the row is listed as doubtful.
+  - Without a terminal, writing needs `--yes`.
