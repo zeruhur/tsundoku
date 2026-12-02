@@ -1,0 +1,74 @@
+# Tsundoku
+
+**What should I read now, and over the next months?**
+
+Tsundoku keeps your reading log and your pile of unread books in one plain-text file, and builds reading lists from it: three candidates for tonight, a queue sized on your pace for the next season, a path through a theme. No database, no account: the file is the data, and you can read and edit it in any text editor.
+
+```text
++ 2025-01-10 [citinv] Calvino | Le città invisibili | 164p it year:1972 owned #fiction ~light
+> 2025-02-01 citinv
+= 2025-02-15 citinv *4 | first read, a bit cold
+```
+
+```text
+$ tsdku next
+recipe: default (weighted)
+1. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 1.5 (status x1.5)
+2. kokoro  Natsume Soseki | Kokoro, 248p  score 1
+3. meditations  Marcus Aurelius | Meditations, 254p  score 1
+```
+
+## Status
+
+Version 0.1, in progress.
+
+| Part | State |
+| --- | --- |
+| Notation, parser, validator | done |
+| Recipes and list generation (`next`, `season`, `path`) | done |
+| Thematic lists | done |
+| Statistics and year in review | done |
+| Goodreads import | done |
+| Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
+| CLI `tsdku` | done, being tested on real data |
+| Web app (PWA), read-only | next |
+| Web app, writing, barcode scanning | planned |
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Documentation
+
+- [CLI manual](docs/CLI.md): install, every command, recipes, import, metadata, troubleshooting.
+- [The notation](docs/NOTATION.md): the `tsundoku.txt` format on its own, for readers and for anyone writing a tool.
+- [Specification](docs/SPEC.md): the full product specification.
+
+## Quick start
+
+```powershell
+git clone https://github.com/zeruhur/tsundoku.git
+cd tsundoku
+pnpm install
+pnpm build
+pnpm setup                                   # once; then open a new terminal
+pnpm add -g "link:$PWD\packages\cli"
+```
+
+Then, in a folder of your own (ideally a private git repository):
+
+```powershell
+tsdku add "Calvino | Le città invisibili" 164p it owned
+tsdku start calvino-citta
+tsdku next
+```
+
+Or import your Goodreads library: `tsdku import goodreads goodreads_library_export.csv`.
+
+## Repository
+
+| Package | Role |
+| --- | --- |
+| `packages/core` (`@zeruhur/tsundoku-core`) | parser, state, validator, engine, recipes, statistics, import, writer; pure TypeScript, no I/O |
+| `packages/metadata` (`@zeruhur/tsundoku-metadata`) | Open Library and Google Books; the only package that uses the network |
+| `packages/cli` (`@zeruhur/tsundoku`) | the `tsdku` command |
+
+Development: `pnpm install`, `pnpm build`, `pnpm test`. TypeScript, Vitest, Node 20 or later.

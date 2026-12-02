@@ -1,0 +1,577 @@
+# tsdku: user manual
+
+`tsdku` is the command-line tool of Tsundoku. It keeps your reading log in a plain-text file, `tsundoku.txt`, and answers one question: **what should I read now, and over the next months?**
+
+Everything `tsdku` does is either read the file or append one line to it. You can always open the file in a text editor, read it, and fix it by hand. The format is described in [NOTATION.md](NOTATION.md).
+
+## Contents
+
+1. [Install](#1-install)
+2. [Your data folder](#2-your-data-folder)
+3. [Basics](#3-basics)
+4. [Adding and updating books](#4-adding-and-updating-books)
+5. [Recording your reading](#5-recording-your-reading)
+6. [What to read next](#6-what-to-read-next)
+7. [Recipes](#7-recipes)
+8. [Thematic lists](#8-thematic-lists)
+9. [Statistics](#9-statistics)
+10. [Checking the file](#10-checking-the-file)
+11. [Importing from Goodreads](#11-importing-from-goodreads)
+12. [Book metadata: lookup, add by ISBN, enrich](#12-book-metadata-lookup-add-by-isbn-enrich)
+13. [Settings](#13-settings)
+14. [Reference](#14-reference)
+15. [Troubleshooting](#15-troubleshooting)
+
+## 1. Install
+
+Requirements: Node.js 20 or later, pnpm, git.
+
+```powershell
+git clone https://github.com/zeruhur/tsundoku.git
+cd tsundoku
+pnpm install
+pnpm build
+```
+
+Make `tsdku` available everywhere. The first time only, let pnpm create its folder for global commands, then open a new terminal (in VS Code, restart the whole application):
+
+```powershell
+pnpm setup
+```
+
+Then link the CLI from the repository:
+
+```powershell
+pnpm add -g "link:C:\path\to\tsundoku\packages\cli"
+tsdku --help
+```
+
+The link points to the repository. To update: `git pull`, `pnpm install`, `pnpm build`. Nothing needs to be reinstalled.
+
+Without the global link, you can always run `node C:\path\to\tsundoku\packages\cli\dist\index.js` in place of `tsdku`.
+
+## 2. Your data folder
+
+Keep your data in its own folder, ideally a **private** git repository:
+
+```text
+tsundoku-data/
+  tsundoku.txt     your books and your reading log
+  recipes.txt      optional: your recipes for reading lists
+  .gitattributes   contains: tsundoku.txt merge=union
+```
+
+Run `tsdku` from inside that folder: it reads `./tsundoku.txt` and `./recipes.txt` by default. From elsewhere, use `--file` and `--recipes`.
+
+`tsdku` never commits or pushes. Commit when you like:
+
+```powershell
+git add tsundoku.txt
+git commit -m "reading log"
+git push
+```
+
+With `merge=union`, lines appended on two machines are both kept when you merge; their order in the file does not matter, because events are ordered by date.
+
+## 3. Basics
+
+- **Ids.** Every book has a short id, such as `citinv` or `pratchett-good`. You use it in every command after `add`. If you do not choose one, it is derived from the author and the title (see [NOTATION.md](NOTATION.md#derived-id)).
+- **Dates.** Commands that write a line use today's date. `--date YYYY-MM-DD` writes another date; `--as-of YYYY-MM-DD` changes the reference date for the whole command (and is also the default date of written lines).
+- **One line per action.** Every write command prints the line it appended. Before appending, `tsdku` checks the whole file with the new line: if the line would be an error or would be ignored, nothing is written and the command explains why.
+- **JSON.** Add `--json` to any command for machine-readable output.
+
+```text
+$ tsdku start dune
+error: not written: W_ALREADY_READING: "dune" is already being read
+```
+
+## 4. Adding and updating books
+
+### add
+
+```powershell
+tsdku add "Author | Title" [tokens...] [--id ID] [--note TEXT]
+```
+
+```text
+$ tsdku add "Ursula K. Le Guin | The Dispossessed" 387p en owned "#scifi"
++ 2026-12-02 [guin-dispossesse] Ursula K. Le Guin | The Dispossessed | 387p en owned #scifi
+```
+
+Several authors: `"Pratchett & Gaiman | Good Omens"`. Use `--id` to choose the id, for example when the derived id is already taken.
+
+Tokens describe the book. The most common:
+
+| Token | Meaning |
+| --- | --- |
+| `320p` | pages |
+| `it`, `en` | language (ISO 639-1) |
+| `year:1969` | year of first publication |
+| `owned`, `wanted`, `?` | you have it, you want it, unknown |
+| `loan:library` `due:2027-01-15` | on loan, with its due date |
+| `via:library` | how you plan to get a wanted book |
+| `isbn:9788804668237` | ISBN |
+| `#essay` | tag |
+| `~light` `~dense` `~escape` `~reflective` | how it feels to read |
+| `cover:https://...` | a cover image of your choice |
+
+In PowerShell, quote tokens that start with `#` or `@` (`"#scifi"`), or they are read as comments or special syntax.
+
+To fill in the details from Open Library and Google Books instead of typing them, see [`add --isbn` and `add --search`](#add---isbn-and-add---search).
+
+### set
+
+Changes attributes. Only the tokens you give change:
+
+```text
+$ tsdku set meditations "#stoicism" "~light"
+@ 2026-12-02 meditations #stoicism ~light
+```
+
+Removals: `-#tag`, `-~dense`, `-cover`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
+
+## 5. Recording your reading
+
+| Command | Line written | When |
+| --- | --- | --- |
+| `tsdku start ID` | `> DATE ID` | you start a book (also a reread of a finished one) |
+| `tsdku finish ID [--rating N] [--note TEXT]` | `= DATE ID *N \| note` | you finish it; rating from 1 to 5, up to two decimals |
+| `tsdku abandon ID [--note TEXT]` | `x DATE ID \| note` | you give up; the book goes back to the pile |
+| `tsdku pause ID DURATION` | `- DATE ID pause:DURATION` | not now: out of the pile for `10d`, `2w`, `3m`, `1y`, then back by itself |
+| `tsdku remove ID` | `- DATE ID` | out of the pile until you bring it back |
+| `tsdku back ID` | `^ DATE ID` | back to the pile: a finished book you want to reread, or a removed one |
+
+```text
+$ tsdku finish guin-dispossesse --rating 4.5 --note "Anarres"
+= 2026-12-02 guin-dispossesse *4.5 | Anarres
+```
+
+All of them accept `--note TEXT` and `--date YYYY-MM-DD`. `finish` also works for a book you never started in the log: it records a finished reading with an unknown start.
+
+## 6. What to read next
+
+Three ways to ask:
+
+| Command | Result |
+| --- | --- |
+| `tsdku next` | three candidates to choose from |
+| `tsdku season 3m` | a queue sized on your reading pace, for the next three months |
+| `tsdku path --recipe NAME` | a whole list in the order of a recipe, without a size limit |
+
+```text
+$ tsdku next
+recipe: default (weighted)
+1. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 1.5 (status x1.5)
+2. kokoro  Natsume Soseki | Kokoro, 248p  score 1
+3. meditations  Marcus Aurelius | Meditations, 254p  score 1
+```
+
+Only books in the pile are proposed: not those you are reading, have finished, paused or removed. Finished books come back only after `tsdku back`.
+
+### Mood
+
+The mood is chosen each time and never stored. Each term doubles the score of matching books and halves the score of opposite ones; books without that information are not affected.
+
+| Term | Opposite | Based on |
+| --- | --- | --- |
+| `light` | `dense` | `~light` / `~dense` |
+| `escape` | `reflective` | `~escape` / `~reflective` |
+| `short` | `long` | under 250 pages / 250 or more |
+| `familiar` | `new` | you have read the book, or another book by the same author |
+
+```text
+$ tsdku next --mood short --mood escape
+recipe: default (weighted)
+1. kokoro  Natsume Soseki | Kokoro, 248p  score 1 (mood:short x2, mood:escape x0.5)
+2. pratchett-good  Pratchett & Gaiman | Good Omens, 412p  score 1 (mood:short x0.5, mood:escape x2)
+3. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 0.75 (status x1.5, mood:short x0.5)
+```
+
+You can also write `--mood "short escape"` or `--mood short,escape`.
+
+### Season
+
+`season DURATION` fills a queue up to your pace times the duration. The pace is the number of pages of the readings you finished in the last 6 months, per month (`--window 3m` or `--window 12m` to change the period). Books without a page count count as the median of the pile. The book that crosses the target is included.
+
+```text
+$ tsdku season 3m
+recipe: default (weighted)
+season 3m: pace 27 pages/month (from history), target 82 pages, queue 320 pages
+1. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 1.5 (status x1.5)
+```
+
+Without history, `tsdku` asks for a pace on a terminal; otherwise it uses 500 pages a month. `--pace N` sets it directly.
+
+### Options
+
+| Option | Effect |
+| --- | --- |
+| `--recipe NAME` | use a recipe from `recipes.txt` (default: the built-in `default`) |
+| `--list ID` | only members of a thematic list; without `--recipe`, in list order |
+| `--mood TERM` | see above; repeatable |
+| `--seed TEXT` | repeat a random draw (recipes with `mode: drawn`) |
+
+## 7. Recipes
+
+A recipe says which books to consider and how to order them. Recipes live in `recipes.txt`, one block per recipe:
+
+```text
+[clear-the-pile]
+mode: drawn
+filter: owned
+rereads: exclude
+weight: age x2
+weight: recent-author x0.5 12m
+sequence: no-consecutive #history
+sequence: alternate language
+
+[le-guin-path]
+mode: ordered
+filter: author:"Le Guin"
+order: year
+```
+
+`;` starts a comment. Names follow the id pattern (lowercase, digits, `-`, 3 to 16 characters).
+
+### Directives
+
+| Directive | Values |
+| --- | --- |
+| `mode:` | `weighted` (by score), `ordered` (by a fixed key), `drawn` (random, weighted by score). Required |
+| `filter:` | conditions; several `filter:` lines must all match (AND); inside one line, conditions separated by `,` are alternatives (OR); `!` negates a condition |
+| `rereads:` | `exclude` (default), `allow`, `quota N/M`: at most N rereads in any M consecutive positions |
+| `weight:` | `NAME [xFACTOR] [DURATION]` |
+| `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` (at least one COND book in every N positions) |
+| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID` (only with `mode: ordered`) |
+| `seed:` | a fixed seed for `mode: drawn` |
+
+### Filter conditions
+
+| Condition | Example |
+| --- | --- |
+| tag | `#essay` |
+| character | `~dense` |
+| status | `owned`, `wanted`, `loan`, `?` |
+| language | `lang:it` |
+| author (part of the name, any case) | `author:"Le Guin"`, `author:Calvino` |
+| pages | `pages<300`, `pages>300` |
+| date added | `added<2024-01-01`, `added>2024-01-01` |
+| reread | `reread` |
+| list member | `list:wolves` |
+
+A book without the information a condition needs is **not excluded** by it: `pages<300` keeps books without a page count. List membership is the exception: a book that is not in the list never matches `list:ID`.
+
+### Weights
+
+Every book starts with a score of 1; each weight multiplies it.
+
+| Weight | Rule | Default |
+| --- | --- | --- |
+| `loan-due` | on loan and due within the duration, or overdue | x3, 1m |
+| `age` | time in the pile: `1 + 0.1` per year, up to the factor | up to x2 |
+| `recent-author` | you finished a book by the same author within the duration | x0.5, 6m |
+| `recent-abandon` | you abandoned this book within the duration | x0.3, 6m |
+| `reread` | a reread whose last finished reading is older than the duration: last rating divided by 3 | 2y |
+| `status` | `owned` x1, `loan` x1.5, `wanted` x0.5, `?` x1 | |
+
+### Sequence rules
+
+The queue is built one book at a time, taking the best candidate that satisfies every rule. When no candidate does, the last declared rule is dropped for the rest of the queue, and the output says so:
+
+```text
+$ tsdku next --recipe clear-the-pile --seed demo
+recipe: clear-the-pile (drawn), seed: demo
+1. kokoro  Natsume Soseki | Kokoro, 248p  score 1
+2. meditations  Marcus Aurelius | Meditations, 254p  score 1.3474 (age x1.3474)
+3. pratchett-good  Pratchett & Gaiman | Good Omens, 412p  score 1.0159 (age x1.0159)
+dropped at position 3: sequence: alternate language
+```
+
+### Random draws
+
+`mode: drawn` proposes a different queue each time, favoring higher scores. The seed is printed; pass it back with `--seed` to get the same draw again.
+
+### Built-in recipes
+
+- `default`: `mode: weighted`, `rereads: exclude`, weights `loan-due`, `recent-author`, `recent-abandon`, `status`. Used when you give no `--recipe`.
+- `list`: `mode: ordered`, `order: list ID`, used by `--list ID` without `--recipe`.
+
+## 8. Thematic lists
+
+A thematic list is a hand-picked, ordered set of books with a title, for example "Wolves and men: history, ethology, myth". Unlike a tag or a recipe, it is curated: it changes only when you change it.
+
+```powershell
+tsdku list new wolves "Wolves and men" --note "history, ethology, myth"
+tsdku list add wolves lupi-tempo lupi-uomini lefthand
+tsdku list order wolves lupi-uomini      # moves it to the front; the others keep their order
+tsdku list remove wolves lefthand
+tsdku list rename wolves "Wolves"
+tsdku list archive wolves
+tsdku list reopen wolves
+```
+
+Start a list from a filter or a recipe, then curate it by hand. The result is a snapshot: books added later are not included automatically.
+
+```text
+$ tsdku list new scifi "Science fiction" --from "#scifi"
+& 2026-12-02 [scifi] Science fiction
+& 2026-12-02 scifi + dune lefthand guin-dispossesse
+```
+
+`--from` takes conditions as in a `filter:` line and orders the matches by year, then date added. `--from-recipe NAME` uses a recipe's filters and its order. Goodreads shelves imported as tags become lists this way.
+
+See your lists and their progress:
+
+```text
+$ tsdku list
+le-guin  Le Guin reading path  1 / 2
+
+$ tsdku list show le-guin
+le-guin: Le Guin reading path (open), 1 / 2 done
+Earthsea first, then Hainish
+1. earthsea  Le Guin | A Wizard of Earthsea  read, owned  finished 2024-04-20 *4.5
+2. lefthand  Le Guin | The Left Hand of Darkness  available, loan  -
+```
+
+`tsdku list --all` includes archived lists. `list show` ends with the members you still have to obtain.
+
+Read through a list with `tsdku next --list le-guin`: the first available, unread members in list order.
+
+## 9. Statistics
+
+```powershell
+tsdku stats                  # everything
+tsdku stats --year 2026      # one year
+tsdku stats --month 2026-05  # one month
+tsdku stats --review 2026    # year in review
+```
+
+Statistics always separate **books** (distinct works) from **readings** (a reread is a new reading, not a new book).
+
+`tsdku stats` shows, per year, books and readings finished, pages, abandoned, average rating; then your monthly pace, the pile (how many books, how long they have waited, loans due and pauses ending in the next 30 days), the distribution by state, status, language and tag; then a monthly breakdown, the rating distribution, days to finish and pages per day, abandon rate and rereads per year, top authors, the age of the pile with its 10 oldest books, and the progress of your open lists.
+
+`--year` and `--month` limit everything that depends on readings; the pile, lists and distributions always describe today.
+
+`--review YYYY` gives the year in review: books and readings, pages, average rating, the first and last book, the longest and shortest, authors read for the first time, languages, the highest rated books (4.5 or more) and the lists you completed.
+
+`--json` returns chart-ready data.
+
+## 10. Checking the file
+
+```text
+$ tsdku check
+8 books, 1 list, 0 errors, 0 warnings
+```
+
+`check` reads `tsundoku.txt` and `recipes.txt` and lists every problem with its line number:
+
+```text
+line 42: error E_UNKNOWN_ID: unknown id "citimv" (did you mean "citinv"?)
+recipes.txt: line 3: error E_RECIPE_DIRECTIVE: unknown directive "color:"
+```
+
+Errors mean the line is ignored; warnings are informational (for example, a loan past its due date). Exit code 0 without errors, 1 with at least one. Run it after editing the file by hand. The meaning of every code is in [NOTATION.md](NOTATION.md#9-diagnostics).
+
+## 11. Importing from Goodreads
+
+Export your library from Goodreads (My Books, Import and export, Export library), then:
+
+```powershell
+tsdku import goodreads goodreads_library_export.csv --dry-run   # preview only
+tsdku import goodreads goodreads_library_export.csv             # asks before writing
+```
+
+The import appends a block that starts with `; import goodreads DATE`. It never changes existing lines, and books already in the file (same ISBN, or same author and title) are not added again: only readings the file does not have yet are added. Running it twice adds nothing the second time.
+
+What it does with each exclusive shelf:
+
+| Shelf | Result |
+| --- | --- |
+| `read` | the book and a finished reading (with your rating and review) |
+| `to-read`, `tbr` | the book |
+| `someday` | the book, with `#someday` |
+| `currently-reading` | the book, started today |
+| `gave-up-on`, `not-finished` | the book, started and abandoned |
+| `wishlist` | the book, `wanted` |
+| `reference`, `bundle` | skipped |
+| any other | the book, with a warning |
+
+Map your own shelves with a JSON file:
+
+```powershell
+tsdku import goodreads export.csv --shelves shelves.json
+```
+
+```json
+{ "on-hold": "to-read", "dnf": "abandoned", "manuals": "skip" }
+```
+
+Actions: `read`, `to-read`, `someday`, `skip`, `abandoned`, `wishlist`, `currently-reading`.
+
+Good to know:
+
+- Other shelves become tags.
+- The language comes from the title ("(Italian Edition)") or from the ISBN prefix (`97888` Italian, `9780` and `9781` English); books without either have no language. Fill it later with `enrich`.
+- Goodreads does not export loans, characters or co-authors; set them with `tsdku set`.
+- Without a terminal, writing needs `--yes`.
+
+## 12. Book metadata: lookup, add by ISBN, enrich
+
+These commands ask Open Library and Google Books. They are the only ones that use the network, and every value they show says where it comes from.
+
+### lookup
+
+```powershell
+tsdku lookup 9780441013593
+tsdku lookup --title "The Left Hand of Darkness" --author "Ursula K. Le Guin"
+tsdku lookup "Le città invisibili Calvino"
+```
+
+With an ISBN you get one record, merged from both sources, with the source of each field. With text you get up to 10 candidates, best first, with a link to each record.
+
+### add --isbn and add --search
+
+```powershell
+tsdku add --isbn 9780441013593 owned
+tsdku add --search "The Left Hand of Darkness" wanted
+```
+
+`--isbn` looks the book up and adds it with author, title, pages, language, year and ISBN, plus the tokens you give (yours win over the looked-up values). `--search` shows candidates and lets you pick one on a terminal.
+
+### enrich
+
+Fills in what is missing (ISBN, pages, year, language) for the books already in your file. It never changes a value you already have: it appends `@` lines with the missing fields only.
+
+```powershell
+tsdku enrich --dry-run                     # show what it would do
+tsdku enrich --yes                         # write the safe matches, without questions
+tsdku enrich                               # ask book by book
+```
+
+For each book with something missing:
+
+1. with an ISBN, it looks the ISBN up;
+2. without one, or when no source knows the ISBN, it searches by title and first author;
+3. it accepts a search result only when it is a **strong match**: same title (ignoring series in parentheses, accents and punctuation) and same author surname;
+4. it proposes one `@` line.
+
+The outcome of each book:
+
+| Outcome | Meaning |
+| --- | --- |
+| a proposal | an `@` line to write |
+| `doubtful` | results, but no strong match; the top 3 are shown |
+| `not found` | no results (the message says if a source failed) |
+| `nothing new` | found, but without values for the missing fields |
+
+On a terminal, `enrich` asks for each proposal (`y` yes, `n` no, `s` skip all proposals), and for each doubtful book lets you pick a candidate by number (`n` none, `s` skip all doubtful books). `--yes` writes strong matches only and never writes doubtful books.
+
+A practical sequence:
+
+```powershell
+tsdku enrich --dry-run > enrich-preview.txt   # read it calmly
+tsdku enrich --yes                            # write the safe ones
+tsdku enrich                                  # answer s to the first proposal, then choose the doubtful ones
+```
+
+Rules worth knowing:
+
+- The language is a property of the edition you own, so it is taken only from a record with an ISBN, never from a generic record of the work.
+- ISBN, language and pages come together from the same edition.
+- The year is the year of the work. When only an edition date is available, the output marks it as uncertain.
+
+Limit the work:
+
+```powershell
+tsdku enrich --filter "author:Calvino" --only year,lang
+```
+
+`--filter` takes conditions as in a recipe `filter:` line; `--only` takes `isbn`, `pages`, `year`, `lang`.
+
+### Network behavior
+
+- Requests go one at a time, with a pause of 1 second between them (`--delay SECONDS`).
+- Failed connections and server errors are retried 3 times, after 2, 5 and 10 seconds. Open Library can be slow; a line such as `retry 1/3 for openlibrary.org (UND_ERR_CONNECT_TIMEOUT)` is normal.
+- Answers are cached on disk for 30 days, so a second run is fast and an interrupted `enrich` can simply be started again. `--no-cache` skips the cache. The cache is in `%LOCALAPPDATA%\tsundoku\cache` on Windows, `~/Library/Caches/tsundoku` on macOS, `~/.cache/tsundoku` on Linux.
+- Without any working source, the command stops with a clear message and exit code 3.
+
+Google Books needs an API key in practice: without one it usually answers `HTTP 429`. See [Settings](#13-settings).
+
+## 13. Settings
+
+```powershell
+tsdku config                              # show settings and the file path
+tsdku config set google-books-key         # asks for the key
+tsdku config unset google-books-key
+```
+
+Settings are stored in `%APPDATA%\tsundoku\config.json` on Windows (`~/Library/Application Support/tsundoku` on macOS, `~/.config/tsundoku` on Linux), outside any repository. `config` shows whether the key is set without printing it.
+
+To get a Google Books key: in the Google Cloud console, create a project, enable the **Books API**, create an **API key** and restrict it to the Books API. The free quota is enough for personal use.
+
+The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
+
+## 14. Reference
+
+### Commands
+
+| Command | Section |
+| --- | --- |
+| `check` | [10](#10-checking-the-file) |
+| `next`, `season DURATION`, `path` | [6](#6-what-to-read-next) |
+| `add`, `set` | [4](#4-adding-and-updating-books) |
+| `start`, `finish`, `abandon`, `pause`, `remove`, `back` | [5](#5-recording-your-reading) |
+| `list ...` | [8](#8-thematic-lists) |
+| `stats` | [9](#9-statistics) |
+| `import goodreads FILE` | [11](#11-importing-from-goodreads) |
+| `lookup`, `add --isbn`, `add --search`, `enrich` | [12](#12-book-metadata-lookup-add-by-isbn-enrich) |
+| `config` | [13](#13-settings) |
+
+`tsdku --help` prints the full syntax.
+
+### Global options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--file PATH` | `./tsundoku.txt` | the log |
+| `--recipes PATH` | `./recipes.txt` | the recipes |
+| `--as-of DATE` | today | reference date; also the date of written lines |
+| `--date DATE` | `--as-of` | date of the written line only |
+| `--json` | | machine-readable output |
+| `--help` | | usage |
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | success |
+| 1 | errors in the file (`check`), a line refused, something not found |
+| 2 | wrong usage: unknown command or option, invalid value |
+| 3 | no network: no metadata source could be reached |
+| 4 | internal error (please report it) |
+
+### Environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `GOOGLE_BOOKS_API_KEY` | Google Books key; wins over the config file |
+| `TSDKU_CONFIG` | path of the config file |
+| `TSDKU_CACHE_DIR` | folder of the metadata cache |
+
+## 15. Troubleshooting
+
+**`tsdku` is not recognized.** Run `pnpm setup` once and open a new terminal (restart VS Code if you use its terminal), then `pnpm add -g "link:..."` again. Meanwhile, `node path\to\tsundoku\packages\cli\dist\index.js` works.
+
+**A filter with spaces is split into pieces** (`error: unexpected arguments: Bradley, author:Chatwin`). Windows PowerShell 5.1 drops double quotes inside single-quoted arguments. Use part of the name without spaces (`author:Bradley`), escape the inner quotes (`'author:\"Zimmer Bradley\"'`), or use PowerShell 7 (`pwsh`).
+
+**`googlebooks: HTTP 429`.** No Google Books key in use: run `tsdku config set google-books-key`. If you set the environment variable, open a new terminal.
+
+**`retry 1/3 for openlibrary.org`.** Open Library is slow to answer; the request is repeated. If every source fails, the command stops with exit code 3 and can be started again later.
+
+**`file not found: ...\tsundoku.txt`.** Run the command inside your data folder, or pass `--file`.
+
+**A line was refused** (`error: not written: ...`). The message names the problem: an unknown id (`did you mean ...?`), a book already being read, a book that is not in the list. Nothing was written.
+
+**`check` reports errors after a hand edit.** Every message has a line number and a code; [NOTATION.md](NOTATION.md#9-diagnostics) explains each code. The rest of the file keeps working meanwhile.
+
+**Something looks wrong in the derived state.** Remember that events are applied by date, not by position in the file, and that a pause ends by itself on its end date. `tsdku list show`, `tsdku stats` and `--json` outputs show what `tsdku` computed.

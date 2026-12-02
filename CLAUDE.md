@@ -28,7 +28,9 @@ packages/
 apps/
   pwa/         # installable GUI, depends on core and metadata
 docs/
-  SPEC.md
+  SPEC.md      # product specification, source of truth
+  NOTATION.md  # the tsundoku.txt notation on its own, for anyone writing a reader or editor
+  CLI.md       # user manual of tsdku
 examples/
   tsundoku.txt
   recipes.txt
@@ -48,6 +50,13 @@ examples/
 - Never use em dashes in docs, CLI output or UI text.
 - Keep the notation keywords exactly as in the spec. Do not add aliases unless asked.
 - Error and warning codes are stable strings (`E_UNKNOWN_ID`, `W_NOOP`, ...). Tests assert on codes, not on message text.
+- When behavior changes, update `docs/SPEC.md`, and also `docs/NOTATION.md` (notation, replay, diagnostics) or `docs/CLI.md` (commands, options, output) when they are affected, plus a note in `CHANGELOG.md`.
+
+## Status
+
+- Milestones 1 to 8 are done and merged into `main` (2026-12-02). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
+- Current phase: the owner is using the CLI on real data for a few days before milestone 9. Expect bug reports and small adjustments to the CLI and to `enrich`; milestone 9 starts when the owner says so.
+- The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
 
@@ -102,4 +111,6 @@ pnpm build
 pnpm --filter @zeruhur/tsundoku dev -- check --file examples/tsundoku.txt
 ```
 
-Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `apps/pwa` is private.
+Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `packages/metadata` is `@zeruhur/tsundoku-metadata`; `apps/pwa` is private.
+
+Local install of the CLI (pnpm 12): `pnpm setup` once, then `pnpm add -g "link:<repo>/packages/cli"`; after code changes, `pnpm build` is enough.
