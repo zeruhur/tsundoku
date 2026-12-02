@@ -443,7 +443,7 @@ The mapping was checked against a real export (2026-12-02, 1665 rows, 23 columns
 | `Owned Copies` | status | `> 0`: `owned`. `0` and the book is not read: `wanted`. Otherwise `?` |
 | `My Review` | note of `=` | HTML: strip tags, replace `<br/>` and block tags with ` / `, decode entities, collapse whitespace |
 | `Read Count` | note `previous-reads:N` | Only when greater than 1, with N = Read Count minus 1 |
-| `ISBN13` prefix | language | Optional heuristic, on by default: `97888` gives `it`; `9780` and `9781` give `en`; else no language |
+| `Title`, then `ISBN13` prefix | language | Optional heuristic, on by default. A language marker in the title wins: `(Italian Edition)` gives `it`, `(English Edition)` `en`, likewise Spanish, French, German, Portuguese. Otherwise the ISBN prefix: `97888` gives `it`; `9780` and `9781` give `en`, except Amazon Publishing prefixes (`978-1-503`, `978-1-542`, `978-1-4778`, `978-1-61218`), which are used for books in many languages and give no language; else no language |
 
 Unused columns: `Book Id`, `Author l-f`, `Publisher`, `Binding`, `Year Published`, `Bookshelves with positions`, `Spoiler`, `Private Notes`.
 

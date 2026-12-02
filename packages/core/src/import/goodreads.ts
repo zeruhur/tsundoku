@@ -126,12 +126,39 @@ function isbnTo13(isbn: string): string {
   return isbn.length === 13 ? isbn : `978${isbn.slice(0, 9)}`;
 }
 
+/**
+ * Amazon Publishing prefixes (978-1-503, 978-1-542, 978-1-4778, 978-1-61218):
+ * English-area ISBNs used for books in many languages, so they give no language.
+ */
+export const MULTILINGUAL_ISBN_PREFIXES = ['9781503', '9781542', '97814778', '978161218'];
+
 export function languageFromIsbn(isbn: string | undefined): string | undefined {
   if (!isbn) return undefined;
   const i13 = isbnTo13(isbn);
   if (i13.startsWith('97888')) return 'it';
+  if (MULTILINGUAL_ISBN_PREFIXES.some((p) => i13.startsWith(p))) return undefined;
   if (i13.startsWith('9780') || i13.startsWith('9781')) return 'en';
   return undefined;
+}
+
+/** Edition markers that Goodreads (from Amazon) keeps in titles. */
+const TITLE_LANGUAGE_MARKERS: [RegExp, string][] = [
+  [/\((italian edition|edizione italiana)\)/i, 'it'],
+  [/\(english edition\)/i, 'en'],
+  [/\((spanish edition|edición en español|edicion en espanol)\)/i, 'es'],
+  [/\((french edition|édition française|edition francaise)\)/i, 'fr'],
+  [/\((german edition|deutsche ausgabe)\)/i, 'de'],
+  [/\(portuguese edition\)/i, 'pt'],
+];
+
+/** Language stated in the title, such as "(Italian Edition)". */
+export function languageFromTitle(title: string): string | undefined {
+  return TITLE_LANGUAGE_MARKERS.find(([re]) => re.test(title))?.[1];
+}
+
+/** Import heuristic (SPEC 6.2): a language marker in the title wins over the ISBN prefix. */
+export function guessLanguage(title: string, isbn: string | undefined): string | undefined {
+  return languageFromTitle(title) ?? languageFromIsbn(isbn);
 }
 
 function toTag(shelf: string): string | undefined {
@@ -262,7 +289,7 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
     const tokens: Token[] = [];
     const pages = positiveInt(rec['Number of Pages']);
     if (pages !== undefined) tokens.push({ kind: 'pages', value: pages });
-    const lang = useLanguage ? languageFromIsbn(isbn) : undefined;
+    const lang = useLanguage ? guessLanguage(title, isbn) : undefined;
     if (lang) tokens.push({ kind: 'language', value: lang });
     const yearRaw = (rec['Original Publication Year'] ?? '').trim();
     if (/^-?\d{1,4}$/.test(yearRaw)) tokens.push({ kind: 'year', value: Number(yearRaw) });

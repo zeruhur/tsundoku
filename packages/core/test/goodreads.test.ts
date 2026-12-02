@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanIsbn, convertDate, derive, importGoodreads, languageFromIsbn, load, parse, reviewToText, workKey } from '../src/index.js';
+import { cleanIsbn, convertDate, derive, guessLanguage, importGoodreads, languageFromIsbn, load, parse, reviewToText, workKey } from '../src/index.js';
 import { readExample, readFixture } from './helpers.js';
 
 const ASOF = '2026-12-02';
@@ -143,5 +143,29 @@ describe('importGoodreads on the synthetic fixture', () => {
     const bad = importGoodreads('a,b\n1,2\n', load('', ASOF), { importDate: ASOF });
     expect(bad.lines).toEqual([]);
     expect(bad.summary.warnings[0]).toContain('missing columns');
+  });
+});
+
+describe('language heuristic (SPEC 6.2)', () => {
+  it('a marker in the title wins over the ISBN prefix', () => {
+    expect(guessLanguage('È una specie di magia (Italian Edition)', '9781503989245')).toBe('it');
+    expect(guessLanguage('Un libro (English Edition)', '9788800000005')).toBe('en');
+    expect(guessLanguage('Cien años (Spanish Edition)', undefined)).toBe('es');
+    expect(guessLanguage('Le livre (Édition française)', undefined)).toBe('fr');
+    expect(guessLanguage('Das Buch (German Edition)', undefined)).toBe('de');
+  });
+  it('Amazon Publishing prefixes give no language; other 9780/9781 give en', () => {
+    for (const isbn of ['9781503992894', '9781542000000', '9781477800000', '9781612180000']) expect(guessLanguage('Tentare di non amarti', isbn), isbn).toBeUndefined();
+    expect(guessLanguage('Dune', '9780441013593')).toBe('en');
+    expect(guessLanguage('Il nome della rosa', '9788845278655')).toBe('it');
+  });
+  it('applies on import', () => {
+    const header = 'Book Id,Title,Author,ISBN13,Exclusive Shelf,Date Added,Owned Copies';
+    const csv = [header, '1,È una specie di magia (Italian Edition),Ann Writer,"=""9781503989245""",to-read,2018/04/29,1', '2,Tentare di non amarti,Bea Writer,"=""9781503972025""",to-read,2016/07/23,1'].join('\n');
+    const r = importGoodreads(csv, load('', '2026-12-02'), { importDate: '2026-12-02' });
+    expect(r.lines.slice(1)).toEqual([
+      '+ 2018-04-29 [writer-e] Ann Writer | È una specie di magia (Italian Edition) | it owned isbn:9781503989245',
+      '+ 2016-07-23 [writer-tentare] Bea Writer | Tentare di non amarti | owned isbn:9781503972025',
+    ]);
   });
 });
