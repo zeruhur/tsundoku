@@ -1,0 +1,93 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working on this repository.
+
+## What this project is
+
+Tsundoku is a lightweight, local-first tool that tracks readings and generates reading lists ("what should I read now, and over the next months?"). The data is a plain-text, append-only notation in `tsundoku.txt`. The full specification is in `docs/SPEC.md`: read it before writing code, and treat it as the source of truth. When code and spec disagree, stop and ask, or fix the code; do not silently change the behavior.
+
+## Stack
+
+- TypeScript, `strict: true`, ES modules, Node 20 or later.
+- pnpm workspaces monorepo.
+- Tests: Vitest.
+- CLI: Node, minimal dependencies (a small argument parser is fine; no heavy frameworks).
+- PWA: Vite, no UI framework required for v0.1 (plain TypeScript or a small library such as Preact is acceptable). Service worker for offline use.
+- CSV parsing in core: a small, dependency-free RFC 4180 parser written in the repo, or `papaparse` if a dependency is preferred. It must handle quoted fields with commas, quotes and newlines.
+
+## Repository layout
+
+```
+packages/
+  core/        # pure TypeScript: parser, state, validator, engine, recipes, stats, import, writer
+    src/
+    test/
+      fixtures/
+  cli/         # `tsdku` binary, depends on core
+apps/
+  pwa/         # installable GUI, depends on core
+docs/
+  SPEC.md
+examples/
+  tsundoku.txt
+  recipes.txt
+```
+
+## Rules for the core package
+
+- No Node or browser APIs in `packages/core`. No `fs`, no `fetch`, no `Date.now()` inside logic: the reference date (`asOf`) is always a parameter.
+- All public functions are pure and deterministic. Randomness only through a seedable PRNG passed in or seeded from an explicit string.
+- Dates are handled as `YYYY-MM-DD` strings and calendar arithmetic on them. Do not use timezone-dependent `Date` parsing for these values.
+- Parsing never throws on bad input: it returns diagnostics with line numbers and codes as defined in SPEC 3.5.
+- Weight defaults, mood factors, the short/long threshold (250 pages), the default pace (500 pages per month) and the default pace window (6 months) live in one exported config object.
+
+## Conventions
+
+- Code, identifiers, comments, commit messages, CLI output and UI text in English.
+- Never use em dashes in docs, CLI output or UI text.
+- Keep the notation keywords exactly as in the spec. Do not add aliases unless asked.
+- Error and warning codes are stable strings (`E_UNKNOWN_ID`, `W_NOOP`, ...). Tests assert on codes, not on message text.
+
+## Milestones
+
+Work in this order. Each milestone ends with passing tests and a short note in `CHANGELOG.md`.
+
+1. **Parser and writer** (SPEC 2, 7.2)
+   - Parse every operator form, all tokens, comments and blank lines.
+   - Derived ids (SPEC 2.2).
+   - Canonical writer; round trip: `parse(formatLine(e))` returns `e`.
+   - Done when: the full example in SPEC 2.4 and `examples/tsundoku.txt` parse with zero diagnostics.
+2. **State and validator** (SPEC 3)
+   - Ordering by date then line number, state machine, pauses relative to `asOf`, readings history, every diagnostic code.
+   - Done when: there is at least one test per row of the transition table in SPEC 3.3 and per diagnostic code in SPEC 3.5, and shuffling the lines of the example file gives the same derived state.
+3. **Recipes and engine** (SPEC 4)
+   - Recipe parser, filters, weights, rereads, mood, the three selection modes, sequence rules with relaxation, capacity.
+   - Done when: `weighted` and `ordered` outputs are snapshot-tested on the example files, and `drawn` with a fixed seed gives the same queue on every run.
+4. **CLI** (SPEC 7.3)
+   - All commands, `--json` output, exit codes.
+   - Done when: an end-to-end test runs `add`, `start`, `finish`, `next` and `check` on a temp copy of the example file.
+5. **Goodreads import** (SPEC 6)
+   - CSV parsing, mapping, exclusive shelves, duplicates, preview and summary.
+   - Done when: tests pass on a synthetic fixture that covers every row of the mapping tables in SPEC 6.2 and 6.3 (ISBN as `="..."`, empty `Date Read`, decimal ratings, HTML reviews with `<br/>`, custom exclusive shelves, two editions of the same work, `Read Count` greater than 1).
+6. **PWA, read-only**: load the file from GitHub, show Next, Pile, Reading, Log, Stats. Offline cache.
+7. **PWA, writing**: Add, start, finish, abandon, pause through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue.
+8. **Metadata and scanning**: Open Library lookup by ISBN, barcode scanning.
+
+## Test data and privacy
+
+- Fixtures in the repo must be synthetic. Never commit a real Goodreads export or a real `tsundoku.txt`.
+- The owner has a real export for manual testing. Keep such files outside the repo, or under a path listed in `.gitignore` (for example `local/`).
+- Never log, print or store the GitHub token outside the PWA's own storage.
+
+## Commands
+
+Set these up in milestone 1 and keep them working:
+
+```
+pnpm install
+pnpm test          # all packages
+pnpm build
+pnpm --filter @zeruhur/tsundoku dev -- check --file examples/tsundoku.txt
+```
+
+Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `apps/pwa` is private.

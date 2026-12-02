@@ -1,0 +1,22 @@
+; Tsundoku example recipes.
+
+[clear-the-pile]
+mode: drawn
+filter: owned
+rereads: exclude
+weight: age x2
+weight: recent-author x0.5 12m
+sequence: no-consecutive #history
+sequence: alternate language
+
+[slow-winter]
+mode: weighted
+filter: pages>200
+filter: ~reflective, #classic
+rereads: quota 1/4
+weight: loan-due x3
+
+[le-guin-path]
+mode: ordered
+filter: author:"Le Guin"
+order: year
