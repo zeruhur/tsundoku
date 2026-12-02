@@ -23,8 +23,9 @@ export interface ProposedValue {
 }
 
 export type EnrichItem =
-  | { kind: 'proposal'; id: string; title: string; match: 'isbn' | 'strong'; values: ProposedValue[]; event: UpdateEvent; line: string; sourceUrls: string[] }
-  | { kind: 'doubtful'; id: string; title: string; candidates: Candidate[] }
+  /** `match: 'chosen'` when the user picked a candidate of a doubtful book. */
+  | { kind: 'proposal'; id: string; title: string; match: 'isbn' | 'strong' | 'chosen'; values: ProposedValue[]; event: UpdateEvent; line: string; sourceUrls: string[] }
+  | { kind: 'doubtful'; id: string; title: string; author: string[]; missing: EnrichField[]; candidates: Candidate[] }
   | { kind: 'not-found'; id: string; title: string; reason: string }
   /** Found, but the records have no value for any missing field. */
   | { kind: 'no-data'; id: string; title: string; missing: EnrichField[]; reason: string | undefined };
@@ -177,7 +178,7 @@ export async function* enrich(state: State, opts: EnrichOptions, warnings: strin
         if (cands.length === 0) {
           const what = isbnMissed ? 'ISBN not found and no search results' : 'no search results';
           yield { kind: 'not-found', id: b.id, title: b.title, reason: failed.length ? `${what} (failed: ${failed.join('; ')})` : what };
-        } else yield { kind: 'doubtful', id: b.id, title: b.title, candidates: cands.slice(0, 3) };
+        } else yield { kind: 'doubtful', id: b.id, title: b.title, author: b.author, missing, candidates: cands.slice(0, 3) };
         continue;
       }
       match = 'strong';
@@ -192,6 +193,19 @@ export async function* enrich(state: State, opts: EnrichOptions, warnings: strin
     const event: UpdateEvent = { op: '@', line: 0, date: opts.date, id: b.id, tokens };
     yield { kind: 'proposal', id: b.id, title: b.title, match, values, event, line: formatLine(event), sourceUrls: urls };
   }
+}
+
+/**
+ * The proposal for a candidate the user picked for a doubtful book, with the
+ * same rules as strong matches: only missing fields, and the language only
+ * from an edition. Null when the candidate has nothing for the missing fields.
+ */
+export function proposalFromChoice(item: Extract<EnrichItem, { kind: 'doubtful' }>, choice: Candidate, date: string): Extract<EnrichItem, { kind: 'proposal' }> | null {
+  const { source, urls } = fromStrongMatches([choice]);
+  const { values, tokens } = propose(item.missing, source);
+  if (tokens.length === 0) return null;
+  const event: UpdateEvent = { op: '@', line: 0, date, id: item.id, tokens };
+  return { kind: 'proposal', id: item.id, title: item.title, match: 'chosen', values, event, line: formatLine(event), sourceUrls: urls };
 }
 
 /** Runs `enrich` to the end and groups the items (used for `--dry-run` and tests). */

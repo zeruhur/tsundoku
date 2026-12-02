@@ -792,7 +792,7 @@ For each book in scope (all books, or those matching `--filter`, in any state):
 4. Take values from the strong matches in rank order. ISBN, language and pages come together from the first strong match that is an edition (it has an ISBN), so values of different editions are not mixed. Missing pages can come from any strong match; the language only from an edition, never from a work-level search result. The year prefers a work year over an edition date.
 5. Propose one `@` line that adds only the missing fields. Never overwrite an existing value.
 
-On a terminal, each proposal is confirmed one by one (yes / no / skip all). `--yes` accepts strong matches only, without asking. `--dry-run` writes nothing. The summary lists filled, doubtful, not found books, and found books with nothing new for the missing fields. "Not found" names the providers that failed, if any.
+On a terminal, each proposal is confirmed one by one (yes / no / skip all), and for each doubtful book the user can pick one of its candidates by number (or none, or skip all doubtful books); a picked candidate follows the same rules as a strong match (only missing fields, language only from an edition). `--yes` accepts strong matches only, without asking, and never writes doubtful books. `--dry-run` writes nothing. The summary lists filled, doubtful, not found books, and found books with nothing new for the missing fields. "Not found" names the providers that failed, if any.
 
 Requests run one at a time with a pause between them (default 1 second, configurable). Responses are cached on disk in the CLI (user cache folder, 30 days), so a second run does not query again. Since `enrich` appends `@` lines, an interrupted run can simply be started again.
 

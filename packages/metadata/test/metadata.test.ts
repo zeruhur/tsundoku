@@ -13,6 +13,7 @@ import {
   openLibrary,
   placeholderCover,
   planEnrich,
+  proposalFromChoice,
   searchBooks,
   searchText,
   surname,
@@ -378,5 +379,19 @@ describe('enrich: language only from an edition', () => {
       date: '2026-12-02',
     });
     expect(s2.proposals.map((p) => p.line)).toEqual(['@ 2026-12-02 patagonia it year:1977 isbn:9788845900000']);
+  });
+});
+
+describe('proposalFromChoice', () => {
+  const item = { kind: 'doubtful' as const, id: 'kokoro', title: 'Kokoro', author: ['Natsume Soseki'], missing: ['lang' as const, 'year' as const], candidates: [] };
+  it('uses only the missing fields, and the language only from an edition', () => {
+    const work = { provider: 'openlibrary' as const, title: 'Kokoro', authors: ['夏目漱石'], year: 1914, language: 'ja', sourceUrl: 'w' };
+    expect(proposalFromChoice(item, work, '2026-12-02')?.line).toBe('@ 2026-12-02 kokoro year:1914');
+    const edition = { ...work, provider: 'googlebooks' as const, isbn13: '9788800000005', language: 'it' };
+    expect(proposalFromChoice(item, edition, '2026-12-02')).toMatchObject({ match: 'chosen', line: '@ 2026-12-02 kokoro it year:1914' });
+  });
+  it('is null when the record has nothing for the missing fields', () => {
+    const bare = { provider: 'openlibrary' as const, title: 'Kokoro', authors: [], language: 'ja', sourceUrl: 'w' };
+    expect(proposalFromChoice({ ...item, missing: ['lang'] }, bare, '2026-12-02')).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { classifyToken, parseFilterLine, type Token } from '@zeruhur/tsundoku-co
 import {
   defaultProviders,
   enrich,
+  proposalFromChoice,
   ENRICH_FIELDS,
   lookupIsbn,
   searchBooks,
@@ -243,13 +244,46 @@ export async function cmdEnrich(ctx: Ctx, rest: string[]): Promise<number> {
   const noData: Extract<EnrichItem, { kind: 'no-data' }>[] = [];
   const proposed: Extract<EnrichItem, { kind: 'proposal' }>[] = [];
   let skipAll = false;
+  let skipDoubtful = false;
+  const chosen: string[] = [];
+  // Doubtful books are offered for a choice only on a terminal, in a writing run
+  // without --yes (which accepts strong matches only).
+  const canChoose = !dryRun && !yes && ctx.io.prompt !== undefined && !ctx.json;
 
   for await (const item of enrich(state, { ...opts, date: ctx.date, fields: fields as EnrichField[], ...(filter ? { filter } : {}) }, warnings)) {
     if (item.kind === 'doubtful') {
       doubtful.push(item);
-      if (!ctx.json) {
-        out(ctx, `doubtful: ${item.id} (${item.title}), no strong match. Top candidates:`);
-        for (const c of item.candidates) out(ctx, `    ${describeCandidate(c)}`);
+      if (ctx.json) continue;
+      out(ctx, `doubtful: ${item.id} (${item.author.join(' & ')} | ${item.title}), no strong match. Missing: ${item.missing.join(', ')}. Top candidates:`);
+      item.candidates.forEach((c, i) => {
+        out(ctx, `  ${i + 1}. ${describeCandidate(c)}`);
+        out(ctx, `     ${c.sourceUrl}`);
+      });
+      if (!canChoose || skipDoubtful) continue;
+      const n = item.candidates.length;
+      for (;;) {
+        const a = (await ctx.io.prompt!(`Pick 1-${n} to use that record, [n]one, or [s]kip all doubtful: `)).trim().toLowerCase();
+        if (a === 's' || a === 'skip') {
+          skipDoubtful = true;
+          break;
+        }
+        if (a === '' || a === 'n' || a === 'no' || a === 'none') break;
+        const c = /^\d+$/.test(a) ? item.candidates[Number(a) - 1] : undefined;
+        if (!c) {
+          out(ctx, `  answer with a number from 1 to ${n}, n or s`);
+          continue;
+        }
+        const p = proposalFromChoice(item, c, ctx.date);
+        if (!p) {
+          out(ctx, `  that record has no value for ${item.missing.join(', ')} (the language is taken only from an edition with an ISBN); nothing written`);
+          break;
+        }
+        const vals = p.values.map((v) => `${v.field} ${v.value} (${v.provider}${v.uncertain ? ', edition date, uncertain' : ''})`).join(', ');
+        out(ctx, `  chosen: ${vals}`);
+        out(ctx, `  ${p.line}`);
+        appendLines(ctx, [p.line]);
+        chosen.push(item.id);
+        break;
       }
       continue;
     }
@@ -296,11 +330,13 @@ export async function cmdEnrich(ctx: Ctx, rest: string[]): Promise<number> {
     doubtful: doubtful.length,
     notFound: notFound.length,
     nothingNew: noData.length,
+    chosen: chosen.length,
   };
   if (ctx.json) {
     out(ctx, JSON.stringify({ dryRun, summary, proposals: proposed.map((p) => ({ id: p.id, line: p.line, match: p.match, values: p.values })), written: filled, doubtful, notFound, nothingNew: noData }, null, 2));
   } else {
-    out(ctx, `${dryRun ? 'dry run: ' : ''}proposed ${summary.proposed}, filled ${summary.filled}, doubtful ${summary.doubtful}, not found ${summary.notFound}, nothing new ${summary.nothingNew}`);
+    const picked = summary.chosen > 0 ? ` (${summary.chosen} filled by choice)` : '';
+    out(ctx, `${dryRun ? 'dry run: ' : ''}proposed ${summary.proposed}, filled ${summary.filled}, doubtful ${summary.doubtful}${picked}, not found ${summary.notFound}, nothing new ${summary.nothingNew}`);
   }
   return 0;
 }

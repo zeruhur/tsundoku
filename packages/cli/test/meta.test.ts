@@ -104,8 +104,8 @@ describe('enrich', () => {
     expect(r.stdout).toContain('  @ 2026-12-02 dune 528p en year:1965');
     expect(r.stdout).toContain('  @ 2026-12-02 orwell it year:1949');
     expect(r.stdout).toContain('  @ 2026-12-02 lefthand 311p year:1969 isbn:9781473221635');
-    expect(r.stdout).toContain('doubtful: kokoro (Kokoro), no strong match');
-    expect(r.stdout).toContain('doubtful: lefthand2 (Left Hand of Darkness), no strong match');
+    expect(r.stdout).toContain('doubtful: kokoro (Natsume Soseki | Kokoro), no strong match');
+    expect(r.stdout).toContain('doubtful: lefthand2 (Le Guin | Left Hand of Darkness), no strong match');
     expect(r.stdout).toContain('  @ 2026-12-02 dune404 605p year:1965');
     expect(r.stdout).toContain('dry run: proposed 4, filled 0, doubtful 2, not found 2, nothing new 0');
   });
@@ -125,11 +125,35 @@ describe('enrich', () => {
     expect(again.proposals).toEqual([]);
   });
   it('asks one by one: yes, no, skip all', async () => {
-    const answers = ['y', 'n', 's'];
+    // dune: y, orwell: n, lefthand: s (skip all proposals), kokoro (doubtful): s (skip all doubtful).
+    const answers = ['y', 'n', 's', 's'];
     const r = await run(['enrich'], { prompt: async () => answers.shift()! });
     expect(r.code).toBe(0);
+    expect(answers).toEqual([]);
     expect(lastLine()).toBe('@ 2026-12-02 dune 528p en year:1965');
     expect(file().match(/^@ /gm)).toHaveLength(1);
+  });
+  it('lets the user pick a candidate for a doubtful book', async () => {
+    // Proposals: s. kokoro: an invalid answer, then 1. lefthand2: n.
+    const answers = ['s', 'x', '1', 'n'];
+    const asked: string[] = [];
+    const r = await run(['enrich'], { prompt: async (q) => (asked.push(q), answers.shift()!) });
+    expect(r.code).toBe(0);
+    expect(answers).toEqual([]);
+    expect(asked.filter((q) => q.startsWith('Pick 1-3'))).toHaveLength(3);
+    expect(r.stdout).toContain('doubtful: kokoro (Natsume Soseki | Kokoro), no strong match. Missing: isbn, pages, year, lang. Top candidates:');
+    expect(r.stdout).toContain('     https://openlibrary.org/works/OL1174972W');
+    expect(r.stdout).toContain('answer with a number from 1 to 3, n or s');
+    // Open Library work: pages (median) and work year; no ISBN, no language from a work.
+    expect(file().match(/^@ .*/gm)).toEqual(['@ 2026-12-02 kokoro 280p year:1914']);
+    expect(r.stdout).toContain('doubtful 2 (1 filled by choice)');
+    expect((await run(['check'])).code).toBe(0);
+  });
+  it('never offers a choice with --yes or --dry-run', async () => {
+    const asked: string[] = [];
+    await run(['enrich', '--yes'], { prompt: async (q) => (asked.push(q), 'n') });
+    await run(['enrich', '--dry-run'], { prompt: async (q) => (asked.push(q), 'n') });
+    expect(asked).toEqual([]);
   });
   it('--only and --filter', async () => {
     const r = await run(['enrich', '--dry-run', '--json', '--only', 'year', '--filter', 'author:Orwell']);
