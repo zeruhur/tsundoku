@@ -14,6 +14,7 @@ import {
   placeholderCover,
   planEnrich,
   searchBooks,
+  searchText,
   surname,
   throttle,
   toIsbn13,
@@ -197,10 +198,12 @@ describe('enrich --dry-run on the fixture file (SPEC 9.4)', () => {
       '@ 2026-12-02 dune 528p en year:1965',
       // 300p is kept although Open Library says 321.
       '@ 2026-12-02 orwell it year:1949',
-      // Language "en" is kept; Open Library search has no ISBN.
-      '@ 2026-12-02 lefthand 304p year:1969',
+      // Language "en" is kept. ISBN and pages from the first strong match that is an edition (Google Books), the work year from Open Library.
+      '@ 2026-12-02 lefthand 311p year:1969 isbn:9781473221635',
+      // ISBN unknown to every provider: title search, series removed, strong match.
+      '@ 2026-12-02 dune404 605p year:1965',
     ]);
-    expect(s.proposals.map((p) => p.match)).toEqual(['isbn', 'isbn', 'strong']);
+    expect(s.proposals.map((p) => p.match)).toEqual(['isbn', 'isbn', 'strong', 'strong']);
     expect(s.proposals[1]!.values).toEqual([
       { field: 'year', value: 1949, provider: 'openlibrary' },
       { field: 'lang', value: 'it', provider: 'googlebooks' },
@@ -214,14 +217,36 @@ describe('enrich --dry-run on the fixture file (SPEC 9.4)', () => {
     expect(s.doubtful[0]!.candidates).toHaveLength(3);
     expect(s.notFound.map((n) => [n.id, n.reason])).toEqual([
       ['nothing', 'no search results'],
-      ['ghost', 'ISBN not found'],
+      ['ghost', 'ISBN not found and no search results'],
     ]);
   });
 
   it('--only and --filter limit the fields and the books', async () => {
     const s = await planEnrich(state(), { fetch: fixtureFetch(), date: '2026-12-02', fields: ['pages'], filter: parseFilterLine('author:Herbert, author:Orwell')! });
-    expect(s.proposals.map((p) => p.line)).toEqual(['@ 2026-12-02 dune 528p']);
+    expect(s.proposals.map((p) => p.line)).toEqual(['@ 2026-12-02 dune 528p', '@ 2026-12-02 dune404 605p']);
     expect(s.notFound).toEqual([]);
+  });
+});
+
+describe('search text and failure reasons', () => {
+  it('searchText drops series in parentheses and search syntax', () => {
+    expect(searchText('The Laran Gambit (Darkover)')).toBe('The Laran Gambit');
+    expect(searchText('Come il respiro del vento (Italian Edition)')).toBe('Come il respiro del vento');
+    expect(searchText('Girls Like Us (Some Girls Do, #2)')).toBe('Girls Like Us');
+    expect(searchText('Dune: Messiah [Deluxe] + extras')).toBe('Dune Messiah extras');
+    expect(searchText("L'amica geniale")).toBe("L'amica geniale");
+  });
+  it('a title with a series sends the clean title to both providers', async () => {
+    const f = fixtureFetch();
+    await searchBooks({ title: 'The Left Hand of Darkness (Hainish Cycle, #4)', author: 'Ursula K. Le Guin' }, { fetch: f });
+    expect(f.calls.every((u) => !decodeURIComponent(u).includes('Hainish'))).toBe(true);
+  });
+  it('not found names the providers that failed', async () => {
+    const s = await planEnrich(load(readFixtureText('enrich.txt'), '2026-12-02'), { fetch: fixtureFetch({ googleStatus: 429 }), date: '2026-12-02', filter: parseFilterLine('author:Atall')! });
+    expect(s.notFound.map((n) => n.reason)).toEqual([
+      'no search results (failed: googlebooks: HTTP 429)',
+      'ISBN not found and no search results (failed: googlebooks: HTTP 429)',
+    ]);
   });
 });
 
@@ -327,5 +352,31 @@ describe('withRetry', () => {
     };
     expect((await withRetry(quota, { sleep: async () => undefined })('https://x')).status).toBe(429);
     expect(m).toBe(1);
+  });
+});
+
+describe('enrich: several strong matches and nothing new', () => {
+  it('a found book with no value for its missing fields is "no-data", not "not-found"', async () => {
+    const s = await planEnrich(load('+ 2026-01-01 [dunex] Frank Herbert | Dune | 600p year:1965 isbn:9798888888883', '2026-12-02'), { fetch: fixtureFetch(), date: '2026-12-02' });
+    // Open Library search gives neither ISBN nor a single language for Dune.
+    expect(s.proposals).toEqual([]);
+    expect(s.notFound).toEqual([]);
+    expect(s.noData.map((n) => [n.id, n.missing])).toEqual([['dunex', ['lang']]]);
+  });
+});
+
+describe('enrich: language only from an edition', () => {
+  it('a work-level search result with one language does not set the language', async () => {
+    const one = { provider: 'openlibrary' as const, title: 'In Patagonia', authors: ['Bruce Chatwin'], language: 'en', year: 1977, sourceUrl: 'w' };
+    const providers = [{ name: 'openlibrary' as const, byIsbn: async () => [], search: async () => [one] }];
+    const s = await planEnrich(load('+ 2026-01-01 [patagonia] Bruce Chatwin | In Patagonia | 264p', '2026-12-02'), { fetch: fixtureFetch(), providers, date: '2026-12-02' });
+    expect(s.proposals.map((p) => p.line)).toEqual(['@ 2026-12-02 patagonia year:1977']);
+    const edition = { ...one, provider: 'googlebooks' as const, language: 'it', isbn13: '9788845900000', year: 2002, yearUncertain: true };
+    const s2 = await planEnrich(load('+ 2026-01-01 [patagonia] Bruce Chatwin | In Patagonia | 264p', '2026-12-02'), {
+      fetch: fixtureFetch(),
+      providers: [{ name: 'openlibrary', byIsbn: async () => [], search: async () => [one, edition] }],
+      date: '2026-12-02',
+    });
+    expect(s2.proposals.map((p) => p.line)).toEqual(['@ 2026-12-02 patagonia it year:1977 isbn:9788845900000']);
   });
 });

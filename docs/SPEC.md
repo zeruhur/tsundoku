@@ -788,10 +788,11 @@ For each book in scope (all books, or those matching `--filter`, in any state):
 
 1. Skip it if none of the selected fields is missing.
 2. If it has an ISBN: lookup by ISBN.
-3. Otherwise: search by title and first author. Accept a candidate only when it is a **strong match**: same normalized title (series in parentheses removed) and same author surname. Otherwise list the book as doubtful, with the top 3 candidates.
-4. Propose one `@` line that adds only the missing fields. Never overwrite an existing value.
+3. Otherwise, or when no provider knows the ISBN: search by title and first author. Search terms drop parts in parentheses (series, "Italian Edition") and search syntax characters. Accept candidates only when they are **strong matches**: same normalized title (series in parentheses removed) and same author surname. Otherwise list the book as doubtful, with the top 3 candidates.
+4. Take values from the strong matches in rank order. ISBN, language and pages come together from the first strong match that is an edition (it has an ISBN), so values of different editions are not mixed. Missing pages can come from any strong match; the language only from an edition, never from a work-level search result. The year prefers a work year over an edition date.
+5. Propose one `@` line that adds only the missing fields. Never overwrite an existing value.
 
-On a terminal, each proposal is confirmed one by one (yes / no / skip all). `--yes` accepts strong matches only, without asking. `--dry-run` writes nothing. The summary lists filled, doubtful and not found books.
+On a terminal, each proposal is confirmed one by one (yes / no / skip all). `--yes` accepts strong matches only, without asking. `--dry-run` writes nothing. The summary lists filled, doubtful, not found books, and found books with nothing new for the missing fields. "Not found" names the providers that failed, if any.
 
 Requests run one at a time with a pause between them (default 1 second, configurable). Responses are cached on disk in the CLI (user cache folder, 30 days), so a second run does not query again. Since `enrich` appends `@` lines, an interrupted run can simply be started again.
 

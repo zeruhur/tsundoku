@@ -1,5 +1,5 @@
 import type { Candidate, FetchLike, Provider, SearchQuery } from './types.js';
-import { asArray, asPositiveInt, asRecord, asString, getJson, toIsbn13, yearFrom } from './util.js';
+import { asArray, asPositiveInt, asRecord, asString, getJson, searchText, toIsbn13, yearFrom } from './util.js';
 
 export const GOOGLE_BOOKS = 'https://www.googleapis.com/books/v1/volumes';
 
@@ -74,9 +74,9 @@ export function googleBooks(opts: GoogleBooksOptions = {}): Provider {
     },
     async search(q: SearchQuery, fetch: FetchLike) {
       const parts: string[] = [];
-      if (q.text) parts.push(q.text);
-      if (q.title) parts.push(`intitle:${q.title}`);
-      if (q.author) parts.push(`inauthor:${q.author}`);
+      if (q.text && searchText(q.text)) parts.push(searchText(q.text));
+      if (q.title && searchText(q.title)) parts.push(`intitle:${searchText(q.title)}`);
+      if (q.author && searchText(q.author)) parts.push(`inauthor:${searchText(q.author)}`);
       if (parts.length === 0) return [];
       return volumes(fetch, parts.join(' '), opts);
     },

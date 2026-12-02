@@ -103,16 +103,22 @@ describe('enrich', () => {
     expect(file()).toBe(before);
     expect(r.stdout).toContain('  @ 2026-12-02 dune 528p en year:1965');
     expect(r.stdout).toContain('  @ 2026-12-02 orwell it year:1949');
-    expect(r.stdout).toContain('  @ 2026-12-02 lefthand 304p year:1969');
+    expect(r.stdout).toContain('  @ 2026-12-02 lefthand 311p year:1969 isbn:9781473221635');
     expect(r.stdout).toContain('doubtful: kokoro (Kokoro), no strong match');
     expect(r.stdout).toContain('doubtful: lefthand2 (Left Hand of Darkness), no strong match');
-    expect(r.stdout).toContain('dry run: proposed 3, filled 0, doubtful 2, not found 2');
+    expect(r.stdout).toContain('  @ 2026-12-02 dune404 605p year:1965');
+    expect(r.stdout).toContain('dry run: proposed 4, filled 0, doubtful 2, not found 2, nothing new 0');
   });
   it('--yes writes strong matches; the file then validates', async () => {
     const r = await run(['enrich', '--yes', '--json']);
     const j = JSON.parse(r.stdout);
-    expect(j.written).toEqual(['dune', 'orwell', 'lefthand']);
-    expect(file().trimEnd().split('\n').slice(-3)).toEqual(['@ 2026-12-02 dune 528p en year:1965', '@ 2026-12-02 orwell it year:1949', '@ 2026-12-02 lefthand 304p year:1969']);
+    expect(j.written).toEqual(['dune', 'orwell', 'lefthand', 'dune404']);
+    expect(file().trimEnd().split('\n').slice(-4)).toEqual([
+      '@ 2026-12-02 dune 528p en year:1965',
+      '@ 2026-12-02 orwell it year:1949',
+      '@ 2026-12-02 lefthand 311p year:1969 isbn:9781473221635',
+      '@ 2026-12-02 dune404 605p year:1965',
+    ]);
     expect((await run(['check'])).code).toBe(0);
     // A second run has nothing left to fill for those books.
     const again = JSON.parse((await run(['enrich', '--dry-run', '--json'])).stdout);

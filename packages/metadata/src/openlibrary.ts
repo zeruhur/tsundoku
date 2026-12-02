@@ -1,6 +1,6 @@
 import { marcToIso } from './marc.js';
 import type { Candidate, FetchLike, Provider, SearchQuery } from './types.js';
-import { asArray, asPositiveInt, asRecord, asString, getJson, toIsbn13, yearFrom } from './util.js';
+import { asArray, asPositiveInt, asRecord, asString, getJson, searchText, toIsbn13, yearFrom } from './util.js';
 
 export const OPEN_LIBRARY = 'https://openlibrary.org';
 const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,number_of_pages_median,language,cover_i';
@@ -80,9 +80,9 @@ async function byIsbn(isbn: string, fetch: FetchLike): Promise<Candidate[]> {
  */
 async function search(q: SearchQuery, fetch: FetchLike): Promise<Candidate[]> {
   const params: Record<string, string> = {};
-  if (q.title) params['title'] = q.title;
-  if (q.author) params['author'] = q.author;
-  if (q.text) params['q'] = q.text;
+  if (q.title && searchText(q.title)) params['title'] = searchText(q.title);
+  if (q.author && searchText(q.author)) params['author'] = searchText(q.author);
+  if (q.text && searchText(q.text)) params['q'] = searchText(q.text);
   if (Object.keys(params).length === 0) return [];
   const body = asRecord(await getJson(fetch, 'openlibrary', searchUrl(params)));
   const out: Candidate[] = [];

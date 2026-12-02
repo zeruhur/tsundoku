@@ -37,6 +37,7 @@ export function fixtureFetch(opts: { googleStatus?: number; offline?: boolean } 
           'Left Hand of Darkness|Le Guin': 'search-left-hand-le-guin.json',
           'Kokoro|Natsume Soseki': 'search-kokoro-soseki.json',
           'Zzqx Unfindable Volume|Nobody Atall': 'search-unfindable.json',
+          'Dune|Frank Herbert': 'search-dune-herbert.json',
         };
         if (recorded[key]) return file(`openlibrary/${recorded[key]}`);
         if (url.searchParams.get('q') === 'The Left Hand of Darkness') return file('openlibrary/search-q-left-hand.json');

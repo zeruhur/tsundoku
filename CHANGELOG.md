@@ -106,3 +106,8 @@
   - `enrich` appends each accepted line immediately, so an interrupted run can be started again. Without a terminal it needs `--yes` or `--dry-run`.
 - Google Books fixtures recorded from the live API (with a key) and used by the tests for the exact queries they were recorded with; the parser read every recorded volume unchanged. Synthetic files remain only for queries that were not recorded.
 - Metadata requests are retried after network errors and server errors (3 retries, after 2, 5 and 10 seconds), since connections to Open Library can take longer than Node's 10-second connect timeout. A 429 is not retried; when `GOOGLE_BOOKS_API_KEY` is not set, the message says so.
+- `enrich` fixes after a run on a real library (SPEC 9.4 updated):
+  - Search terms drop parts in parentheses (Goodreads series, "Italian Edition") and search syntax characters: Open Library returned nothing, or failed, for titles such as "The Laran Gambit (Darkover)".
+  - When no provider knows a book's ISBN, `enrich` falls back to a title search, which still needs a strong match.
+  - Values come from all strong matches: ISBN, language and pages together from the first one that is an edition; the language never from a work-level search result; the year preferably from a work year.
+  - "Not found" names the providers that failed; a book found without values for its missing fields is reported as "nothing new".

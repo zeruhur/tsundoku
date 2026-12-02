@@ -25,12 +25,15 @@ export interface ProposedValue {
 export type EnrichItem =
   | { kind: 'proposal'; id: string; title: string; match: 'isbn' | 'strong'; values: ProposedValue[]; event: UpdateEvent; line: string; sourceUrls: string[] }
   | { kind: 'doubtful'; id: string; title: string; candidates: Candidate[] }
-  | { kind: 'not-found'; id: string; title: string; reason: string };
+  | { kind: 'not-found'; id: string; title: string; reason: string }
+  /** Found, but the records have no value for any missing field. */
+  | { kind: 'no-data'; id: string; title: string; missing: EnrichField[]; reason: string | undefined };
 
 export interface EnrichSummary {
   proposals: Extract<EnrichItem, { kind: 'proposal' }>[];
   doubtful: Extract<EnrichItem, { kind: 'doubtful' }>[];
   notFound: Extract<EnrichItem, { kind: 'not-found' }>[];
+  noData: Extract<EnrichItem, { kind: 'no-data' }>[];
   /** Books in scope with nothing missing. */
   complete: number;
   warnings: string[];
@@ -47,6 +50,53 @@ interface Source {
   yearUncertain?: boolean;
   language?: string;
   providers: Partial<Record<EnrichField, ProviderName>>;
+}
+
+/**
+ * Values from every strong match, in rank order. Edition fields (ISBN,
+ * language, pages) come together from the first strong match that is a real
+ * edition (it has an ISBN), so they never mix editions. Missing pages can come
+ * from any strong match; language only from an edition. The year prefers a
+ * work year over an edition date.
+ */
+function fromStrongMatches(strongs: Candidate[]): { source: Source; urls: string[] } {
+  const source: Source = { providers: {} };
+  const used = new Set<Candidate>();
+  const from = (c: Candidate, f: keyof NonNullable<Candidate['sources']>) => c.sources?.[f] ?? c.provider;
+  const edition = strongs.find((c) => c.isbn13);
+  if (edition) {
+    source.isbn13 = edition.isbn13!;
+    source.providers.isbn = from(edition, 'isbn13');
+    used.add(edition);
+    if (edition.language) {
+      source.language = edition.language;
+      source.providers.lang = from(edition, 'language');
+    }
+    if (edition.pages !== undefined) {
+      source.pages = edition.pages;
+      source.providers.pages = from(edition, 'pages');
+    }
+  }
+  // Language is a property of the edition: it is never taken from a work-level
+  // search result (a work listed with one language says nothing about the
+  // edition on the shelf, for example an Italian "In Patagonia").
+  if (source.pages === undefined) {
+    const c = strongs.find((x) => x.pages !== undefined);
+    if (c) {
+      source.pages = c.pages!;
+      source.providers.pages = from(c, 'pages');
+      used.add(c);
+    }
+  }
+  const year = strongs.find((x) => x.year !== undefined && !x.yearUncertain) ?? strongs.find((x) => x.year !== undefined);
+  if (year) {
+    source.year = year.year!;
+    source.providers.year = from(year, 'year');
+    if (year.yearUncertain) source.yearUncertain = true;
+    used.add(year);
+  }
+  if (used.size === 0) used.add(strongs[0]!);
+  return { source, urls: strongs.filter((c) => used.has(c)).map((c) => c.sourceUrl) };
 }
 
 /** Values for the missing fields only: existing values are never overwritten (SPEC 9.4). */
@@ -89,63 +139,54 @@ export async function* enrich(state: State, opts: EnrichOptions, warnings: strin
     let source: Source | undefined;
     let match: 'isbn' | 'strong' = 'isbn';
     let urls: string[] = [];
+    // Providers that failed for this book, so "not found" never hides an error.
+    const failed: string[] = [];
+    let isbnMissed = false;
     if (b.isbn) {
       const { result, warnings: w } = await lookupIsbn(b.isbn, opts);
       warnings.push(...w);
-      if (!result) {
-        yield { kind: 'not-found', id: b.id, title: b.title, reason: 'ISBN not found' };
-        continue;
+      failed.push(...w);
+      if (result) {
+        source = {
+          providers: {
+            ...(result.isbn13 && result.sources.isbn13 ? { isbn: result.sources.isbn13 } : {}),
+            ...(result.sources.pages ? { pages: result.sources.pages } : {}),
+            ...(result.sources.year ? { year: result.sources.year } : {}),
+            ...(result.sources.language ? { lang: result.sources.language } : {}),
+          },
+        };
+        if (result.isbn13) source.isbn13 = result.isbn13;
+        if (result.pages !== undefined) source.pages = result.pages;
+        if (result.year !== undefined) source.year = result.year;
+        if (result.yearUncertain) source.yearUncertain = true;
+        if (result.language) source.language = result.language;
+        urls = result.sourceUrls.map((u) => u.url);
+      } else {
+        // No provider knows the ISBN: fall back to a title search, which
+        // still needs a strong match.
+        isbnMissed = true;
       }
-      source = {
-        providers: {
-          ...(result.isbn13 && result.sources.isbn13 ? { isbn: result.sources.isbn13 } : {}),
-          ...(result.sources.pages ? { pages: result.sources.pages } : {}),
-          ...(result.sources.year ? { year: result.sources.year } : {}),
-          ...(result.sources.language ? { lang: result.sources.language } : {}),
-        },
-      };
-      if (result.isbn13) source.isbn13 = result.isbn13;
-      if (result.pages !== undefined) source.pages = result.pages;
-      if (result.year !== undefined) source.year = result.year;
-      if (result.yearUncertain) source.yearUncertain = true;
-      if (result.language) source.language = result.language;
-      urls = result.sourceUrls.map((u) => u.url);
-    } else {
+    }
+    if (!source) {
       const q = { title: b.title, ...(b.author[0] ? { author: b.author[0] } : {}) };
       const { result: cands, warnings: w } = await searchBooks(q, opts);
       warnings.push(...w);
-      const strong = cands.find((c) => isStrongMatch(b, c));
-      if (!strong) {
-        if (cands.length === 0) yield { kind: 'not-found', id: b.id, title: b.title, reason: 'no search results' };
-        else yield { kind: 'doubtful', id: b.id, title: b.title, candidates: cands.slice(0, 3) };
+      failed.push(...w.filter((x) => !failed.includes(x)));
+      const strongs = cands.filter((c) => isStrongMatch(b, c));
+      if (strongs.length === 0) {
+        if (cands.length === 0) {
+          const what = isbnMissed ? 'ISBN not found and no search results' : 'no search results';
+          yield { kind: 'not-found', id: b.id, title: b.title, reason: failed.length ? `${what} (failed: ${failed.join('; ')})` : what };
+        } else yield { kind: 'doubtful', id: b.id, title: b.title, candidates: cands.slice(0, 3) };
         continue;
       }
       match = 'strong';
-      const from = (f: keyof NonNullable<Candidate['sources']>) => strong.sources?.[f] ?? strong.provider;
-      source = { providers: {} };
-      if (strong.isbn13) {
-        source.isbn13 = strong.isbn13;
-        source.providers.isbn = from('isbn13');
-      }
-      if (strong.pages !== undefined) {
-        source.pages = strong.pages;
-        source.providers.pages = from('pages');
-      }
-      if (strong.year !== undefined) {
-        source.year = strong.year;
-        source.providers.year = from('year');
-        if (strong.yearUncertain) source.yearUncertain = true;
-      }
-      if (strong.language) {
-        source.language = strong.language;
-        source.providers.lang = from('language');
-      }
-      urls = [strong.sourceUrl];
+      ({ source, urls } = fromStrongMatches(strongs));
     }
 
     const { values, tokens } = propose(missing, source);
     if (tokens.length === 0) {
-      yield { kind: 'not-found', id: b.id, title: b.title, reason: `no value for ${missing.join(', ')}` };
+      yield { kind: 'no-data', id: b.id, title: b.title, missing, reason: failed.length ? `failed: ${failed.join('; ')}` : undefined };
       continue;
     }
     const event: UpdateEvent = { op: '@', line: 0, date: opts.date, id: b.id, tokens };
@@ -155,12 +196,13 @@ export async function* enrich(state: State, opts: EnrichOptions, warnings: strin
 
 /** Runs `enrich` to the end and groups the items (used for `--dry-run` and tests). */
 export async function planEnrich(state: State, opts: EnrichOptions): Promise<EnrichSummary> {
-  const summary: EnrichSummary = { proposals: [], doubtful: [], notFound: [], complete: 0, warnings: [] };
+  const summary: EnrichSummary = { proposals: [], doubtful: [], notFound: [], noData: [], complete: 0, warnings: [] };
   const fields = opts.fields ?? ENRICH_FIELDS;
   summary.complete = state.books.filter((b) => (!opts.filter || passesFilterLine(opts.filter, b)) && missingFields(b, fields).length === 0).length;
   for await (const item of enrich(state, opts, summary.warnings)) {
     if (item.kind === 'proposal') summary.proposals.push(item);
     else if (item.kind === 'doubtful') summary.doubtful.push(item);
+    else if (item.kind === 'no-data') summary.noData.push(item);
     else summary.notFound.push(item);
   }
   return summary;

@@ -30,6 +30,20 @@ export function normalizeTitle(s: string): string {
     .trim();
 }
 
+/**
+ * Text safe to send as a search term: parenthesized parts removed (Goodreads
+ * series such as `(Darkover)` or `(Italian Edition)`), and characters with a
+ * meaning in search syntax (Open Library uses Solr; Google Books `intitle:`)
+ * replaced by spaces. Accents and letters are kept.
+ */
+export function searchText(s: string): string {
+  return s
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/[+\-&|!(){}[\]^"~*?:\\/#]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Last word of a name, folded: `Ursula K. Le Guin` gives `guin`. */
 export function surname(name: string): string {
   const words = normalizeTitle(name).split(' ').filter(Boolean);

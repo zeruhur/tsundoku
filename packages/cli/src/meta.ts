@@ -232,6 +232,7 @@ export async function cmdEnrich(ctx: Ctx, rest: string[]): Promise<number> {
   const declined: string[] = [];
   const doubtful: Extract<EnrichItem, { kind: 'doubtful' }>[] = [];
   const notFound: Extract<EnrichItem, { kind: 'not-found' }>[] = [];
+  const noData: Extract<EnrichItem, { kind: 'no-data' }>[] = [];
   const proposed: Extract<EnrichItem, { kind: 'proposal' }>[] = [];
   let skipAll = false;
 
@@ -247,6 +248,11 @@ export async function cmdEnrich(ctx: Ctx, rest: string[]): Promise<number> {
     if (item.kind === 'not-found') {
       notFound.push(item);
       if (!ctx.json) out(ctx, `not found: ${item.id} (${item.title}): ${item.reason}`);
+      continue;
+    }
+    if (item.kind === 'no-data') {
+      noData.push(item);
+      if (!ctx.json) out(ctx, `nothing new: ${item.id} (${item.title}): found, but no value for ${item.missing.join(', ')}${item.reason ? ` (${item.reason})` : ''}`);
       continue;
     }
     proposed.push(item);
@@ -281,11 +287,12 @@ export async function cmdEnrich(ctx: Ctx, rest: string[]): Promise<number> {
     declined: declined.length,
     doubtful: doubtful.length,
     notFound: notFound.length,
+    nothingNew: noData.length,
   };
   if (ctx.json) {
-    out(ctx, JSON.stringify({ dryRun, summary, proposals: proposed.map((p) => ({ id: p.id, line: p.line, match: p.match, values: p.values })), written: filled, doubtful, notFound }, null, 2));
+    out(ctx, JSON.stringify({ dryRun, summary, proposals: proposed.map((p) => ({ id: p.id, line: p.line, match: p.match, values: p.values })), written: filled, doubtful, notFound, nothingNew: noData }, null, 2));
   } else {
-    out(ctx, `${dryRun ? 'dry run: ' : ''}proposed ${summary.proposed}, filled ${summary.filled}, doubtful ${summary.doubtful}, not found ${summary.notFound}`);
+    out(ctx, `${dryRun ? 'dry run: ' : ''}proposed ${summary.proposed}, filled ${summary.filled}, doubtful ${summary.doubtful}, not found ${summary.notFound}, nothing new ${summary.nothingNew}`);
   }
   return 0;
 }

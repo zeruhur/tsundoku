@@ -1,9 +1,10 @@
 ; Synthetic file for the enrich tests.
 + 2026-01-01 [dune] Frank Herbert | Dune | isbn:9780441013593
 + 2026-01-01 [orwell] George Orwell | 1984 | 300p isbn:9788804668237
-+ 2026-01-01 [lefthand] Ursula K. Le Guin | The Left Hand of Darkness | en
++ 2026-01-01 [lefthand] Ursula K. Le Guin | The Left Hand of Darkness (Hainish Cycle, #4) | en
 + 2026-01-01 [kokoro] Natsume Soseki | Kokoro
 + 2026-01-01 [lefthand2] Le Guin | Left Hand of Darkness
 + 2026-01-01 [nothing] Nobody Atall | Zzqx Unfindable Volume
-+ 2026-01-01 [ghost] Ghost Writer | Ghost | isbn:9798888888883
++ 2026-01-01 [ghost] Nobody Atall | Zzqx Unfindable Volume (Lost, #1) | isbn:9798888888883
++ 2026-01-01 [dune404] Frank Herbert | Dune (Dune, #1) | isbn:9798888888883
 + 2026-01-01 [full] Some One | Complete | 100p en year:2000 isbn:9781111111113
