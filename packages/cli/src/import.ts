@@ -34,7 +34,7 @@ export async function runImport(ctx: Ctx, file: string, hooks: ImportHooks): Pro
   const { state } = hooks.loadState();
   const shelvesPath = ctx.values.shelves as string | undefined;
   const shelves = shelvesPath ? readShelves(resolve(ctx.io.cwd, shelvesPath)) : undefined;
-  const result = importGoodreads(csv, state, { importDate: ctx.date, ...(shelves ? { shelves } : {}) });
+  const result = importGoodreads(csv, state, { importDate: ctx.date, ...(shelves ? { shelves } : {}), seriesFromVolume: Boolean(ctx.values['series-from-volume']) });
   const s = result.summary;
   const dryRun = Boolean(ctx.values['dry-run']);
 

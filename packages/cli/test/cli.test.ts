@@ -366,3 +366,100 @@ describe('stats v2', () => {
     expect((await run(['stats', '--review', '26'])).code).toBe(2);
   });
 });
+
+describe('series, words and works in progress (SPEC 10.6)', () => {
+  const SERIES = [
+    '+ 2026-01-01 [vol1] A | Vol One | 200p owned series:saga/1',
+    '+ 2026-01-02 [vol2] A | Vol Two | 200p owned series:saga/2',
+    '+ 2026-01-03 [vol3] A | Vol Three | 200p wanted series:saga/3',
+    '+ 2026-01-04 [vol4] A | Vol Four | 200p owned series:saga/4',
+    '= 2026-02-01 vol1 *4',
+    '+ 2026-01-05 [lev] James Corey | Leviathan Wakes (The Expanse, #1) | owned',
+    '+ 2026-01-06 [over3] Kugane Maruyama | Overlord, Vol. 3 | owned',
+  ];
+  const write = (lines: string[]) => writeFileSync(join(dir, 'tsundoku.txt'), lines.join('\n') + '\n');
+
+  it('series lists every series with the next volume', async () => {
+    write(SERIES);
+    const r = await run(['series']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('saga  4 volumes, 1 read, next: vol2 (volume 2, available, owned)\n');
+    expect(JSON.parse((await run(['series', '--json'])).stdout)[0]).toMatchObject({ id: 'saga', volumes: 4, read: 1, next: { id: 'vol2', number: 2 } });
+  });
+  it('series show lists the volumes in order with state, status and last reading', async () => {
+    write(SERIES);
+    const r = await run(['series', 'show', 'saga']);
+    expect(r.stdout.split('\n')[0]).toBe('1. vol1  A | Vol One  read, owned  finished 2026-02-01 *4');
+    expect(r.stdout.split('\n')[2]).toBe('3. vol3  A | Vol Three  available, wanted  -');
+    expect((await run(['series', 'show', 'nope'])).code).toBe(1);
+  });
+  it('next proposes only volume 2 of the series; season queues 2 and 3 in order', async () => {
+    write(SERIES.slice(0, 5));
+    expect(JSON.parse((await run(['next', '--json'])).stdout).queue.map((q: { id: string }) => q.id)).toEqual(['vol2']);
+    const season = JSON.parse((await run(['season', '1m', '--pace', '400', '--json'])).stdout);
+    expect(season.queue.map((q: { id: string }) => q.id)).toEqual(['vol2', 'vol3']);
+  });
+  it('series detect --dry-run proposes @ lines; --from-volume adds the Vol. N form', async () => {
+    write(SERIES);
+    const before = file();
+    const r = await run(['series', 'detect', '--dry-run']);
+    expect(r.stdout).toContain('  @ 2026-12-02 lev series:expanse/1');
+    expect(r.stdout).not.toContain('over3');
+    expect(r.stdout).toContain('dry run: proposed 1, written 0');
+    expect(file()).toBe(before);
+    const v = await run(['series', 'detect', '--dry-run', '--from-volume']);
+    expect(v.stdout).toContain('  @ 2026-12-02 over3 series:overlord/3');
+  });
+  it('series detect --yes writes the parenthesized form only', async () => {
+    write(SERIES);
+    const r = await run(['series', 'detect', '--yes', '--from-volume']);
+    expect(r.stdout).toContain('proposed 2, written 1');
+    expect(lastLine()).toBe('@ 2026-12-02 lev series:expanse/1');
+    expect((await run(['series', 'detect', '--yes'])).stdout).toContain('proposed 0, written 0');
+  });
+  it('series detect asks on a terminal, and refuses without one', async () => {
+    write(SERIES);
+    expect((await run(['series', 'detect'])).code).toBe(2);
+    const answers = ['n', 'y'];
+    const r = await run(['series', 'detect', '--from-volume'], { prompt: async () => answers.shift()! });
+    expect(r.stdout).toContain('proposed 2, written 1');
+    expect(lastLine()).toBe('@ 2026-12-02 over3 series:overlord/3');
+  });
+  it('finish --caught-up, set -wip, and the waiting state', async () => {
+    write(['+ 2026-01-01 [wolfsong] Some Author | Some Story | 180000w en wip', '> 2026-11-01 wolfsong']);
+    expect((await run(['finish', 'wolfsong', '--caught-up', '--note', 'chapter 34'])).code).toBe(0);
+    expect(lastLine()).toBe('= 2026-12-02 wolfsong caught-up | chapter 34');
+    expect((await run(['finish', 'wolfsong', '--caught-up'])).stderr).toContain('E_INVALID_TRANSITION');
+    expect((await run(['abandon', 'wolfsong'])).stderr).toContain('W_NO_OPEN_READING');
+    expect(JSON.parse((await run(['next', '--json'])).stdout).queue).toEqual([]);
+    expect((await run(['set', 'wolfsong', '-wip'])).code).toBe(0);
+    expect(lastLine()).toBe('@ 2026-12-02 wolfsong -wip');
+    expect(JSON.parse((await run(['next', '--json'])).stdout).queue[0]).toMatchObject({ id: 'wolfsong', pages: 600 });
+  });
+  it('set accepts removal tokens that look like options', async () => {
+    write(['+ 2026-01-01 [abc] A | T | #x ~dense wip url:https://a.org/1 series:saga/1 cover:https://a.org/c.jpg']);
+    const r = await run(['set', 'abc', '-#x', '-~dense', '-cover', '-series', '-url', '-wip', 'owned', '--note', 'clean up']);
+    expect(r.code).toBe(0);
+    expect(lastLine()).toBe('@ 2026-12-02 abc owned -#x -~dense -cover -series -wip -url | clean up');
+  });
+  it('finish --caught-up on a book without wip writes with a warning', async () => {
+    write(['+ 2026-01-01 [abc] A | T', '> 2026-11-01 abc']);
+    const r = await run(['finish', 'abc', '--caught-up']);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain('W_CAUGHT_UP_NOT_WIP');
+  });
+  it('stats report words', async () => {
+    write(['+ 2026-01-01 [abc] A | T | 60000w', '= 2026-11-01 abc']);
+    const j = JSON.parse((await run(['stats', '--json'])).stdout);
+    expect(j.totals).toMatchObject({ pages: 200, words: 60000 });
+    expect((await run(['stats'])).stdout).toContain('words read: 60000');
+  });
+  it('import goodreads --series-from-volume', async () => {
+    const csv = join(dir, 'export.csv');
+    writeFileSync(csv, 'Book Id,Title,Author,Exclusive Shelf,Date Added\n1,"Overlord, Vol. 3",Kugane Maruyama,to-read,2024/01/05\n');
+    const plain = await run(['import', 'goodreads', csv, '--dry-run']);
+    expect(plain.stdout).toContain('Overlord, Vol. 3 | ?');
+    const applied = await run(['import', 'goodreads', csv, '--dry-run', '--series-from-volume']);
+    expect(applied.stdout).toContain('Kugane Maruyama | Overlord | series:overlord/3 ?');
+  });
+});

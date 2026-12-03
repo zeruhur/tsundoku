@@ -61,15 +61,23 @@ export function parseLine(rawLine: string, line: number): LineOutcome {
       return { event: withNote({ op: '@', line, date, id, tokens: sortTokens(tokens) }, note), diagnostics };
     }
     case '=': {
-      if (rest.length > 1) return fail('E_SYNTAX', `unexpected text after "= ${date} ${id}": "${rest.join(' ')}"`);
       let rating: number | undefined;
-      if (rest.length === 1) {
-        const r = rest[0]!;
-        if (!r.startsWith('*')) return fail('E_SYNTAX', `unexpected token "${r}" on "=" line`);
-        if (!RATING_RE.test(r)) return fail('E_RATING', `invalid rating "${r}" (expected *1 to *5, up to two decimals)`);
-        rating = Number(r.slice(1));
+      let caughtUp = false;
+      for (const r of rest) {
+        if (r === 'caught-up' && !caughtUp) {
+          caughtUp = true;
+          continue;
+        }
+        if (r.startsWith('*')) {
+          if (rating !== undefined) return fail('E_SYNTAX', `unexpected text after "= ${date} ${id}": "${rest.join(' ')}"`);
+          if (!RATING_RE.test(r)) return fail('E_RATING', `invalid rating "${r}" (expected *1 to *5, up to two decimals)`);
+          rating = Number(r.slice(1));
+          continue;
+        }
+        return fail('E_SYNTAX', `unexpected token "${r}" on "=" line`);
       }
       const ev: Event = { op: '=', line, date, id };
+      if (caughtUp) ev.caughtUp = true;
       if (rating !== undefined) ev.rating = rating;
       return { event: withNote(ev, note), diagnostics };
     }

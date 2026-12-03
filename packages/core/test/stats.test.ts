@@ -10,6 +10,7 @@ describe('stats', () => {
       readingsFinished: 3,
       pages: 164 + 183 + 164,
       readingsWithoutPages: 0,
+      words: 0,
       booksAbandoned: 1,
       readingsAbandoned: 1,
       avgRatingBooks: 4.5,

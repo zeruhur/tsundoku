@@ -1,5 +1,5 @@
 import { diffDays, yearOf } from './dates.js';
-import { progress } from './state.js';
+import { effectiveLength, progress } from './state.js';
 import type { Book, Reading, State } from './types.js';
 
 /** Chart-ready pair. Arrays of these are sorted by key unless stated otherwise. */
@@ -132,7 +132,7 @@ export function statsV2(state: State, inRange: (date: string) => boolean = () =>
   for (const e of finished) {
     const m = month(e.end.slice(0, 7));
     m.finished++;
-    m.pages += e.book.pages ?? 0;
+    m.pages += effectiveLength(e.book) ?? 0;
   }
   for (const e of abandoned) month(e.end.slice(0, 7)).abandoned++;
   const monthly = [...months.values()].sort((a, b) => (a.period < b.period ? -1 : 1));
@@ -149,7 +149,8 @@ export function statsV2(state: State, inRange: (date: string) => boolean = () =>
     const d = daysToFinish(e.reading);
     if (d === null) continue;
     days.push(d);
-    if (e.book.pages !== undefined) ppd.push(e.book.pages / d);
+    const len = effectiveLength(e.book);
+    if (len !== undefined) ppd.push(len / d);
   }
 
   // Abandon rate and rereads per year.
@@ -178,7 +179,7 @@ export function statsV2(state: State, inRange: (date: string) => boolean = () =>
     for (const a of e.book.author) {
       const row = authors.get(a) ?? { key: a, value: 0, pages: 0 };
       row.value++;
-      row.pages += e.book.pages ?? 0;
+      row.pages += effectiveLength(e.book) ?? 0;
       authors.set(a, row);
     }
   }
@@ -265,7 +266,8 @@ export function yearInReview(state: State, year: number): YearInReview {
   const toReview = (e: Ev): ReviewBook => {
     const r: ReviewBook = { id: e.book.id, title: e.book.title, author: e.book.author, date: e.end };
     if (e.reading.rating !== undefined) r.rating = e.reading.rating;
-    if (e.book.pages !== undefined) r.pages = e.book.pages;
+    const len = effectiveLength(e.book);
+    if (len !== undefined) r.pages = len;
     return r;
   };
 
@@ -283,8 +285,8 @@ export function yearInReview(state: State, year: number): YearInReview {
     .slice(0, 10)
     .map(toReview);
 
-  const withPages = finished.filter((e) => e.book.pages !== undefined);
-  const byPages = [...withPages].sort((a, b) => a.book.pages! - b.book.pages! || (a.end < b.end ? -1 : 1));
+  const withPages = finished.filter((e) => effectiveLength(e.book) !== undefined);
+  const byPages = [...withPages].sort((a, b) => effectiveLength(a.book)! - effectiveLength(b.book)! || (a.end < b.end ? -1 : 1));
 
   // Authors read for the first time: first finished reading ever, over every book.
   const firstByAuthor = new Map<string, string>();
@@ -319,7 +321,7 @@ export function yearInReview(state: State, year: number): YearInReview {
     year,
     booksFinished: books.size,
     readingsFinished: finished.length,
-    pages: finished.reduce((s, e) => s + (e.book.pages ?? 0), 0),
+    pages: finished.reduce((s, e) => s + (effectiveLength(e.book) ?? 0), 0),
     avgRating: ratings.length === 0 ? null : round(ratings.reduce((a, b) => a + b, 0) / ratings.length),
     highestRated,
     longest: byPages.length ? toReview(byPages[byPages.length - 1]!) : null,

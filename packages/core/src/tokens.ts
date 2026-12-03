@@ -7,6 +7,12 @@ const TAG_RE = /^#[\p{L}\p{N}_-]+$/u;
 /** `https://host...` with no spaces. */
 export const COVER_URL_RE = /^https:\/\/[^\s/?#]+\S*$/;
 
+/** `http://` or `https://host...` with no spaces (SPEC 10.1, source `url:`). */
+export const SOURCE_URL_RE = /^https?:\/\/[^\s/?#]+\S*$/;
+
+/** `series:ID/N`, decimals allowed for side volumes (SPEC 10.1). */
+export const SERIES_RE = /^([a-z0-9][a-z0-9-]{2,15})\/(\d+(?:\.\d{1,2})?)$/;
+
 export type TokenResult = { ok: true; token: Token } | { ok: false; code: 'E_DATE'; message: string };
 
 /** Normalizes an ISBN-10 or ISBN-13: hyphens and spaces removed, `x` uppercased. Returns null if invalid. */
@@ -33,9 +39,11 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
   const unknown = ok({ kind: 'unknown', raw });
 
   if (/^\d+p$/.test(raw)) return ok({ kind: 'pages', value: Number(raw.slice(0, -1)) });
+  if (/^\d+w$/.test(raw)) return ok({ kind: 'words', value: Number(raw.slice(0, -1)) });
   if (/^[a-z]{2}$/.test(raw)) return ok({ kind: 'language', value: raw });
   if (raw === 'owned' || raw === 'wanted') return ok({ kind: 'status', value: raw });
   if (raw === '?') return ok({ kind: 'status', value: 'unknown' });
+  if (raw === 'wip') return ok({ kind: 'wip' });
   if (TAG_RE.test(raw)) return ok({ kind: 'tag', value: raw.slice(1) });
   if (raw.startsWith('~')) {
     const v = raw.slice(1);
@@ -46,6 +54,9 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
     return ok({ kind: 'untag', value: raw.slice(2) });
   }
   if (raw === '-cover') return context === '@' ? ok({ kind: 'uncover' }) : unknown;
+  if (raw === '-series') return context === '@' ? ok({ kind: 'unseries' }) : unknown;
+  if (raw === '-url') return context === '@' ? ok({ kind: 'unurl' }) : unknown;
+  if (raw === '-wip') return context === '@' ? ok({ kind: 'unwip' }) : unknown;
   if (raw.startsWith('-~')) {
     const v = raw.slice(2);
     if (context !== '@' || !isCharacterValue(v)) return unknown;
@@ -76,27 +87,42 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
       case 'cover':
         // Manual cover URL, https only (SPEC 9.5).
         return COVER_URL_RE.test(value) ? ok({ kind: 'cover', value }) : unknown;
+      case 'series': {
+        const m = SERIES_RE.exec(value);
+        return m ? ok({ kind: 'series', id: m[1]!, number: Number(m[2]) }) : unknown;
+      }
+      case 'url':
+        return SOURCE_URL_RE.test(value) ? ok({ kind: 'url', value }) : unknown;
     }
   }
   return unknown;
 }
 
+// Canonical order (SPEC 7.2): pages, words, language, year, series, wip,
+// status, via/loan, due, isbn, asin, url, cover, tags, character.
 const RANK: Record<Token['kind'], number> = {
   pages: 0,
+  words: 0.5,
   language: 1,
   year: 2,
+  series: 2.5,
+  wip: 2.75,
   status: 3,
   loan: 3,
   via: 4,
   due: 5,
   isbn: 6,
   asin: 7,
+  url: 7.25,
   cover: 7.5,
   tag: 8,
   character: 9,
   untag: 10,
   uncharacter: 11,
   uncover: 11.5,
+  unseries: 11.6,
+  unwip: 11.7,
+  unurl: 11.8,
   unknown: 12,
 };
 
@@ -140,6 +166,20 @@ export function formatToken(t: Token): string {
       return `-#${t.value}`;
     case 'uncharacter':
       return `-~${t.value}`;
+    case 'words':
+      return `${t.value}w`;
+    case 'series':
+      return `series:${t.id}/${t.number}`;
+    case 'unseries':
+      return '-series';
+    case 'url':
+      return `url:${t.value}`;
+    case 'unurl':
+      return '-url';
+    case 'wip':
+      return 'wip';
+    case 'unwip':
+      return '-wip';
     case 'unknown':
       return t.raw;
   }

@@ -35,6 +35,8 @@ export const CONFIG = {
   mood: { match: 2, opposite: 0.5 },
   /** Books with fewer pages are short, books with this many or more are long. */
   shortLongThreshold: 250,
+  /** Words per page, used for effective length when a book has only a word count (SPEC 10.2). */
+  wordsPerPage: 300,
   /** Pages per month when there is no reading history. */
   defaultPace: 500,
   /** Window for computing the pace. */

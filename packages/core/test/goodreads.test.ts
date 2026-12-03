@@ -59,7 +59,7 @@ describe('importGoodreads on the synthetic fixture', () => {
   });
 
   it('empty Date Read, decimal rating, Read Count > 1, owned 0 on a read book, two editions merged', () => {
-    expect(line('+ 2023-07-14 [hale-salt]')).toEqual(['+ 2023-07-14 [hale-salt] Owen Hale | The Salt Cartographer (Tides, #1) | 344p en year:2020 ? isbn:9780000000002 #sci-fi']);
+    expect(line('+ 2023-07-14 [hale-salt]')).toEqual(['+ 2023-07-14 [hale-salt] Owen Hale | The Salt Cartographer | 344p en year:2020 series:tides/1 ? isbn:9780000000002 #sci-fi']);
     expect(line('= 2023-07-14 hale-salt')).toEqual([
       '= 2023-07-14 hale-salt *3.25 | read date unknown / previous-reads:2 / Slow start. / Great ending, with "quotes" and a newline.',
     ]);

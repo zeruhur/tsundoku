@@ -48,6 +48,29 @@ export function deriveId(authors: string[], title: string): string | null {
   return isValidId(id) ? id : null;
 }
 
+/**
+ * Derives a series id from a series name (SPEC 10.5): ASCII lowercase, words
+ * joined with `-`, stopwords removed, cut at a word boundary within 16
+ * characters. Returns null when nothing usable is left.
+ */
+export function deriveSeriesId(name: string): string | null {
+  const stop = CONFIG.stopwords as readonly string[];
+  const words = name
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((w) => ({ raw: w.toLowerCase(), folded: foldAscii(w) }))
+    .filter((w) => w.folded.length > 0 && !stop.includes(w.folded) && !stop.includes(w.raw))
+    .map((w) => w.folded);
+  if (words.length === 0) return null;
+  let id = '';
+  for (const w of words) {
+    const candidate = id === '' ? w : `${id}-${w}`;
+    if (candidate.length > ID_MAX) break;
+    id = candidate;
+  }
+  if (id === '') id = words[0]!.slice(0, ID_MAX);
+  return isValidId(id) ? id : null;
+}
+
 /** Appends `-2`, `-3`, ... until the id is free, truncating the base to stay within 16 characters (SPEC 6.6). */
 export function uniqueId(base: string, taken: (id: string) => boolean): string {
   if (!taken(base)) return base;

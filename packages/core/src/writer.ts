@@ -41,6 +41,7 @@ export function formatLine(e: Event): string {
       parts.push(...sortTokens(e.tokens).map(formatToken));
       break;
     case '=':
+      if (e.caughtUp) parts.push('caught-up');
       if (e.rating !== undefined) parts.push(formatRating(e.rating));
       break;
     case '-':

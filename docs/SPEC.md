@@ -913,7 +913,7 @@ Effect on derived data and statistics:
 ### 10.5 Goodreads import
 
 - A title that ends with `(Series Name, #N)` or `(Series Name #N)` gets a `series:` token. The series part is removed from the title. N keeps its decimals.
-- The series id is derived from the series name like a book id (2.2): ASCII lowercase, non `[a-z0-9]` characters as `-`, stopwords removed, joined with `-`, cut at a word boundary within 16 characters. Two different series names with the same derived id get `-2`, `-3`.
+- The series id is derived from the series name like a book id (2.2): ASCII lowercase, non `[a-z0-9]` characters as `-`, stopwords removed, joined with `-`, cut at a word boundary within 16 characters. A derived id already used in the file is reused, so new volumes join that series. Two different series names with the same derived id in one import get `-2`, `-3`.
 - Titles with `Vol. N`, `Vol N` or `Volume N` and no parentheses (common for light novels) are not tagged automatically. The summary lists them as doubtful, with the proposed series id and number. `--series-from-volume` applies those proposals.
 - Duplicate detection (6.5) already removes the series part before comparing titles; this does not change.
 

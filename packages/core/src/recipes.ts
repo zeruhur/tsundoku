@@ -1,7 +1,7 @@
 import { CONFIG, type WeightName } from './config.js';
 import { isValidDate, parseDuration, type Duration } from './dates.js';
 import { ID_RE } from './ids.js';
-import { isReread } from './state.js';
+import { effectiveLength, isReread } from './state.js';
 import { isCharacterValue, isTag } from './tokens.js';
 import type { Book, CharacterValue, Diagnostic, DiagnosticCode, Status } from './types.js';
 
@@ -17,6 +17,7 @@ export type Condition = { negate: boolean } & (
   | { kind: 'added'; op: '<' | '>'; value: string }
   | { kind: 'reread' }
   | { kind: 'list'; value: string }
+  | { kind: 'series'; value?: string }
 );
 
 export type RereadPolicy = { kind: 'exclude' } | { kind: 'allow' } | { kind: 'quota'; n: number; m: number };
@@ -32,7 +33,7 @@ export type SequenceRule =
   | { kind: 'alternate'; field: 'language' | 'status'; text: string }
   | { kind: 'every'; n: number; cond: Condition; text: string };
 
-export type Order = { kind: 'key'; key: 'year' | 'added' | 'pages' } | { kind: 'manual'; ids: string[] } | { kind: 'list'; list: string };
+export type Order = { kind: 'key'; key: 'year' | 'added' | 'pages' | 'series' } | { kind: 'manual'; ids: string[] } | { kind: 'list'; list: string };
 
 export interface Recipe {
   name: string;
@@ -45,6 +46,8 @@ export interface Recipe {
   sequence: SequenceRule[];
   order?: Order;
   seed?: string;
+  /** Series gate (SPEC 10.4): `gate` (default) keeps only the lowest unread volume of each series. */
+  series: 'gate' | 'free';
 }
 
 export interface RecipeSet {
@@ -98,6 +101,9 @@ export function parseCondition(raw: string): Condition | null {
   if (s === 'reread') return { negate, kind: 'reread' };
   let m = /^list:(\S+)$/.exec(s);
   if (m) return ID_RE.test(m[1]!) ? { negate, kind: 'list', value: m[1]! } : null;
+  if (s === 'series') return { negate, kind: 'series' };
+  m = /^series:(\S+)$/.exec(s);
+  if (m) return ID_RE.test(m[1]!) ? { negate, kind: 'series', value: m[1]! } : null;
   m = /^lang:([a-z]{2})$/.exec(s);
   if (m) return { negate, kind: 'lang', value: m[1]! };
   m = /^author:(?:"([^"]+)"|(\S+))$/.exec(s);
@@ -133,9 +139,11 @@ function evalPlain(c: Condition, b: Book): boolean | null {
       return b.language === undefined ? null : b.language === c.value;
     case 'author':
       return b.author.some((a) => a.toLowerCase().includes(c.value.toLowerCase()));
-    case 'pages':
-      if (b.pages === undefined) return null;
-      return c.op === '<' ? b.pages < c.value : b.pages > c.value;
+    case 'pages': {
+      const len = effectiveLength(b);
+      if (len === undefined) return null;
+      return c.op === '<' ? len < c.value : len > c.value;
+    }
     case 'added':
       if (b.addedOn === null) return null;
       return c.op === '<' ? b.addedOn < c.value : b.addedOn > c.value;
@@ -144,6 +152,9 @@ function evalPlain(c: Condition, b: Book): boolean | null {
     case 'list':
       // Membership is never missing data: a non-member fails (SPEC 8.4).
       return b.lists.includes(c.value);
+    case 'series':
+      // Membership is never missing data, as for list:ID (SPEC 10.4).
+      return c.value === undefined ? b.series !== undefined : b.series?.id === c.value;
   }
 }
 
@@ -179,6 +190,8 @@ export function formatCondition(c: Condition): string {
       return `${n}reread`;
     case 'list':
       return `${n}list:${c.value}`;
+    case 'series':
+      return `${n}series${c.value !== undefined ? `:${c.value}` : ''}`;
   }
 }
 
@@ -238,7 +251,7 @@ export function parseRecipes(text: string): RecipeSet {
       }
       seen.add(name);
       skipping = false;
-      cur = { name, line, filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [] };
+      cur = { name, line, filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], series: 'gate' };
       return;
     }
 
@@ -306,14 +319,14 @@ export function parseRecipes(text: string): RecipeSet {
       }
       case 'order': {
         const parts = value.split(/\s+/);
-        if (parts[0] === 'year' || parts[0] === 'added' || parts[0] === 'pages') {
+        if (parts[0] === 'year' || parts[0] === 'added' || parts[0] === 'pages' || parts[0] === 'series') {
           if (parts.length === 1) r.order = { kind: 'key', key: parts[0] };
           else err(line, 'E_RECIPE_ORDER', `unexpected text after "order: ${parts[0]}"`);
         } else if (parts[0] === 'manual' && parts.length > 1 && parts.slice(1).every((id) => ID_RE.test(id))) {
           r.order = { kind: 'manual', ids: parts.slice(1) };
         } else if (parts[0] === 'list' && parts.length === 2 && ID_RE.test(parts[1]!)) {
           r.order = { kind: 'list', list: parts[1]! };
-        } else err(line, 'E_RECIPE_ORDER', `invalid order "${value}" (expected year, added, pages, manual id1 id2 ... or list ID)`);
+        } else err(line, 'E_RECIPE_ORDER', `invalid order "${value}" (expected year, added, pages, series, manual id1 id2 ... or list ID)`);
         r.orderLine = line;
         break;
       }
@@ -323,6 +336,10 @@ export function parseRecipes(text: string): RecipeSet {
           r.seed = value;
           r.seedLine = line;
         }
+        break;
+      case 'series':
+        if (value === 'gate' || value === 'free') r.series = value;
+        else err(line, 'E_RECIPE_SERIES', `invalid series "${value}" (expected gate or free)`);
         break;
       default:
         err(line, 'E_RECIPE_DIRECTIVE', `unknown directive "${key}:"`);
@@ -364,7 +381,7 @@ export const DEFAULT_RECIPE: Recipe = parseRecipes(DEFAULT_RECIPE_TEXT).recipes[
 
 /** The built-in `list` recipe for a thematic list (SPEC 8.4). */
 export function listRecipe(listId: string): Recipe {
-  return { name: 'list', line: 0, mode: 'ordered', filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], order: { kind: 'list', list: listId } };
+  return { name: 'list', line: 0, mode: 'ordered', filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], order: { kind: 'list', list: listId }, series: 'gate' };
 }
 
 /** A copy of the recipe with the extra filter line `list:ID`, as `--list ID` does (SPEC 8.4). */
