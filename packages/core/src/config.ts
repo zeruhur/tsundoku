@@ -33,6 +33,13 @@ export const CONFIG = {
   rereadRatingDivisor: 3,
   statusFactors: { owned: 1, loan: 1.5, wanted: 0.5, unknown: 1 },
   mood: { match: 2, opposite: 0.5 },
+  /** Factor of `prefer:` lines and its inverse for `avoid:` lines (SPEC 11.5). */
+  prefer: { match: 2, opposite: 0.5 },
+  /** Opposite pairs used when there is no `moods.txt` (SPEC 11.2). */
+  defaultMoodPairs: [
+    ['light', 'dense'],
+    ['escape', 'reflective'],
+  ] as [string, string][],
   /** Books with fewer pages are short, books with this many or more are long. */
   shortLongThreshold: 250,
   /** Words per page, used for effective length when a book has only a word count (SPEC 10.2). */

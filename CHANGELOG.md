@@ -131,6 +131,25 @@
   - A derived series id that already exists in the file is reused (import and `series detect`), so later volumes join the series already there. Only two different names in the same run get `-2`, `-3`. `series detect` never changes titles.
   - List progress counts `waiting` members as reading.
 
+### Milestone 10: moods
+
+- Core: free `~word` moods (lowercase letters in any script, digits, `-`), any number per book; `Book.character` replaced by `moods` and `suppressedMoods`, plus `effectiveMoods` with sources, set by `derive`. `-~word` removes and suppresses a mood; a later `~word` lifts the suppression. `~short`, `~long`, `~familiar`, `~new` give `W_RESERVED_MOOD` and are ignored.
+- `parseMoods` for `moods.txt`: pairs, implication rules, presets, and `E_MOODS_SYNTAX`, `E_MOODS_PAIR`, `E_MOODS_CONDITION`, `E_DUPLICATE_PRESET`. `checkMoods` adds `W_IMPLIED_CONFLICT` and `W_PRESET_SHADOWS_MOOD`. `derive` and `load` take the parsed configuration; without it, the built-in pairs `light`/`dense` and `escape`/`reflective` (`CONFIG.defaultMoodPairs`).
+- `explainMoods` and `effectiveMoods` (SPEC 11.3), `resolveMoodTerm` (preset, derived term, mood word), `moodUsage`, `tryMoodRule`.
+- Engine: `--mood` takes presets and any mood word; recipe directives `prefer:` and `avoid:` and the options `prefer` / `avoid` of `generate` (`CONFIG.prefer`). Factors are labelled `mood:WORD`, `mood:PRESET:TERM` (`-TERM` for avoid), `prefer:CONDITIONS`, `avoid:CONDITIONS`.
+- CLI: `tsdku moods`, `moods book ID`, `moods try "CONDITIONS => ~mood..."`, global `--moods PATH`, `--prefer` and `--avoid` on `next`, `season` and `path`; `check` validates `moods.txt`; `set` refuses a line with a reserved mood.
+- The computed book helpers (`finishedCount`, `effectiveLength`, `isReread` and the others) moved to `book.ts`, still exported as before, so that recipes do not import the state module.
+- The example files give the same `next` output as before (snapshot tests unchanged), and `examples/moods.txt` passes `check` on `examples/tsundoku.txt`.
+- Interpretations (SPEC 11 updated where noted):
+  - An implication rule, `prefer:` and `avoid:` match when at least one condition is known to be true: missing data never matches (SPEC 11.3, 11.5).
+  - The `~word` filter condition: paired moods keep the old neutral behavior; a mood without a pair is plain membership (SPEC 11.3).
+  - `W_IMPLIED_CONFLICT` is computed on the books of the file, not on the rules alone, and one rule that gives both sides counts too (SPEC 11.2).
+  - A `~word` condition on the left of `=>` is `E_MOODS_CONDITION` (SPEC 11.3).
+  - With `moods.txt`, only its pairs apply: the built-in pairs are not added.
+  - Pair words and preset terms may be written with or without `~`; `~short` in a preset is an error, `short` is the derived term.
+  - `--mood ~word` is always a mood word, even when a preset has the same name.
+  - An implied mood that the book also has by hand is reported as manual.
+
 ### Documentation and status
 
 - `docs/NOTATION.md`: the `tsundoku.txt` notation on its own (line structure, fields, events, tokens, lists, replay, diagnostics, canonical form, grammar, a verified complete example), for readers and for anyone writing a tool.

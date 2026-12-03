@@ -1,15 +1,15 @@
 import { CONFIG, type WeightName } from './config.js';
 import { isValidDate, parseDuration, type Duration } from './dates.js';
 import { ID_RE } from './ids.js';
-import { effectiveLength, isReread } from './state.js';
-import { isCharacterValue, isTag } from './tokens.js';
-import type { Book, CharacterValue, Diagnostic, DiagnosticCode, Status } from './types.js';
+import { effectiveLength, isReread, oppositeMood } from './book.js';
+import { isDerivedMoodTerm, isMoodWord, isTag } from './tokens.js';
+import type { Book, Diagnostic, DiagnosticCode, MoodConfig, Status } from './types.js';
 
 export type Mode = 'ordered' | 'weighted' | 'drawn';
 
 export type Condition = { negate: boolean } & (
   | { kind: 'tag'; value: string }
-  | { kind: 'character'; value: CharacterValue }
+  | { kind: 'mood'; value: string }
   | { kind: 'status'; value: Status }
   | { kind: 'lang'; value: string }
   | { kind: 'author'; value: string }
@@ -48,6 +48,9 @@ export interface Recipe {
   seed?: string;
   /** Series gate (SPEC 10.4): `gate` (default) keeps only the lowest unread volume of each series. */
   series: 'gate' | 'free';
+  /** Soft filters (SPEC 11.5): each matching line multiplies the score by the prefer factor or its inverse. */
+  prefer: Condition[][];
+  avoid: Condition[][];
 }
 
 export interface RecipeSet {
@@ -60,7 +63,7 @@ export const WEIGHT_NAMES: readonly WeightName[] = ['loan-due', 'age', 'recent-a
 const STATUS_WORDS: Record<string, Status> = { owned: 'owned', wanted: 'wanted', loan: 'loan', '?': 'unknown' };
 
 /** Strips a `;` comment that is not inside double quotes. */
-function stripComment(s: string): string {
+export function stripComment(s: string): string {
   let inQuote = false;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -96,7 +99,10 @@ export function parseCondition(raw: string): Condition | null {
   }
   if (s === '') return null;
   if (isTag(s)) return { negate, kind: 'tag', value: s.slice(1) };
-  if (s.startsWith('~')) return isCharacterValue(s.slice(1)) ? { negate, kind: 'character', value: s.slice(1) as CharacterValue } : null;
+  if (s.startsWith('~')) {
+    const v = s.slice(1);
+    return isMoodWord(v) && !isDerivedMoodTerm(v) ? { negate, kind: 'mood', value: v } : null;
+  }
   if (s in STATUS_WORDS) return { negate, kind: 'status', value: STATUS_WORDS[s]! };
   if (s === 'reread') return { negate, kind: 'reread' };
   let m = /^list:(\S+)$/.exec(s);
@@ -118,19 +124,24 @@ export function parseCondition(raw: string): Condition | null {
 /**
  * Evaluates a condition. Returns null when the book has no data for it:
  * incomplete data is neutral and never excludes a book (SPEC 1.5).
+ * `moods` gives the opposite pairs for `~word` (default: the built-in pairs).
  */
-export function evalCondition(c: Condition, b: Book): boolean | null {
-  const r = evalPlain(c, b);
+export function evalCondition(c: Condition, b: Book, moods?: MoodConfig): boolean | null {
+  const r = evalPlain(c, b, moods);
   return r === null ? null : c.negate ? !r : r;
 }
 
-function evalPlain(c: Condition, b: Book): boolean | null {
+function evalPlain(c: Condition, b: Book, moods: MoodConfig | undefined): boolean | null {
   switch (c.kind) {
     case 'tag':
       return b.tags.some((t) => t.toLowerCase() === c.value.toLowerCase());
-    case 'character': {
-      const axis = c.value === 'light' || c.value === 'dense' ? b.character.weight : b.character.tone;
-      return axis === undefined ? null : axis === c.value;
+    case 'mood': {
+      // Effective moods (SPEC 11.3). A paired mood is neutral when the book has
+      // neither side; a mood without a pair is plain membership.
+      if (b.effectiveMoods.some((m) => m.mood === c.value)) return true;
+      const opposite = oppositeMood(moods?.pairs ?? CONFIG.defaultMoodPairs, c.value);
+      if (opposite === undefined) return false;
+      return b.effectiveMoods.some((m) => m.mood === opposite) ? false : null;
     }
     case 'status':
       if (c.value === 'unknown') return b.status === 'unknown';
@@ -159,14 +170,22 @@ function evalPlain(c: Condition, b: Book): boolean | null {
 }
 
 /** A filter line passes unless every condition is known to be false. */
-export function passesFilterLine(line: Condition[], b: Book): boolean {
-  const results = line.map((c) => evalCondition(c, b));
+export function passesFilterLine(line: Condition[], b: Book, moods?: MoodConfig): boolean {
+  const results = line.map((c) => evalCondition(c, b, moods));
   if (results.some((r) => r === true)) return true;
   return results.some((r) => r === null);
 }
 
-export function passesFilters(r: Recipe, b: Book): boolean {
-  return r.filters.every((line) => passesFilterLine(line, b));
+/**
+ * A line matches when at least one condition is known to be true. Used where
+ * missing data must not count as a match: `prefer:`, `avoid:` and implication rules.
+ */
+export function matchesLine(line: Condition[], b: Book, moods?: MoodConfig): boolean {
+  return line.some((c) => evalCondition(c, b, moods) === true);
+}
+
+export function passesFilters(r: Recipe, b: Book, moods?: MoodConfig): boolean {
+  return r.filters.every((line) => passesFilterLine(line, b, moods));
 }
 
 export function formatCondition(c: Condition): string {
@@ -174,7 +193,7 @@ export function formatCondition(c: Condition): string {
   switch (c.kind) {
     case 'tag':
       return `${n}#${c.value}`;
-    case 'character':
+    case 'mood':
       return `${n}~${c.value}`;
     case 'status':
       return n + (c.value === 'unknown' ? '?' : c.value);
@@ -251,7 +270,7 @@ export function parseRecipes(text: string): RecipeSet {
       }
       seen.add(name);
       skipping = false;
-      cur = { name, line, filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], series: 'gate' };
+      cur = { name, line, filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], series: 'gate', prefer: [], avoid: [] };
       return;
     }
 
@@ -275,11 +294,13 @@ export function parseRecipes(text: string): RecipeSet {
         if (value === 'ordered' || value === 'weighted' || value === 'drawn') r.mode = value;
         else err(line, 'E_RECIPE_MODE', `unknown mode "${value}" (expected ordered, weighted or drawn)`);
         break;
-      case 'filter': {
+      case 'filter':
+      case 'prefer':
+      case 'avoid': {
         const conds = splitOr(value).map((c) => ({ c, parsed: parseCondition(c) }));
         const bad = conds.find((x) => x.parsed === null);
         if (bad || conds.length === 0) err(line, 'E_RECIPE_CONDITION', `malformed condition "${bad?.c ?? value}"`);
-        else r.filters.push(conds.map((x) => x.parsed!));
+        else (key === 'filter' ? r.filters : key === 'prefer' ? r.prefer : r.avoid).push(conds.map((x) => x.parsed!));
         break;
       }
       case 'rereads': {
@@ -381,7 +402,7 @@ export const DEFAULT_RECIPE: Recipe = parseRecipes(DEFAULT_RECIPE_TEXT).recipes[
 
 /** The built-in `list` recipe for a thematic list (SPEC 8.4). */
 export function listRecipe(listId: string): Recipe {
-  return { name: 'list', line: 0, mode: 'ordered', filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], order: { kind: 'list', list: listId }, series: 'gate' };
+  return { name: 'list', line: 0, mode: 'ordered', filters: [], rereads: { kind: 'exclude' }, weights: [], sequence: [], order: { kind: 'list', list: listId }, series: 'gate', prefer: [], avoid: [] };
 }
 
 /** A copy of the recipe with the extra filter line `list:ID`, as `--list ID` does (SPEC 8.4). */

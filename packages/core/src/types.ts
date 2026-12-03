@@ -1,4 +1,5 @@
 import type { Duration } from './dates.js';
+import type { Condition } from './recipes.js';
 
 export type Level = 'error' | 'warning';
 
@@ -34,7 +35,15 @@ export type DiagnosticCode =
   | 'W_RECIPE_IGNORED'
   // series, words and works in progress (SPEC 10)
   | 'W_SERIES_DUPLICATE'
-  | 'W_CAUGHT_UP_NOT_WIP';
+  | 'W_CAUGHT_UP_NOT_WIP'
+  // moods (SPEC 11)
+  | 'W_RESERVED_MOOD'
+  | 'E_MOODS_SYNTAX'
+  | 'E_MOODS_PAIR'
+  | 'E_MOODS_CONDITION'
+  | 'E_DUPLICATE_PRESET'
+  | 'W_IMPLIED_CONFLICT'
+  | 'W_PRESET_SHADOWS_MOOD';
 
 export interface Diagnostic {
   line: number;
@@ -46,7 +55,6 @@ export interface Diagnostic {
 }
 
 export type Status = 'owned' | 'wanted' | 'loan' | 'unknown';
-export type CharacterValue = 'light' | 'dense' | 'escape' | 'reflective';
 
 export type Token =
   | { kind: 'pages'; value: number }
@@ -61,9 +69,9 @@ export type Token =
   | { kind: 'cover'; value: string }
   | { kind: 'uncover' }
   | { kind: 'tag'; value: string }
-  | { kind: 'character'; value: CharacterValue }
+  | { kind: 'mood'; value: string }
   | { kind: 'untag'; value: string }
-  | { kind: 'uncharacter'; value: CharacterValue }
+  | { kind: 'unmood'; value: string }
   | { kind: 'words'; value: number }
   | { kind: 'series'; id: string; number: number }
   | { kind: 'unseries' }
@@ -218,7 +226,12 @@ export interface Book {
   /** The work is still being published by its author (SPEC 10.1). */
   wip: boolean;
   tags: string[];
-  character: { weight?: 'light' | 'dense'; tone?: 'escape' | 'reflective' };
+  /** Manual moods, without `~`, in the order they were set (SPEC 11.6). */
+  moods: string[];
+  /** Moods removed with `-~word`: implication rules cannot add them (SPEC 11.1). */
+  suppressedMoods: string[];
+  /** Effective moods after the implication rules of `moods.txt` (SPEC 11.3), set by `derive`. */
+  effectiveMoods: EffectiveMood[];
   unknownTokens: string[];
   state: BookState;
   pausedUntil?: string;
@@ -244,8 +257,41 @@ export interface ReadingList {
   line: number;
 }
 
+/** A mood of a book with its source: `manual`, or the line of the implying rule (SPEC 11.6). */
+export interface EffectiveMood {
+  mood: string;
+  source: 'manual' | number;
+}
+
+/** An implication rule of `moods.txt`: books matching `conditions` get `moods` (SPEC 11.2). */
+export interface MoodRule {
+  line: number;
+  /** One filter line: OR of conditions. */
+  conditions: Condition[];
+  moods: string[];
+  /** The left side as written, for messages. */
+  text: string;
+}
+
+/** A preset of `moods.txt`: terms are mood words or derived terms, without `~` (SPEC 11.2). */
+export interface MoodPreset {
+  name: string;
+  line: number;
+  prefer: string[];
+  avoid: string[];
+}
+
+/** The meaning of the mood words: pairs of opposites, implication rules, presets (SPEC 11.2). */
+export interface MoodConfig {
+  pairs: [string, string][];
+  rules: MoodRule[];
+  presets: MoodPreset[];
+}
+
 export interface State {
   asOf: string;
+  /** The mood configuration the state was derived with. */
+  moods: MoodConfig;
   /** Books in the order of their `+` lines. */
   books: Book[];
   /** Thematic lists in the order of their create lines. */

@@ -1,33 +1,22 @@
 import { CONFIG } from './config.js';
 import { addDuration, compareDates, diffDays, durationInMonths, subtractDuration, type Duration } from './dates.js';
 import { rngFromSeed } from './prng.js';
-import { evalCondition, passesFilterLine, passesFilters, type Condition, type Recipe, type SequenceRule, type WeightSpec } from './recipes.js';
+import { oppositeMood } from './book.js';
+import { resolveMoodTerm } from './moods.js';
+import { evalCondition, formatCondition, matchesLine, passesFilterLine, passesFilters, type Condition, type Recipe, type SequenceRule, type WeightSpec } from './recipes.js';
 import { effectiveLength, finishedCount, isReread, lastFinished, lastRating } from './state.js';
-import type { Book, State } from './types.js';
-
-export const MOOD_TERMS = ['light', 'dense', 'escape', 'reflective', 'short', 'long', 'familiar', 'new'] as const;
-export type MoodTerm = (typeof MOOD_TERMS)[number];
-
-const MOOD_OPPOSITE: Record<MoodTerm, MoodTerm> = {
-  light: 'dense',
-  dense: 'light',
-  escape: 'reflective',
-  reflective: 'escape',
-  short: 'long',
-  long: 'short',
-  familiar: 'new',
-  new: 'familiar',
-};
-
-export function isMoodTerm(s: string): s is MoodTerm {
-  return (MOOD_TERMS as readonly string[]).includes(s);
-}
+import type { DerivedMoodTerm } from './tokens.js';
+import type { Book, MoodConfig, State } from './types.js';
 
 export type GenerateKind = 'next' | 'season' | 'path';
 
 export interface GenerateOptions {
   kind: GenerateKind;
-  mood?: MoodTerm[];
+  /** Mood terms (SPEC 11.4): preset names, derived terms, mood words. Unknown terms are ignored. */
+  mood?: string[];
+  /** Extra soft filters (`--prefer`, `--avoid`, SPEC 11.5), added to the recipe's. */
+  prefer?: Condition[][];
+  avoid?: Condition[][];
   /** Length of a `season`, in months. */
   months?: number;
   /** Window for the pace (default 6 months). */
@@ -119,6 +108,7 @@ const norm = (a: string) => a.trim().toLowerCase();
 
 interface Context {
   asOf: string;
+  moods: MoodConfig;
   /** Author -> most recent finished reading date, over every book. */
   authorLastFinished: Map<string, string>;
   /** Author -> ids of books with a finished reading. */
@@ -138,7 +128,7 @@ function buildContext(state: State, asOf: string): Context {
       authorFinishedBooks.get(a)!.add(b.id);
     }
   }
-  return { asOf, authorLastFinished, authorFinishedBooks };
+  return { asOf, moods: state.moods, authorLastFinished, authorFinishedBooks };
 }
 
 /** Factor of one weight for one book (SPEC 4.3). 1 when the book lacks the data. */
@@ -181,15 +171,9 @@ export function weightFactor(w: WeightSpec, b: Book, ctx: Context): number {
   }
 }
 
-/** Whether a book matches a mood term: true, false (opposite) or null (neutral). */
-export function moodMatch(term: MoodTerm, b: Book, ctx: Context): boolean | null {
+/** Whether a book matches a derived term (SPEC 4.5): true, false (opposite) or null (no data). */
+export function derivedMatch(term: DerivedMoodTerm, b: Book, ctx: Context): boolean | null {
   switch (term) {
-    case 'light':
-    case 'dense':
-      return b.character.weight === undefined ? null : b.character.weight === term;
-    case 'escape':
-    case 'reflective':
-      return b.character.tone === undefined ? null : b.character.tone === term;
     case 'short':
     case 'long': {
       const len = effectiveLength(b);
@@ -207,20 +191,57 @@ export function moodMatch(term: MoodTerm, b: Book, ctx: Context): boolean | null
   }
 }
 
-export function scoreBook(b: Book, recipe: Recipe, mood: MoodTerm[], ctx: Context): { score: number; factors: Record<string, number> } {
+/**
+ * Whether a book matches a mood word or derived term: true, false (it has the
+ * opposite) or null (neither, or no data). Moods are the effective moods (SPEC 11.3).
+ */
+export function moodMatch(term: string, b: Book, ctx: Context): boolean | null {
+  const r = resolveMoodTerm(term, { ...ctx.moods, presets: [] });
+  if (r === null || r.kind === 'preset') return null;
+  if (r.kind === 'derived') return derivedMatch(r.term, b, ctx);
+  if (b.effectiveMoods.some((m) => m.mood === r.mood)) return true;
+  const opposite = oppositeMood(ctx.moods.pairs, r.mood);
+  return opposite !== undefined && b.effectiveMoods.some((m) => m.mood === opposite) ? false : null;
+}
+
+/** Soft filters for one generation: the recipe's lines plus the command line's (SPEC 11.5). */
+export interface SoftFilters {
+  prefer: Condition[][];
+  avoid: Condition[][];
+}
+
+export function scoreBook(
+  b: Book,
+  recipe: Recipe,
+  mood: string[],
+  ctx: Context,
+  soft: SoftFilters = { prefer: recipe.prefer, avoid: recipe.avoid },
+): { score: number; factors: Record<string, number> } {
   let score = 1;
   const factors: Record<string, number> = {};
-  for (const w of recipe.weights) {
-    const f = weightFactor(w, b, ctx);
-    if (f !== 1) factors[w.name] = (factors[w.name] ?? 1) * f;
+  const apply = (label: string, f: number) => {
+    if (f === 1) return;
+    factors[label] = (factors[label] ?? 1) * f;
     score *= f;
-  }
+  };
+  for (const w of recipe.weights) apply(w.name, weightFactor(w, b, ctx));
+  // Mood (SPEC 11.4): a preset applies its prefer and avoid terms without
+  // opposites; a word or derived term raises matches and lowers opposites.
   for (const term of mood) {
-    const m = moodMatch(term, b, ctx);
-    const f = m === null ? 1 : m ? CONFIG.mood.match : CONFIG.mood.opposite;
-    if (f !== 1) factors[`mood:${term}`] = (factors[`mood:${term}`] ?? 1) * f;
-    score *= f;
+    const r = resolveMoodTerm(term, ctx.moods);
+    if (r === null) continue;
+    if (r.kind === 'preset') {
+      for (const t of r.preset.prefer) if (moodMatch(t, b, ctx) === true) apply(`mood:${r.preset.name}:${t}`, CONFIG.mood.match);
+      for (const t of r.preset.avoid) if (moodMatch(t, b, ctx) === true) apply(`mood:${r.preset.name}:-${t}`, CONFIG.mood.opposite);
+      continue;
+    }
+    const label = r.kind === 'derived' ? r.term : r.mood;
+    const m = moodMatch(label, b, ctx);
+    apply(`mood:${label}`, m === null ? 1 : m ? CONFIG.mood.match : CONFIG.mood.opposite);
   }
+  // Prefer and avoid (SPEC 11.5): each matching line counts once.
+  for (const line of soft.prefer) if (matchesLine(line, b, ctx.moods)) apply(`prefer:${line.map(formatCondition).join(', ')}`, CONFIG.prefer.match);
+  for (const line of soft.avoid) if (matchesLine(line, b, ctx.moods)) apply(`avoid:${line.map(formatCondition).join(', ')}`, CONFIG.prefer.opposite);
   return { score, factors };
 }
 
@@ -316,14 +337,14 @@ interface Rule {
   ok: (queue: Candidate[], c: Candidate) => boolean;
 }
 
-function toRule(r: SequenceRule): Rule {
+function toRule(r: SequenceRule, moods: MoodConfig): Rule {
   switch (r.kind) {
     case 'no-consecutive':
       return {
         text: `sequence: ${r.text}`,
         ok: (q, c) => {
           const prev = q[q.length - 1];
-          return !(prev && evalCondition(r.cond, prev.book) === true && evalCondition(r.cond, c.book) === true);
+          return !(prev && evalCondition(r.cond, prev.book, moods) === true && evalCondition(r.cond, c.book, moods) === true);
         },
       };
     case 'alternate':
@@ -344,7 +365,7 @@ function toRule(r: SequenceRule): Rule {
         ok: (q, c) => {
           if (q.length + 1 < r.n) return true;
           const window = [...q.slice(q.length - (r.n - 1)), c];
-          return window.some((x) => evalCondition(r.cond, x.book) === true);
+          return window.some((x) => evalCondition(r.cond, x.book, moods) === true);
         },
       };
   }
@@ -422,7 +443,7 @@ function starterPool(state: State): Book[] {
  */
 export function starterFromConditions(state: State, conditions: Condition[]): string[] {
   return starterPool(state)
-    .filter((b) => passesFilterLine(conditions, b))
+    .filter((b) => passesFilterLine(conditions, b, state.moods))
     .sort((x, y) => {
       if (x.year !== y.year) {
         if (x.year === undefined) return 1;
@@ -442,7 +463,7 @@ export function starterFromConditions(state: State, conditions: Condition[]): st
 export function starterFromRecipe(state: State, recipe: Recipe, asOf = state.asOf): string[] {
   const ctx = buildContext(state, asOf);
   const cands: Candidate[] = starterPool(state)
-    .filter((b) => passesFilters(recipe, b))
+    .filter((b) => passesFilters(recipe, b, state.moods))
     .map((b) => ({ book: b, ...scoreBook(b, recipe, [], ctx), reread: isReread(b) }));
   const ordered = recipe.mode === 'ordered' ? orderCandidates(cands, recipe, [], state) : weightedOrder(cands);
   return ordered.map((c) => c.book.id);
@@ -457,10 +478,11 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
 
   // 1-2. Pool and filters.
   const pool = state.books.filter((b) => b.state === 'available');
-  const filtered = pool.filter((b) => passesFilters(recipe, b) && (recipe.rereads.kind !== 'exclude' || !isReread(b)));
+  const filtered = pool.filter((b) => passesFilters(recipe, b, state.moods) && (recipe.rereads.kind !== 'exclude' || !isReread(b)));
 
-  // 3-4. Score and mood.
-  const cands: Candidate[] = filtered.map((b) => ({ book: b, ...scoreBook(b, recipe, mood, ctx), reread: isReread(b) }));
+  // 3-4. Score, mood, prefer and avoid.
+  const soft: SoftFilters = { prefer: [...recipe.prefer, ...(opts.prefer ?? [])], avoid: [...recipe.avoid, ...(opts.avoid ?? [])] };
+  const cands: Candidate[] = filtered.map((b) => ({ book: b, ...scoreBook(b, recipe, mood, ctx, soft), reread: isReread(b) }));
 
   // 5. Selection.
   let seed: string | undefined;
@@ -481,7 +503,7 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
   // 6. Sequence, with capacity.
   const rules: Rule[] = [];
   if (recipe.rereads.kind === 'quota') rules.push(quotaRule(recipe.rereads.n, recipe.rereads.m));
-  rules.push(...recipe.sequence.map(toRule));
+  rules.push(...recipe.sequence.map((r) => toRule(r, state.moods)));
 
   const median = poolMedianPages(state);
   let pace: Pace | undefined;

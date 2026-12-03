@@ -38,7 +38,7 @@ describe('canonical writer', () => {
     const events: Event[] = [
       { op: '+', line: 1, date: null, id: 'kokoro', authors: ['Natsume Soseki'], title: 'Kokoro|Il cuore', tokens: [{ kind: 'pages', value: 248 }] },
       { op: '+', line: 1, date: '2026-01-01', id: 'abc', authors: ['A'], title: 'T', tokens: [], note: 'only a note' },
-      { op: '@', line: 1, date: '2026-01-01', id: 'abc', tokens: [{ kind: 'status', value: 'unknown' }, { kind: 'untag', value: 'x' }, { kind: 'uncharacter', value: 'dense' }] },
+      { op: '@', line: 1, date: '2026-01-01', id: 'abc', tokens: [{ kind: 'status', value: 'unknown' }, { kind: 'untag', value: 'x' }, { kind: 'unmood', value: 'dense' }] },
       { op: '=', line: 1, date: '2026-01-01', id: 'abc', rating: 3.25 },
       { op: 'x', line: 1, date: '2026-01-01', id: 'abc', note: 'a | b' },
       { op: '^', line: 1, date: '2026-01-01', id: 'abc' },

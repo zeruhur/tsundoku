@@ -58,10 +58,11 @@ Keep your data in its own folder, ideally a **private** git repository:
 tsundoku-data/
   tsundoku.txt     your books and your reading log
   recipes.txt      optional: your recipes for reading lists
+  moods.txt        optional: the meaning of your mood words
   .gitattributes   contains: tsundoku.txt merge=union
 ```
 
-Run `tsdku` from inside that folder: it reads `./tsundoku.txt` and `./recipes.txt` by default. From elsewhere, use `--file` and `--recipes`.
+Run `tsdku` from inside that folder: it reads `./tsundoku.txt`, `./recipes.txt` and `./moods.txt` by default. From elsewhere, use `--file`, `--recipes` and `--moods`.
 
 `tsdku` never commits or pushes. Commit when you like:
 
@@ -113,7 +114,7 @@ Tokens describe the book. The most common:
 | `via:library` | how you plan to get a wanted book |
 | `isbn:9788804668237` | ISBN |
 | `#essay` | tag |
-| `~light` `~dense` `~escape` `~reflective` | how it feels to read |
+| `~light` `~cozy` `~melancholic` | moods: how it feels to read; any lowercase word, as many as you like |
 | `cover:https://...` | a cover image of your choice |
 | `series:sao/7` | volume 7 of the series `sao` (decimals for side volumes: `sao/7.5`) |
 | `wip` | a work still being published |
@@ -132,7 +133,7 @@ $ tsdku set meditations "#stoicism" "~light"
 @ 2026-12-02 meditations #stoicism ~light
 ```
 
-Removals: `-#tag`, `-~dense`, `-cover`, `-series`, `-url`, `-wip`. They can be written as they are, without `--`: `tsdku set wolfsong -wip`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
+Removals: `-#tag`, `-~dense`, `-cover`, `-series`, `-url`, `-wip`. `-~dense` also stops the rules of `moods.txt` from giving that mood back to the book; `~dense` later undoes it. They can be written as they are, without `--`: `tsdku set wolfsong -wip`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
 
 ## 5. Recording your reading
 
@@ -188,24 +189,42 @@ Only books in the pile are proposed: not those you are reading, have finished, p
 
 ### Mood
 
-The mood is chosen each time and never stored. Each term doubles the score of matching books and halves the score of opposite ones; books without that information are not affected.
+The mood is chosen each time and never stored. A term is one of:
 
-| Term | Opposite | Based on |
-| --- | --- | --- |
-| `light` | `dense` | `~light` / `~dense` |
-| `escape` | `reflective` | `~escape` / `~reflective` |
-| `short` | `long` | under 250 pages / 250 or more |
-| `familiar` | `new` | you have read the book, or another book by the same author |
+- a **preset** from `moods.txt`, such as `cozy-evening` (see [Moods](#moods));
+- a **derived term**, computed from the book and your history:
+
+  | Term | Opposite | Based on |
+  | --- | --- | --- |
+  | `short` | `long` | under 250 pages / 250 or more |
+  | `familiar` | `new` | you have read the book, or another book by the same author |
+
+- any **mood word**, such as `light`, `cozy` or `~cozy`.
+
+A mood word or derived term doubles the score of matching books and halves the score of books with its opposite; books without that information, and books with a mood that has no opposite, are not lowered. A preset doubles the score of books that have each of its `prefer` terms and halves the score of books that have each of its `avoid` terms. Moods are the book's own plus those given by the rules of `moods.txt`.
 
 ```text
 $ tsdku next --mood short --mood escape
 recipe: default (weighted)
-1. kokoro  Natsume Soseki | Kokoro, 248p  score 1 (mood:short x2, mood:escape x0.5)
-2. pratchett-good  Pratchett & Gaiman | Good Omens, 412p  score 1 (mood:short x0.5, mood:escape x2)
-3. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 0.75 (status x1.5, mood:short x0.5)
+1. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 1.5 (status x1.5, mood:short x0.5, mood:escape x2)
+2. kokoro  Natsume Soseki | Kokoro, 248p  score 1 (mood:short x2, mood:escape x0.5)
+3. pratchett-good  Pratchett & Gaiman | Good Omens, 412p  score 1 (mood:short x0.5, mood:escape x2)
 ```
 
-You can also write `--mood "short escape"` or `--mood short,escape`.
+`lefthand` has no mood of its own: it gets `~escape` from the rule `#science-fiction, #scifi => ~escape` of the example `moods.txt`.
+
+You can also write `--mood "short escape"` or `--mood short,escape`. Tags are not moods: `--mood "#japanese"` is refused; use `--prefer "#japanese"`.
+
+### Prefer and avoid
+
+`--prefer "CONDITIONS"` doubles the score of books that match, `--avoid "CONDITIONS"` halves it. They take the conditions of a recipe `filter:` line (see [Filter conditions](#filter-conditions)) and never exclude a book, unlike filters. Both are repeatable; each matching option counts once.
+
+```powershell
+tsdku next --prefer "#japanese"                # something Japanese, but keep the rest
+tsdku season 3m --avoid "pages>600, ~dense"    # fewer doorstops this season
+```
+
+A book without the data a condition needs (for example no language for `lang:it`) is neither raised nor lowered.
 
 ### Season
 
@@ -227,6 +246,7 @@ Without history, `tsdku` asks for a pace on a terminal; otherwise it uses 500 pa
 | `--recipe NAME` | use a recipe from `recipes.txt` (default: the built-in `default`) |
 | `--list ID` | only members of a thematic list; without `--recipe`, in list order |
 | `--mood TERM` | see above; repeatable |
+| `--prefer "CONDITIONS"`, `--avoid "CONDITIONS"` | raise or lower matching books; repeatable |
 | `--seed TEXT` | repeat a random draw (recipes with `mode: drawn`) |
 
 ### Series
@@ -247,6 +267,45 @@ sao  4 volumes, 1 read, next: sao-2 (volume 2, available, owned)
 `series detect` proposes one `@` line for each book without a series whose title ends with `(Series Name, #N)` or `(Series Name #N)`, and asks before writing each one (`y`, `n`, or `s` to skip the rest). `--from-volume` also uses titles with `Vol. N`, `Vol N` or `Volume N`. `--yes` writes without asking, but only the parenthesized form. The title is not changed. The series id is derived from the name like a book id.
 
 A recipe with `series: free` ignores the order. Filters `series` (any series) and `series:ID`, and `order: series` (by series, then volume) are in [Recipes](#7-recipes).
+
+### Moods
+
+Moods say how a book reads (`~cozy`, `~tense`, `~melancholic`); tags say what it is. Any lowercase word works, and a book can have as many as you like. `moods.txt`, next to `tsundoku.txt`, gives them meaning:
+
+```text
+; opposites: setting one side removes the other
+pair: light dense
+pair: cozy tense
+
+; implications: tags (or any filter conditions) give moods
+#philosophy => ~reflective ~dense
+#poetry, #zen => ~reflective ~slow
+
+; presets for --mood
+[cozy-evening]
+prefer: ~light ~cozy short
+avoid: ~dense ~tense
+```
+
+The left side of `=>` is one `filter:` line: commas mean OR, `!` negates. A rule never looks at moods, only at tags, language, length, status and the other attributes; a book without the data a condition needs does not match. A mood you set on a book always wins over an implied opposite; when two rules imply both sides of a pair, the book stays neutral on it. `-~mood` on a book removes the mood and keeps the rules from giving it back.
+
+Without `moods.txt`, the opposites are `light` / `dense` and `escape` / `reflective`, with no rules and no presets. [`examples/moods.txt`](../examples/moods.txt) is a large starting vocabulary to copy and adapt.
+
+```powershell
+tsdku moods                                   # every mood: books with it by hand and by rule; pairs; presets
+tsdku moods book lefthand                     # the moods of one book and where each comes from
+tsdku moods try "#fantasy => ~escape ~cozy"   # which books a new rule would change, without writing
+```
+
+```text
+$ tsdku moods book mine
+mine  D | Mine
+~tense  manual
+~immersive  implied by rule at line 3 (#fantasy)
+~cozy  dropped: the manual ~tense wins (rule at line 3 (#fantasy))
+```
+
+`check` validates `moods.txt` too: lines of no known form, a mood in two pairs, malformed conditions and duplicate presets are errors; two rules that give a book in your file both sides of a pair, and a preset named like a mood, are warnings.
 
 ## 7. Recipes
 
@@ -281,6 +340,7 @@ order: year
 | `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` (at least one COND book in every N positions) |
 | `order:` | `year`, `added`, `pages`, `series`, `manual id1 id2 ...`, `list ID` (only with `mode: ordered`) |
 | `seed:` | a fixed seed for `mode: drawn` |
+| `prefer:`, `avoid:` | conditions, like `filter:`: matching books are raised (x2) or lowered (x0.5), never excluded. Each line counts once |
 | `series:` | `gate` (default: volumes in order, see [Series](#series)) or `free` |
 
 ### Filter conditions
@@ -288,7 +348,7 @@ order: year
 | Condition | Example |
 | --- | --- |
 | tag | `#essay` |
-| character | `~dense` |
+| mood | `~dense`, `~cozy` |
 | status | `owned`, `wanted`, `loan`, `?` |
 | language | `lang:it` |
 | author (part of the name, any case) | `author:"Le Guin"`, `author:Calvino` |
@@ -298,7 +358,7 @@ order: year
 | list member | `list:wolves` |
 | series | `series` (any series), `series:sao` |
 
-A book without the information a condition needs is **not excluded** by it: `pages<300` keeps books without a page count. List and series membership are the exception: a book that is not in the list never matches `list:ID`. `pages<N` and `pages>N` use the word count (300 words a page) when a book has no page count.
+A book without the information a condition needs is **not excluded** by it: `pages<300` keeps books without a page count, `~light` keeps books that are neither light nor dense. List and series membership are the exception: a book that is not in the list never matches `list:ID`. So is a mood without an opposite in `moods.txt`: `~cozy` without a pair keeps only books that have it. `pages<N` and `pages>N` use the word count (300 words a page) when a book has no page count.
 
 ### Weights
 
@@ -404,7 +464,7 @@ $ tsdku check
 8 books, 1 list, 0 errors, 0 warnings
 ```
 
-`check` reads `tsundoku.txt` and `recipes.txt` and lists every problem with its line number:
+`check` reads `tsundoku.txt`, `recipes.txt` and `moods.txt` and lists every problem with its line number:
 
 ```text
 line 42: error E_UNKNOWN_ID: unknown id "citimv" (did you mean "citinv"?)
@@ -564,6 +624,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `add`, `set` | [4](#4-adding-and-updating-books) |
 | `start`, `finish`, `abandon`, `pause`, `remove`, `back` | [5](#5-recording-your-reading) |
 | `series`, `series show ID`, `series detect` | [6](#series) |
+| `moods`, `moods book ID`, `moods try` | [6](#moods) |
 | `list ...` | [8](#8-thematic-lists) |
 | `stats` | [9](#9-statistics) |
 | `import goodreads FILE` | [11](#11-importing-from-goodreads) |
@@ -578,6 +639,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | --- | --- | --- |
 | `--file PATH` | `./tsundoku.txt` | the log |
 | `--recipes PATH` | `./recipes.txt` | the recipes |
+| `--moods PATH` | `./moods.txt` | the meaning of the mood words |
 | `--as-of DATE` | today | reference date; also the date of written lines |
 | `--date DATE` | `--as-of` | date of the written line only |
 | `--json` | | machine-readable output |

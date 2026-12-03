@@ -14,14 +14,18 @@ import {
   formatLine,
   generate,
   hasErrors,
-  isMoodTerm,
   isValidDate,
   listRecipe,
   parse,
   parseDuration,
   parseFilterLine,
   parseLine,
+  parseMoods,
   parseRecipes,
+  resolveMoodTerm,
+  checkMoods,
+  type Condition,
+  type MoodsParseResult,
   progress,
   RATING_RE,
   starterFromConditions,
@@ -34,7 +38,7 @@ import {
   type Diagnostic,
   type Event,
   type GenerateResult,
-  type MoodTerm,
+  type MoodConfig,
   type RecipeSet,
   type State,
 } from '@zeruhur/tsundoku-core';
@@ -43,6 +47,7 @@ import { runImport } from './import.js';
 import { CONFIG_KEYS, defaultConfigPath, describeSecret, readConfig, writeConfig } from './config.js';
 import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage, googleBooksKey } from './meta.js';
 import { cmdSeries } from './series.js';
+import { cmdMoods } from './moods.js';
 
 export interface Io {
   stdout: (s: string) => void;
@@ -76,10 +81,11 @@ export class CliError extends Error {
 const USAGE = `Usage: tsdku <command> [options]
 
 Commands:
-  check                                  validate tsundoku.txt and recipes.txt
+  check                                  validate tsundoku.txt, recipes.txt and moods.txt
   next [--recipe NAME] [--list ID] [--mood TERM...]   3 candidates
   season DURATION [--recipe NAME] [--list ID] [--mood TERM...] [--window DURATION] [--pace N]
   path --recipe NAME | --list ID         ordered list
+  next, season and path also take --prefer "CONDITIONS" and --avoid "CONDITIONS" (repeatable)
   add "Author | Title" [tokens...] [--id ID] [--note TEXT]
   start ID [--note TEXT]
   finish ID [--rating N] [--note TEXT] [--caught-up]
@@ -95,6 +101,11 @@ Series:
   series                                 all series, with the next volume to read
   series show ID                         the volumes in order
   series detect [--dry-run] [--yes] [--from-volume]   series: tokens from titles
+
+Moods:
+  moods                                  moods in use, pairs and presets
+  moods book ID                          effective moods of a book, with their sources
+  moods try "CONDITIONS => ~mood..."     dry run of a new implication rule
 
 Metadata (Open Library, Google Books):
   lookup ISBN                            merged record and its sources
@@ -124,6 +135,7 @@ Thematic lists:
 Global options:
   --file PATH      default ./tsundoku.txt
   --recipes PATH   default ./recipes.txt
+  --moods PATH     default ./moods.txt
   --as-of DATE     reference date (default today); also the date of written lines
   --date DATE      date of a written line (default --as-of, then today)
   --seed TEXT      seed for drawn recipes
@@ -137,7 +149,7 @@ export function todayLocal(d = new Date()): string {
 const REMOVAL_TOKEN_RE = /^-(#|~|(cover|series|url|wip)$)/;
 
 /** Lines that would be ignored with these warnings are refused instead of appended. */
-const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP', 'W_LIST_DUPLICATE', 'W_LIST_NOT_MEMBER']);
+const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP', 'W_LIST_DUPLICATE', 'W_LIST_NOT_MEMBER', 'W_RESERVED_MOOD']);
 
 interface Ctx {
   io: Io;
@@ -145,6 +157,8 @@ interface Ctx {
   file: string;
   recipesPath: string;
   recipesExplicit: boolean;
+  moodsPath: string;
+  moodsExplicit: boolean;
   asOf: string;
   date: string;
   values: Record<string, string | boolean | string[] | undefined>;
@@ -162,13 +176,28 @@ function readText(path: string): string {
   return readFileSync(path, 'utf8');
 }
 
+/** Parsed `moods.txt`, or undefined when there is none (SPEC 11.2). */
+export function loadMoods(ctx: Ctx): MoodsParseResult | undefined {
+  if (!existsSync(ctx.moodsPath)) {
+    if (ctx.moodsExplicit) throw new CliError(`moods file not found: ${ctx.moodsPath}`);
+    return undefined;
+  }
+  return parseMoods(readText(ctx.moodsPath));
+}
+
+/** The mood configuration for derive: `moods.txt` when present, else the built-in pairs. */
+function moodConfig(ctx: Ctx): MoodConfig | undefined {
+  return loadMoods(ctx)?.config;
+}
+
 export function loadState(ctx: Ctx, required = true): { text: string; state: State } {
+  const moods = moodConfig(ctx);
   if (!existsSync(ctx.file)) {
     if (required) throw new CliError(`file not found: ${ctx.file}`);
-    return { text: '', state: derive(parse(''), ctx.asOf) };
+    return { text: '', state: derive(parse(''), ctx.asOf, moods) };
   }
   const text = readText(ctx.file);
-  return { text, state: derive(parse(text), ctx.asOf) };
+  return { text, state: derive(parse(text), ctx.asOf, moods) };
 }
 
 function loadRecipes(ctx: Ctx): RecipeSet | undefined {
@@ -206,6 +235,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
         json: { type: 'boolean' },
         recipe: { type: 'string' },
         mood: { type: 'string', multiple: true },
+        prefer: { type: 'string', multiple: true },
+        avoid: { type: 'string', multiple: true },
+        moods: { type: 'string' },
         window: { type: 'string' },
         pace: { type: 'string' },
         seed: { type: 'string' },
@@ -261,6 +293,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
     file: resolve(io.cwd, values.file ?? 'tsundoku.txt'),
     recipesPath: resolve(io.cwd, values.recipes ?? 'recipes.txt'),
     recipesExplicit: values.recipes !== undefined,
+    moodsPath: resolve(io.cwd, values.moods ?? 'moods.txt'),
+    moodsExplicit: values.moods !== undefined,
     asOf,
     date,
     values,
@@ -296,6 +330,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return cmdList(ctx, rest);
       case 'series':
         return await cmdSeries(ctx, rest);
+      case 'moods':
+        return cmdMoods(ctx, rest);
       case 'stats':
         return cmdStats(ctx);
       case 'import':
@@ -325,14 +361,31 @@ function cmdCheck(ctx: Ctx): number {
   const { state } = loadState(ctx);
   const recipes = loadRecipes(ctx);
   const recipeDiags = recipes?.diagnostics ?? [];
-  const all = [...state.diagnostics, ...recipeDiags];
+  const moods = loadMoods(ctx);
+  const moodDiags = moods ? [...moods.diagnostics, ...checkMoods(state, moods.config)].sort((a, b) => a.line - b.line) : [];
+  const all = [...state.diagnostics, ...recipeDiags, ...moodDiags];
   const errors = all.filter((d) => d.level === 'error').length;
   const warnings = all.length - errors;
   if (ctx.json) {
-    out(ctx, JSON.stringify({ file: ctx.file, diagnostics: state.diagnostics, recipes: recipes ? { file: ctx.recipesPath, diagnostics: recipeDiags } : null, errors, warnings }, null, 2));
+    out(
+      ctx,
+      JSON.stringify(
+        {
+          file: ctx.file,
+          diagnostics: state.diagnostics,
+          recipes: recipes ? { file: ctx.recipesPath, diagnostics: recipeDiags } : null,
+          moods: moods ? { file: ctx.moodsPath, diagnostics: moodDiags } : null,
+          errors,
+          warnings,
+        },
+        null,
+        2,
+      ),
+    );
   } else {
     for (const d of state.diagnostics) out(ctx, formatDiagnostic(d));
     for (const d of recipeDiags) out(ctx, `${basename(ctx.recipesPath)}: ${formatDiagnostic(d)}`);
+    for (const d of moodDiags) out(ctx, `${basename(ctx.moodsPath)}: ${formatDiagnostic(d)}`);
     const books = state.books.length;
     const lists = state.lists.length;
     out(ctx, `${books} book${books === 1 ? '' : 's'}, ${lists} list${lists === 1 ? '' : 's'}, ${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}`);
@@ -345,6 +398,8 @@ async function cmdGenerate(ctx: Ctx, kind: 'next' | 'season' | 'path', rest: str
   warnIfErrors(ctx, state.diagnostics, basename(ctx.file));
   const recipes = loadRecipes(ctx);
   if (recipes) warnIfErrors(ctx, recipes.diagnostics, basename(ctx.recipesPath));
+  const moodsFile = loadMoods(ctx);
+  if (moodsFile) warnIfErrors(ctx, moodsFile.diagnostics, basename(ctx.moodsPath));
   const name = ctx.values.recipe as string | undefined;
   const listId = ctx.values.list as string | undefined;
   if (kind === 'path' && name === undefined && listId === undefined) throw new CliError('path needs --recipe NAME or --list ID', 2);
@@ -354,13 +409,26 @@ async function cmdGenerate(ctx: Ctx, kind: 'next' | 'season' | 'path', rest: str
   if (!base) throw new CliError(`unknown recipe "${name}"`);
   const recipe = listId !== undefined ? withListFilter(base, listId) : base;
 
-  const mood: MoodTerm[] = [];
+  // Mood terms (SPEC 11.4): presets, derived terms, mood words. Tags are not moods.
+  const mood: string[] = [];
   for (const m of (ctx.values.mood as string[] | undefined) ?? []) {
     for (const term of m.split(/[\s,]+/).filter(Boolean)) {
-      if (!isMoodTerm(term)) throw new CliError(`unknown mood "${term}" (light, dense, escape, reflective, short, long, familiar, new)`, 2);
+      if (resolveMoodTerm(term, state.moods) === null) {
+        const hint = term.startsWith('#') ? `; for tags use --prefer "${term}"` : '';
+        throw new CliError(`invalid mood "${term}" (a preset, short, long, familiar, new, or a mood word such as cozy${hint})`, 2);
+      }
       mood.push(term);
     }
   }
+  // Prefer and avoid (SPEC 11.5): soft filters with the syntax of a filter line.
+  const soft = (key: 'prefer' | 'avoid'): Condition[][] =>
+    ((ctx.values[key] as string[] | undefined) ?? []).map((v) => {
+      const line = parseFilterLine(v);
+      if (!line) throw new CliError(`malformed condition in --${key} "${v}"`, 2);
+      return line;
+    });
+  const prefer = soft('prefer');
+  const avoid = soft('avoid');
 
   let months: number | undefined;
   if (kind === 'season') {
@@ -390,7 +458,7 @@ async function cmdGenerate(ctx: Ctx, kind: 'next' | 'season' | 'path', rest: str
   let seed = ctx.values.seed as string | undefined;
   if (recipe.mode === 'drawn' && seed === undefined && recipe.seed === undefined) seed = randomBytes(4).toString('hex');
 
-  const opts: Parameters<typeof generate>[2] = { kind, mood, window, asOf: ctx.asOf };
+  const opts: Parameters<typeof generate>[2] = { kind, mood, prefer, avoid, window, asOf: ctx.asOf };
   if (months !== undefined) opts.months = months;
   if (pace !== undefined) opts.pace = pace;
   if (seed !== undefined) opts.seed = seed;
@@ -428,8 +496,9 @@ export function appendLines(ctx: Ctx, lines: string[]): { warnings: Diagnostic[]
   const prefix = existing === '' || existing.endsWith('\n') ? '' : eol;
   const firstNew = existing === '' ? 1 : existing.split(/\r?\n/).length + (prefix === '' ? 0 : 1);
   const candidate = existing + prefix + lines.join(eol) + eol;
-  const before = derive(parse(existing), ctx.asOf).diagnostics;
-  const after = derive(parse(candidate), ctx.asOf).diagnostics;
+  const moods = moodConfig(ctx);
+  const before = derive(parse(existing), ctx.asOf, moods).diagnostics;
+  const after = derive(parse(candidate), ctx.asOf, moods).diagnostics;
   const isNew = (d: Diagnostic) => d.line >= firstNew;
   const problems = after.filter((d) => isNew(d) && (d.level === 'error' || REFUSED_WARNINGS.has(d.code)));
   if (problems.length > 0) {

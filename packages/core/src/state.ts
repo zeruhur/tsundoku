@@ -1,7 +1,11 @@
 import { CONFIG } from './config.js';
 import { addDuration, compareDates } from './dates.js';
+import { finishedCount } from './book.js';
 import { suggestId } from './ids.js';
-import type { AddEvent, Book, Diagnostic, Event, ListEvent, ParseResult, ReadingList, State, Token } from './types.js';
+import { defaultMoodConfig, effectiveMoods } from './moods.js';
+import { isDerivedMoodTerm } from './tokens.js';
+import { oppositeMood } from './book.js';
+import type { AddEvent, Book, Diagnostic, Event, ListEvent, MoodConfig, ParseResult, ReadingList, State, Token } from './types.js';
 
 function newBook(e: AddEvent): Book {
   return {
@@ -12,7 +16,9 @@ function newBook(e: AddEvent): Book {
     status: 'unknown',
     wip: false,
     tags: [],
-    character: {},
+    moods: [],
+    suppressedMoods: [],
+    effectiveMoods: [],
     unknownTokens: [],
     state: 'available',
     readings: [],
@@ -22,8 +28,11 @@ function newBook(e: AddEvent): Book {
   };
 }
 
-/** Applies attribute tokens to a book (SPEC 2.3). Returns true when a `due:` token was applied. */
-export function applyTokens(book: Book, tokens: Token[]): boolean {
+/**
+ * Applies attribute tokens to a book (SPEC 2.3). Returns true when a `due:`
+ * token was applied. `pairs` are the opposite moods (SPEC 11.1).
+ */
+export function applyTokens(book: Book, tokens: Token[], pairs: MoodConfig['pairs'] = CONFIG.defaultMoodPairs): boolean {
   let setDue = false;
   for (const t of tokens) {
     switch (t.kind) {
@@ -89,13 +98,21 @@ export function applyTokens(book: Book, tokens: Token[]): boolean {
       case 'untag':
         book.tags = book.tags.filter((x) => x !== t.value);
         break;
-      case 'character':
-        if (t.value === 'light' || t.value === 'dense') book.character.weight = t.value;
-        else book.character.tone = t.value;
+      case 'mood': {
+        // Derived terms are reserved (W_RESERVED_MOOD from the parser): ignored.
+        if (isDerivedMoodTerm(t.value)) break;
+        // Setting a mood lifts its suppression and replaces its opposite (SPEC 11.1).
+        book.suppressedMoods = book.suppressedMoods.filter((m) => m !== t.value);
+        const opposite = oppositeMood(pairs, t.value);
+        if (opposite !== undefined) book.moods = book.moods.filter((m) => m !== opposite);
+        if (!book.moods.includes(t.value)) book.moods.push(t.value);
         break;
-      case 'uncharacter':
-        if (book.character.weight === t.value) delete book.character.weight;
-        if (book.character.tone === t.value) delete book.character.tone;
+      }
+      case 'unmood':
+        if (isDerivedMoodTerm(t.value)) break;
+        // Removes the manual mood and suppresses it (SPEC 11.1).
+        book.moods = book.moods.filter((m) => m !== t.value);
+        if (!book.suppressedMoods.includes(t.value)) book.suppressedMoods.push(t.value);
         break;
       case 'unknown':
         if (!book.unknownTokens.includes(t.raw)) book.unknownTokens.push(t.raw);
@@ -132,8 +149,9 @@ function openReading(book: Book) {
 /**
  * Derives the state of every book by replaying events in `(date, line)` order
  * (SPEC 3). `asOf` is the reference date for pauses and overdue loans.
+ * `moods` is the content of `moods.txt` (SPEC 11); default: the built-in pairs.
  */
-export function derive(parsed: ParseResult, asOf: string): State {
+export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = defaultMoodConfig()): State {
   const diagnostics: Diagnostic[] = [...parsed.diagnostics];
   const err = (line: number, code: Diagnostic['code'], message: string, suggestion?: string) => {
     const d: Diagnostic = { line, level: 'error', code, message };
@@ -176,7 +194,7 @@ export function derive(parsed: ParseResult, asOf: string): State {
   const dueLine = new Map<string, number>();
   for (const e of valid) {
     const b = newBook(e);
-    if (applyTokens(b, e.tokens)) dueLine.set(b.id, e.line);
+    if (applyTokens(b, e.tokens, moods.pairs)) dueLine.set(b.id, e.line);
     checkSeriesDuplicate(b, e.line);
     if (e.note !== undefined) b.notes.push({ date: e.date, line: e.line, text: e.note });
     books.set(b.id, b);
@@ -244,7 +262,7 @@ export function derive(parsed: ParseResult, asOf: string): State {
     switch (e.op) {
       case '@': {
         const hadWip = book.wip;
-        if (applyTokens(book, e.tokens)) dueLine.set(book.id, e.line);
+        if (applyTokens(book, e.tokens, moods.pairs)) dueLine.set(book.id, e.line);
         checkSeriesDuplicate(book, e.line);
         // SPEC 10.3: `-wip` on a `waiting` book means the work is complete.
         if (book.state === 'waiting' && hadWip && !book.wip) book.state = 'available';
@@ -341,8 +359,11 @@ export function derive(parsed: ParseResult, asOf: string): State {
   for (const l of listResult) for (const id of l.members) books.get(id)?.lists.push(l.id);
   for (const b of result) b.lists.sort();
 
+  // Effective moods (SPEC 11.3), once every attribute and list is known.
+  for (const b of result) b.effectiveMoods = effectiveMoods(b, moods);
+
   diagnostics.sort((a, b) => a.line - b.line);
-  return { asOf, books: result, lists: listResult, diagnostics };
+  return { asOf, moods, books: result, lists: listResult, diagnostics };
 }
 
 /** Applies one list event (SPEC 8.2). Member ops on an archived list are applied with a warning. */
@@ -430,44 +451,8 @@ export function findList(state: State, id: string): ReadingList | undefined {
   return state.lists.find((l) => l.id === id);
 }
 
-// Computed helpers (SPEC 3.4).
-
-export function finishedReadings(b: Book) {
-  return b.readings.filter((r) => r.outcome === 'finished');
-}
-
-export function finishedCount(b: Book): number {
-  return finishedReadings(b).length;
-}
-
-export function abandonedCount(b: Book): number {
-  return b.readings.filter((r) => r.outcome === 'abandoned').length;
-}
-
-export function lastFinished(b: Book): string | undefined {
-  let last: string | undefined;
-  for (const r of finishedReadings(b)) if (r.end !== null && (last === undefined || r.end > last)) last = r.end;
-  return last;
-}
-
-export function lastRating(b: Book): number | undefined {
-  const rated = finishedReadings(b).filter((r) => r.rating !== undefined);
-  return rated[rated.length - 1]?.rating;
-}
-
-export function isReread(b: Book): boolean {
-  return b.state === 'available' && finishedCount(b) >= 1;
-}
-
-/**
- * Effective length in pages (SPEC 10.2): the page count when known, else
- * words converted at `wordsPerPage`, else unknown.
- */
-export function effectiveLength(b: Book): number | undefined {
-  if (b.pages !== undefined) return b.pages;
-  if (b.words !== undefined) return Math.ceil(b.words / CONFIG.wordsPerPage);
-  return undefined;
-}
+// Computed helpers (SPEC 3.4) live in book.ts, so that recipes can use them.
+export { abandonedCount, effectiveLength, finishedCount, finishedReadings, isReread, lastFinished, lastRating } from './book.js';
 
 export function findBook(state: State, id: string): Book | undefined {
   return state.books.find((b) => b.id === id);
