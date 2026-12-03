@@ -140,6 +140,7 @@ Note that the `^` line is out of date order in the file. This is valid: events a
 | `read` | no | `=` |
 | `paused` | no, until the end date | `- ... pause:N` |
 | `removed` | no | `-` without duration |
+| `waiting` | no | `= ... caught-up` on a work in progress (section 10.3) |
 
 ### 3.3 Transition rules
 
@@ -152,6 +153,8 @@ Note that the `^` line is out of date order in the file. This is valid: events a
 | `-` without duration | `available`, `paused` | state `removed` | as above |
 | `^` | `read`, `removed` | state `available` | from other states: warning `W_NOOP`, line ignored |
 | `@` | any state | updates attributes only | |
+
+Rules for `caught-up` and the `waiting` state are in section 10.3.
 
 Several books can be `reading` at the same time.
 
@@ -177,7 +180,11 @@ interface Book {
   tags: string[];
   character: { weight?: 'light' | 'dense'; tone?: 'escape' | 'reflective' };
   unknownTokens: string[];
-  state: 'available' | 'reading' | 'read' | 'paused' | 'removed';
+  state: 'available' | 'reading' | 'read' | 'paused' | 'removed' | 'waiting';
+  words?: number;            // section 10
+  series?: { id: string; number: number };
+  url?: string;
+  wip: boolean;
   pausedUntil?: string;
   readings: Reading[];       // in date order
   notes: { date: string | null; line: number; text: string }[];
@@ -186,7 +193,7 @@ interface Book {
 interface Reading {
   start: string | null;      // null when "=" had no preceding ">"
   end: string | null;        // null while open
-  outcome: 'open' | 'finished' | 'abandoned';
+  outcome: 'open' | 'finished' | 'abandoned' | 'caught-up';
   rating?: number;
   note?: string;
 }
@@ -213,6 +220,8 @@ The validator (`tsdku check`) reads the file and reports problems per line. It n
 | `W_NOOP` | warning | `^` on a book that is not `read` or `removed` | line ignored |
 | `W_UNKNOWN_TOKEN` | warning | token not recognized | token kept as raw |
 | `W_LOAN_OVERDUE` | warning | `due:` date is before `asOf` and the book is not `read` | none |
+| `W_SERIES_DUPLICATE` | warning | two books with the same series id and number (10.1) | none |
+| `W_CAUGHT_UP_NOT_WIP` | warning | `caught-up` on a book without `wip` (10.3) | none |
 
 Message format, one per line:
 
@@ -234,6 +243,7 @@ The engine takes the `available` books, filters them, scores each one and builds
 
 1. **Pool**: all books in state `available` at `asOf`.
 2. **Filters**: drop books that fail the recipe's filters. Handle rereads according to the `rereads` directive.
+   Then the **series gate** (10.4): keep only the lowest unread volume of each series, unless the recipe says `series: free`.
 3. **Score**: every book starts at 1. Every active weight multiplies it by a factor.
 4. **Mood**: the chosen mood terms multiply the score again.
 5. **Selection**: the recipe's mode decides the candidate order.
@@ -282,7 +292,7 @@ Mood is chosen at generation time and is never stored in the file. Every term mu
 | --- | --- | --- |
 | `light` | `dense` | manual `~` token |
 | `escape` | `reflective` | manual `~` token |
-| `short` | `long` | pages below 250 / 250 or more |
+| `short` | `long` | effective length (10.2) below 250 pages / 250 or more |
 | `familiar` | `new` | familiar = the book has a finished reading, or any of its authors has a finished reading of another book |
 
 ### 4.6 Capacity
@@ -350,8 +360,9 @@ Directives:
 | `rereads:` | `exclude`, `allow`, `quota N/M` | default `exclude` |
 | `weight:` | `NAME [xFACTOR] [DURATION]` | omitted values take the defaults in 4.3 |
 | `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` | `every N COND`: at least one COND book in every N consecutive positions |
-| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID` | only for `ordered` |
+| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID`, `series` | only for `ordered` |
 | `seed:` | any string | only for `drawn` |
+| `series:` | `gate`, `free` | default `gate` (10.4) |
 
 Filter conditions:
 
@@ -365,6 +376,8 @@ Filter conditions:
 | pages | `pages<300`, `pages>300` |
 | added before / after | `added<2024-01-01`, `added>2024-01-01` |
 | reread | `reread` |
+| series (10.4) | `series:sao`, `series` |
+| work in progress | `wip` |
 | member of a thematic list (section 8) | `list:wolves` |
 
 Note: language in filters uses `lang:` to avoid ambiguity with other two-letter words.
@@ -432,7 +445,7 @@ The mapping was checked against a real export (2026-12-02, 1665 rows, 23 columns
 | --- | --- | --- |
 | `Author` | Author | Main author only |
 | `Additional Authors` | ignored | Mostly translators and editors, not co-authors |
-| `Title` | Title | Series in parentheses stays in the title. Replace any ` \| ` with ` / ` |
+| `Title` | Title | A series suffix `(Name, #N)` becomes a `series:` token and is removed from the title (10.5). Replace any ` \| ` with ` / ` |
 | `ISBN13`, else `ISBN` | `isbn:` | Values arrive as `="9788822780775"`: strip `=` and quotes. Empty or `=""` means no ISBN |
 | `Number of Pages` | `Np` | |
 | `Original Publication Year` | `year:` | |
@@ -525,7 +538,7 @@ All functions are pure. `asOf` is always injectable, for tests.
 
 Lines written by the CLI or the PWA follow one canonical form:
 
-- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, language, year, status, via/loan, due, isbn, asin, tags, character.
+- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, words, language, year, series, wip, status, via/loan, due, isbn, asin, url, cover, tags, character.
 - Empty trailing segments are omitted.
 - Event lines: `OP DATE id tokens | note`.
 
@@ -553,6 +566,7 @@ Commands for v0.1:
 | `tsdku list ...` | thematic lists, see 8.7 |
 | `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
 | `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
+| `tsdku series`, `tsdku series show`, `tsdku series detect`, `finish --caught-up` | series and works in progress, see 10.6 |
 
 Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
 
@@ -815,13 +829,122 @@ Rules for the PWA:
 
 ---
 
-## 10. Out of scope for v0.1
+## 10. Series, words and web works
+
+Light novels, long series and fanfiction need no special "kind" of book: tags such as `#light-novel` or `#fanfic` are enough to group them. They need three things the notation did not have: **series order**, **length in words**, and **works still being published**.
+
+### 10.1 New tokens
+
+| Token | Example | Meaning |
+| --- | --- | --- |
+| Series | `series:sao/7` | The book is volume 7 of series `sao`. Regex `^series:[a-z0-9][a-z0-9-]{2,15}/\d+(\.\d{1,2})?$`. Decimals allowed for side volumes (`/7.5`). One series per book |
+| Series removal | `-series` | Only on `@` |
+| Words | `120000w` | Length in words. Regex `^\d+w$` |
+| Source URL | `url:https://archiveofourown.org/works/123` | Link to the work on the web. `http` or `https` |
+| URL removal | `-url` | Only on `@` |
+| Work in progress | `wip` | The work is still being published by its author |
+| WIP removal | `-wip` | Only on `@`: the author completed the work |
+
+All are valid on `+` and `@`, like the other attribute tokens. A malformed `series:` token is an unknown token (`W_UNKNOWN_TOKEN`), kept as raw text.
+
+Series ids follow the book id pattern and live in their own namespace, separate from book ids and list ids. One book has at most one series token; a new one replaces the old one. Two books with the same series id and number produce warning `W_SERIES_DUPLICATE` on the second `+` or `@`; both are kept.
+
+### 10.2 Effective length
+
+Wherever the spec uses pages (capacity and pace in 4.6, `short` / `long` in 4.5, the `pages<N` and `pages>N` filters, pages in statistics), the engine uses the **effective length** of a book:
+
+- its pages, when it has a page count;
+- otherwise `ceil(words / wordsPerPage)`, when it has a word count (`wordsPerPage` default 300, in the config object);
+- otherwise unknown, handled as before (median of the pool, or neutral).
+
+Statistics show pages as effective pages. `stats --json` also reports the sum of words for readings of books with a word count.
+
+### 10.3 Caught up
+
+A reader of a work in progress can reach the last published chapter and then wait. The `=` line takes a `caught-up` token for this:
+
+```
++ 2026-12-02 [wolfsong] Some Author | Some Story | 180000w en wip url:https://archiveofourown.org/works/123 #fanfic
+> 2026-12-02 wolfsong
+= 2026-12-20 wolfsong caught-up | chapter 34
+> 2027-02-10 wolfsong | chapters 35 to 41 are out
+= 2027-02-15 wolfsong caught-up | chapter 41
+@ 2027-06-01 wolfsong -wip | the author finished it
+> 2027-06-03 wolfsong
+= 2027-06-10 wolfsong *4.5
+```
+
+New book state `waiting`:
+
+| State | In the pool? | Entered by |
+| --- | --- | --- |
+| `waiting` | no | `= ... caught-up` |
+
+Transitions:
+
+| Event | From | Effect |
+| --- | --- | --- |
+| `= ... caught-up` | `reading` | closes the open reading with outcome `caught-up`; state `waiting`. A rating, if given, is kept on that reading |
+| `= ... caught-up` | any other state | error `E_INVALID_TRANSITION`, line ignored |
+| `>` | `waiting` | opens a new reading; this is a **continuation**, not a reread |
+| `x` | `waiting` | not allowed: warning `W_NO_OPEN_READING`, line ignored. To drop a waiting work, use `-` |
+| `-` (pause or removal) | `waiting` | allowed, as from `available` |
+| `@ ... -wip` | `waiting` | the work is complete: state becomes `available`, so the engine proposes finishing it |
+
+`caught-up` on a book without `wip`: warning `W_CAUGHT_UP_NOT_WIP`, applied anyway.
+
+Effect on derived data and statistics:
+
+- `Reading.outcome` gains the value `'caught-up'`.
+- A caught-up reading is not a finished reading: it does not count in `finishedCount`, in books or readings finished, in rereads, or in days to finish.
+- The final `=` without `caught-up` is the first finished reading of the book, so it is not a reread.
+- The list view (8.3) shows a `waiting` member as "reading" for progress.
+
+### 10.4 Series in the engine
+
+**Series gate** (new engine step, between Filters and Score in 4.1): a book with `series:S/N` is dropped from the candidates when another book in the file has `series:S/M` with `M < N` and is not in state `read` or `removed`. So only the lowest unread volume of each series is a candidate. If that volume is `wanted`, it is still proposed: the user learns that the next volume has to be obtained.
+
+- During queue construction (`season`, `path`), a book placed in the queue counts as read for the gate, so the next volume of the same series can follow it.
+- Recipe directive `series: gate` (default) or `series: free` (no gate).
+- New filter condition `series:ID`: the book belongs to series ID. `series` alone: the book belongs to any series. Membership is never missing data, as for `list:ID`.
+- New order key `order: series`: by series id, then volume number; books without a series go last, by id.
+- To keep two volumes of the same series apart in a queue, use the existing rule `sequence: no-consecutive series:ID`.
+
+### 10.5 Goodreads import
+
+- A title that ends with `(Series Name, #N)` or `(Series Name #N)` gets a `series:` token. The series part is removed from the title. N keeps its decimals.
+- The series id is derived from the series name like a book id (2.2): ASCII lowercase, non `[a-z0-9]` characters as `-`, stopwords removed, joined with `-`, cut at a word boundary within 16 characters. Two different series names with the same derived id get `-2`, `-3`.
+- Titles with `Vol. N`, `Vol N` or `Volume N` and no parentheses (common for light novels) are not tagged automatically. The summary lists them as doubtful, with the proposed series id and number. `--series-from-volume` applies those proposals.
+- Duplicate detection (6.5) already removes the series part before comparing titles; this does not change.
+
+### 10.6 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku series` | all series: id, number of volumes in the file, volumes read, next volume to read and its status |
+| `tsdku series show ID` | the volumes in order, with state, status and last reading |
+| `tsdku series detect [--dry-run] [--yes] [--from-volume]` | for books already in the file: propose `@` lines with `series:` tokens, using the title rules of 10.5 (the parenthesized form; with `--from-volume`, also the `Vol. N` forms). Confirmation one by one on a terminal; `--yes` accepts the parenthesized form only. The title itself is not changed |
+| `tsdku finish ID --caught-up` | append `= ... caught-up` |
+| `tsdku set ID wip` / `tsdku set ID -wip` | mark a work as in progress or complete |
+
+`series detect` exists because existing files were imported before series support.
+
+### 10.7 Out of scope
+
+- Display names for series: the series id is the only name for now (see open questions).
+- Chapter-level progress inside a reading.
+- Metadata lookup from fanfiction sites: AO3 and similar sites have no public API.
+
+---
+
+## 11. Out of scope for v0.1
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 
-## 11. Open questions
+## 12. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
+- [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?
