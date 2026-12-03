@@ -85,6 +85,7 @@ On `+` and `@` lines, tokens are separated by spaces, in any order. The token ty
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13, hyphens ignored, stored normalized |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, stored as is |
 | Cover | `cover:https://...` | Manual cover URL, `https` only (section 9.5) |
+| Format | `format:ebook` | `paper`, `ebook` or `audio` (section 12.1); removed with `-format` |
 | Tag | `#essay` | Free tag. Regex `^#[\p{L}\p{N}_-]+$` |
 | Mood | `~light`, `~cozy`, `~melancholic` | Free mood words (section 11) |
 | Tag removal | `-#essay` | Only on `@` |
@@ -460,7 +461,9 @@ The mapping was checked against a real export (2026-12-02, 1665 rows, 23 columns
 | `Read Count` | note `previous-reads:N` | Only when greater than 1, with N = Read Count minus 1 |
 | `Title`, then `ISBN13` prefix | language | Optional heuristic, on by default. A language marker in the title wins: `(Italian Edition)` gives `it`, `(English Edition)` `en`, likewise Spanish, French, German, Portuguese. Otherwise the ISBN prefix: `97888` gives `it`; `9780` and `9781` give `en`, except Amazon Publishing prefixes (`978-1-503`, `978-1-542`, `978-1-4778`, `978-1-61218`), which are used for books in many languages and give no language; else no language |
 
-Unused columns: `Book Id`, `Author l-f`, `Publisher`, `Binding`, `Year Published`, `Bookshelves with positions`, `Spoiler`, `Private Notes`.
+`Binding` gives `format:` (12.1).
+
+Unused columns: `Book Id`, `Author l-f`, `Publisher`, `Year Published`, `Bookshelves with positions`, `Spoiler`, `Private Notes`.
 
 ### 6.3 Exclusive shelves
 
@@ -491,7 +494,7 @@ Goodreads allows custom exclusive shelves. The mapping is configurable (a JSON o
 
 Before writing, the importer looks up each book in the existing file and inside the export itself:
 
-1. same normalized ISBN;
+1. same normalized ISBN, then same ASIN (12.2);
 2. otherwise same normalized author and title (lowercase, accents and punctuation removed, series in parentheses removed, whitespace collapsed).
 
 A book already in the file produces no new `+`. If Goodreads has readings the file lacks, the importer proposes only the missing `=` lines. If the export contains the same work in two editions (5 cases in the test export), the rows become one id with the readings of both. The final summary lists added, merged, skipped (including rows on skipped shelves) and doubtful rows.
@@ -570,6 +573,7 @@ Commands for v0.1:
 | `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
 | `tsdku series`, `tsdku series show`, `tsdku series detect`, `finish --caught-up` | series and works in progress, see 10.6 |
 | `tsdku moods`, `tsdku moods book`, `tsdku moods try` | mood vocabulary and rules, see 11.7 |
+| `tsdku import folder PATH`, `tsdku import csv FILE` | ebook folders and generic CSV, see 12.2 and 12.3 |
 
 Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
 
@@ -1071,14 +1075,107 @@ The mood factor, the prefer factor and the default pairs live in the config obje
 
 ---
 
-## 12. Out of scope for v0.1
+## 12. Ebook folders, generic CSV and formats
+
+Two more ways to add books, both local, plus a token for the format of a copy.
+
+- **Ebook folder import** reads metadata from files where they are. Nothing is copied or moved, and no library is created: the folder stays the archive, `tsundoku.txt` only records the books.
+- **Generic CSV import** accepts a simple table produced by any tool, so the Kindle library or any other list can come in without a dedicated, fragile integration.
+
+### 12.1 Format token
+
+| Token | Example | Meaning |
+| --- | --- | --- |
+| Format | `format:ebook` | Format of the copy: `paper`, `ebook` or `audio`. One value per book; a new one replaces the old |
+| Format removal | `-format` | Only on `@` |
+
+Valid on `+` and `@`. New filter condition `format:ebook` (also usable in `prefer:` / `avoid:`, so `--prefer "format:ebook"` works when traveling). A book with no format is neutral, as with other missing data.
+
+Goodreads import (6.2) now maps `Binding`: `Kindle Edition`, `ebook`, `Nook` and other names containing `edition` with `kindle` or `ebook` give `format:ebook`; names containing `audio` (`Audio CD`, `Audiobook`, `Audio Cassette`) give `format:audio`; `Paperback`, `Hardcover`, `Mass Market Paperback`, `Brossura` and other print bindings give `format:paper`; empty or `Unknown Binding` gives no format.
+
+### 12.2 Folder import
+
+```
+tsdku import folder PATH [--recursive] [--dry-run] [--yes] [--include-doubtful] [--count-words] [--status owned] [--date-from-mtime]
+```
+
+Supported files and what is read from each:
+
+| Type | Source of metadata | Fields |
+| --- | --- | --- |
+| EPUB (`.epub`) | the OPF package document inside the ZIP | title, creators, language, identifiers (ISBN when present), date, series (EPUB 3 `belongs-to-collection` with `group-position`, or Calibre `calibre:series` and `calibre:series_index`) |
+| PDF (`.pdf`) | the document information dictionary and the page tree | title, author, page count (exact, from the page tree) |
+| MOBI, AZW, AZW3 (`.mobi`, `.azw`, `.azw3`) | the MOBI and EXTH headers, which are not encrypted | title, author, ISBN, ASIN, language |
+| Any of the above | the file name, when metadata is missing | `Author - Title.ext`, also `Title - Author.ext` when the first part looks like a title |
+
+Kindle for PC: point the command at its content folder ("My Kindle Content"). A subfolder named like `B0XXXXXXXX_EBOK` gives the ASIN even when the header cannot be read. Newer Kindle files in the KFX format may not expose readable headers: they fall back to the folder name and the file name and are listed as doubtful. Verify the behavior on a real Kindle for PC folder before closing the milestone.
+
+DRM is never touched: only unencrypted headers and metadata are read.
+
+Rules:
+
+- Every imported book gets `format:ebook` and, by default, `owned` (change with `--status`).
+- Date of the `+`: the import date; with `--date-from-mtime`, the file's modification date.
+- Language: normalized to ISO 639-1 (`it-IT` and `ita` give `it`).
+- Series: from EPUB metadata when present, otherwise from the title rules of 10.5.
+- Words: with `--count-words`, EPUB text is counted (spine documents, tags stripped, words segmented with a Unicode-aware word segmenter so Japanese and Chinese text count correctly) and written as `Nw`. PDFs get the exact page count instead, always.
+- A book is **confident** when it has a title and an author from metadata (not from the file name). Otherwise it is **doubtful**.
+- On a terminal, each book is confirmed one by one. `--yes` writes confident books without asking. Doubtful books are listed in the summary and written only with `--include-doubtful`.
+- Duplicates: as in 6.5, now also by **ASIN**. Order of keys: ISBN, then ASIN, then normalized author and title. A file already imported produces nothing, so the command can be run again on the same folder.
+- The CLI remembers, in its cache folder, the files the user skipped, so a second run does not ask again (reset with `--forget-skipped`).
+
+### 12.3 Generic CSV import
+
+```
+tsdku import csv FILE [--map JSON] [--format ebook] [--status owned] [--dry-run] [--yes]
+```
+
+Columns are matched by header name, case-insensitive, with these aliases:
+
+| Field | Header aliases |
+| --- | --- |
+| Title (required) | `title` |
+| Author (required) | `author`, `authors` (several authors separated by `;` or ` & `) |
+| ISBN | `isbn`, `isbn13`, `isbn10` |
+| ASIN | `asin` |
+| Date added | `date`, `added`, `date added`, `purchase date`, `purchasedate`, `acquired` (formats `YYYY-MM-DD`, `YYYY/MM/DD`, and ISO date-times) |
+| Pages | `pages`, `page count` |
+| Language | `language`, `lang` |
+| Format | `format`, `binding` (mapped as in 12.1) |
+| Status | `status` (`owned`, `wanted`, `?`) |
+| Tags | `tags`, `shelves` (separated by `,` or `;`) |
+
+`--map` takes a JSON object from custom header names to these fields, for example `{"Nome": "title", "Autore": "author"}`. `--format` and `--status` set the value for rows that have none (defaults: no format, `owned`).
+
+A minimal Kindle CSV, as produced by common export scripts, imports with `--format ebook`:
+
+```
+ASIN,Title,Authors,PurchaseDate
+B000FBJCJQ,The Left Hand of Darkness,Ursula K. Le Guin,2021-03-14
+```
+
+Duplicates, ids, preview and summary work as in the Goodreads import (6.5, 6.6), with ASIN as an extra duplicate key. Rows without title or author are skipped and listed.
+
+### 12.4 Where the code lives
+
+File parsing (ZIP, OPF, PDF trailer and page tree, MOBI and EXTH headers) goes in a new package `packages/ebooks` (`@zeruhur/tsundoku-ebooks`). It works on bytes (`Uint8Array`) and file names, with no `fs` and no network, so it can also run in the PWA later. The CLI reads the files and passes the bytes. Small, well-known dependencies are acceptable here (for example a ZIP reader); avoid a full PDF renderer.
+
+### 12.5 Out of scope
+
+- Calibre libraries as a source (the folder import covers the files without creating a second archive).
+- Amazon's personal data export: to be specified only after a real export has been inspected.
+- Word counts for PDFs.
+
+---
+
+## 13. Out of scope for v0.1
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 
-## 13. Open questions
+## 14. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
 - [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?

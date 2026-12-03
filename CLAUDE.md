@@ -23,6 +23,7 @@ packages/
     src/
     test/
       fixtures/
+  ebooks/      # metadata from EPUB, PDF, MOBI/AZW files (bytes in, no fs, no network)
   metadata/    # providers (Open Library, Google Books), lookup, search, enrich, cover URLs; the only package with network access
   cli/         # `tsdku` binary, depends on core and metadata
 apps/
@@ -57,7 +58,7 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is implemented on branch `feat/pwa-read-only` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (PWA writing) starts when the owner says so.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats; SPEC 12) was added to the spec on 2026-12-03. Milestone 13 (PWA writing) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -105,7 +106,14 @@ Work in this order. Each milestone ends with passing tests and a short note in `
    - Update `docs/NOTATION.md` and `docs/CLI.md`.
    - Done when: there is a test per row of the tables in SPEC 11.2, every step of SPEC 11.3 has a test (manual wins, suppression, conflicting implications), the existing example files give the same `next` output as before with no `moods.txt`, and `examples/moods.txt` passes `check`.
 11. **PWA, read-only**: load the file from GitHub; show Next, Pile, Reading, Lists, Log, Stats (with charts from the stats JSON). Covers as in SPEC 9.5: lazy loading, at most 2 requests at a time, browser cache, remembered misses, credit line. Offline cache.
-12. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
+12. **Ebook folders, generic CSV and formats** (SPEC 12)
+   - `format:` token and `-format` in parser, writer and state; `format:` filter condition; Goodreads `Binding` mapping.
+   - New package `packages/ebooks` (`@zeruhur/tsundoku-ebooks`): EPUB (OPF, series from EPUB 3 and Calibre metadata, optional word count), PDF (info dictionary, page count), MOBI/AZW/AZW3 (MOBI and EXTH headers), file name fallback. Bytes in, metadata out; no `fs`, no network.
+   - ASIN as a duplicate key in every importer.
+   - CLI: `import folder` (confident and doubtful books, `--yes`, `--include-doubtful`, remembered skips), `import csv` with header aliases and `--map`.
+   - Update `docs/NOTATION.md` and `docs/CLI.md`.
+   - Done when: synthetic fixtures cover an EPUB 2 and an EPUB 3 with series, a PDF with and without metadata, a MOBI with EXTH, a file name fallback and a `B0XXXXXXXX_EBOK` folder; a second run on the same folder writes nothing; `import csv --format ebook` on the Kindle example in SPEC 12.3 writes the expected line. Before closing, the owner runs `import folder --dry-run` on a real Kindle for PC folder and on a real EPUB/PDF folder.
+13. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
 
 ## Test data and privacy
 
