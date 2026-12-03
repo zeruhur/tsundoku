@@ -29,8 +29,12 @@ export type DiagnosticCode =
   | 'E_RECIPE_SEQUENCE'
   | 'E_RECIPE_ORDER'
   | 'E_RECIPE_REREADS'
+  | 'E_RECIPE_SERIES'
   | 'E_DUPLICATE_RECIPE'
-  | 'W_RECIPE_IGNORED';
+  | 'W_RECIPE_IGNORED'
+  // series, words and works in progress (SPEC 10)
+  | 'W_SERIES_DUPLICATE'
+  | 'W_CAUGHT_UP_NOT_WIP';
 
 export interface Diagnostic {
   line: number;
@@ -60,6 +64,13 @@ export type Token =
   | { kind: 'character'; value: CharacterValue }
   | { kind: 'untag'; value: string }
   | { kind: 'uncharacter'; value: CharacterValue }
+  | { kind: 'words'; value: number }
+  | { kind: 'series'; id: string; number: number }
+  | { kind: 'unseries' }
+  | { kind: 'url'; value: string }
+  | { kind: 'unurl' }
+  | { kind: 'wip' }
+  | { kind: 'unwip' }
   | { kind: 'unknown'; raw: string };
 
 export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&';
@@ -99,6 +110,8 @@ export interface FinishEvent extends EventBase {
   date: string;
   id: string;
   rating?: number;
+  /** `caught-up` on a work in progress (SPEC 10.3). */
+  caughtUp?: boolean;
 }
 
 export interface AbandonEvent extends EventBase {
@@ -164,12 +177,12 @@ export interface ParseResult {
   diagnostics: Diagnostic[];
 }
 
-export type BookState = 'available' | 'reading' | 'read' | 'paused' | 'removed';
+export type BookState = 'available' | 'reading' | 'read' | 'paused' | 'removed' | 'waiting';
 
 export interface Reading {
   start: string | null;
   end: string | null;
-  outcome: 'open' | 'finished' | 'abandoned';
+  outcome: 'open' | 'finished' | 'abandoned' | 'caught-up';
   rating?: number;
   note?: string;
 }
@@ -186,6 +199,8 @@ export interface Book {
   title: string;
   addedOn: string | null;
   pages?: number;
+  /** Length in words (SPEC 10.1); used for effective length when `pages` is unknown. */
+  words?: number;
   language?: string;
   year?: number;
   status: Status;
@@ -196,6 +211,12 @@ export interface Book {
   asin?: string;
   /** Manual cover URL (`cover:` token, SPEC 9.5). */
   cover?: string;
+  /** Series membership (`series:ID/N` token, SPEC 10.1). */
+  series?: { id: string; number: number };
+  /** Link to the work on the web (`url:` token, SPEC 10.1). */
+  url?: string;
+  /** The work is still being published by its author (SPEC 10.1). */
+  wip: boolean;
   tags: string[];
   character: { weight?: 'light' | 'dense'; tone?: 'escape' | 'reflective' };
   unknownTokens: string[];

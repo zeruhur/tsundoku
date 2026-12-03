@@ -1,7 +1,8 @@
 import { parseCsvRecords } from '../csv.js';
 import { isValidDate } from '../dates.js';
-import { deriveId, ID_MAX, uniqueId } from '../ids.js';
+import { deriveId, deriveSeriesId, ID_MAX, uniqueId } from '../ids.js';
 import { RATING_RE } from '../parser.js';
+import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries } from '../series.js';
 import { finishedReadings } from '../state.js';
 import { isTag, normalizeIsbn } from '../tokens.js';
 import type { Event, State, Token } from '../types.js';
@@ -32,6 +33,8 @@ export interface GoodreadsOptions {
   shelves?: Record<string, ShelfAction>;
   /** Language from the ISBN prefix (default true). */
   languageFromIsbn?: boolean;
+  /** Apply series detection from "Vol. N" / "Volume N" titles too (SPEC 10.5). Off by default. */
+  seriesFromVolume?: boolean;
 }
 
 export interface ImportRowNote {
@@ -187,6 +190,8 @@ interface Target {
 export function importGoodreads(csv: string, existing: State, opts: GoodreadsOptions): ImportResult {
   const shelves: Record<string, ShelfAction> = { ...DEFAULT_SHELVES, ...(opts.shelves ?? {}) };
   const useLanguage = opts.languageFromIsbn ?? true;
+  const applyVolumeSeries = opts.seriesFromVolume ?? false;
+  const seriesId = createSeriesIdAssigner(existing.books.map((b) => b.series?.id).filter((id): id is string => id !== undefined));
   const { header, records } = parseCsvRecords(csv);
   const summary: ImportSummary = { rows: records.length, added: 0, merged: 0, skipped: 0, skippedByShelf: {}, doubtful: [], warnings: [], lines: 0 };
 
@@ -312,7 +317,26 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
     }
     for (const t of tags) tokens.push({ kind: 'tag', value: t });
 
-    out.push({ op: '+', line: 0, date: added ?? null, id, authors: [author], title, tokens });
+    // Series from the title (SPEC 10.5): the parenthesized form is always applied;
+    // "Vol. N" / "Volume N" is only proposed, unless seriesFromVolume is set.
+    let bookTitle = title;
+    const paren = detectParenSeries(title);
+    if (paren) {
+      bookTitle = paren.base;
+      tokens.push({ kind: 'series', id: seriesId(paren.name), number: paren.number });
+    } else {
+      const vol = detectVolumeSeries(title);
+      if (vol) {
+        if (applyVolumeSeries) {
+          bookTitle = vol.base;
+          tokens.push({ kind: 'series', id: seriesId(vol.name), number: vol.number });
+        } else {
+          doubt(`title suggests series "${deriveSeriesId(vol.name) ?? vol.name}" volume ${vol.number} (Vol. N form); use --series-from-volume to apply`);
+        }
+      }
+    }
+
+    out.push({ op: '+', line: 0, date: added ?? null, id, authors: [author], title: bookTitle, tokens });
     summary.added++;
 
     const target: Target = { id, finishedDates: new Set(), hasUndatedFinish: false };

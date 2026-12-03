@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { addDays, diffDays, yearOf, type Duration } from './dates.js';
 import { computePace } from './engine.js';
+import { effectiveLength } from './state.js';
 import { statsV2, type StatsV2 } from './stats2.js';
 import type { Book, State } from './types.js';
 
@@ -10,9 +11,11 @@ export interface YearStats {
   booksFinished: number;
   /** Every `=` in the year. */
   readingsFinished: number;
-  /** Sum of pages of every finished reading (readings of books without pages are not counted). */
+  /** Sum of effective pages of every finished reading (SPEC 10.2; readings of books without a known length are not counted). */
   pages: number;
   readingsWithoutPages: number;
+  /** Sum of words of readings of books with a word count (SPEC 10.2). */
+  words: number;
   /** Works abandoned at least once in the year. */
   booksAbandoned: number;
   /** Every `x` in the year. */
@@ -72,6 +75,7 @@ function summarize(books: Book[], inRange: (date: string) => boolean): Omit<Year
   let readingsAbandoned = 0;
   let pages = 0;
   let readingsWithoutPages = 0;
+  let words = 0;
   let booksFinished = 0;
   let booksAbandoned = 0;
   const allRatings: number[] = [];
@@ -84,8 +88,10 @@ function summarize(books: Book[], inRange: (date: string) => boolean): Omit<Year
     if (finished.length > 0) booksFinished++;
     if (abandoned.length > 0) booksAbandoned++;
     for (const r of finished) {
-      if (b.pages !== undefined) pages += b.pages;
+      const len = effectiveLength(b);
+      if (len !== undefined) pages += len;
       else readingsWithoutPages++;
+      if (b.words !== undefined) words += b.words;
       if (r.rating !== undefined) allRatings.push(r.rating);
     }
     const rated = finished.filter((r) => r.rating !== undefined);
@@ -96,6 +102,7 @@ function summarize(books: Book[], inRange: (date: string) => boolean): Omit<Year
     readingsFinished,
     pages,
     readingsWithoutPages,
+    words,
     booksAbandoned,
     readingsAbandoned,
     avgRatingBooks: mean(lastRatings),

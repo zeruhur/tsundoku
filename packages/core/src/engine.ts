@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { addDuration, compareDates, diffDays, durationInMonths, subtractDuration, type Duration } from './dates.js';
 import { rngFromSeed } from './prng.js';
 import { evalCondition, passesFilterLine, passesFilters, type Condition, type Recipe, type SequenceRule, type WeightSpec } from './recipes.js';
-import { finishedCount, isReread, lastFinished, lastRating } from './state.js';
+import { effectiveLength, finishedCount, isReread, lastFinished, lastRating } from './state.js';
 import type { Book, State } from './types.js';
 
 export const MOOD_TERMS = ['light', 'dense', 'escape', 'reflective', 'short', 'long', 'familiar', 'new'] as const;
@@ -87,15 +87,16 @@ function median(values: number[]): number | undefined {
   return s.length % 2 === 1 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
-/** Median page count of the pool (available books), used for books without pages. */
+/** Median effective length of the pool (available books), used for books without a length (SPEC 10.2). */
 export function poolMedianPages(state: State): number {
-  const pool = state.books.filter((b) => b.state === 'available' && b.pages !== undefined).map((b) => b.pages!);
+  const pool = state.books.filter((b) => b.state === 'available' && effectiveLength(b) !== undefined).map((b) => effectiveLength(b)!);
   return median(pool) ?? CONFIG.fallbackPages;
 }
 
 /**
- * Pages per month over the window ending at `asOf` (SPEC 4.6). Returns null when
- * the window has no finished reading with a page count.
+ * Pages per month over the window ending at `asOf` (SPEC 4.6). Uses effective
+ * length (SPEC 10.2). Returns null when the window has no finished reading
+ * with a known length.
  */
 export function computePace(state: State, window: Duration = CONFIG.defaultPaceWindow, asOf = state.asOf): number | null {
   const start = subtractDuration(asOf, window);
@@ -105,8 +106,9 @@ export function computePace(state: State, window: Duration = CONFIG.defaultPaceW
   for (const b of state.books) {
     for (const r of b.readings) {
       if (r.outcome !== 'finished' || r.end === null || r.end <= start || r.end > asOf) continue;
-      if (b.pages !== undefined) withPages++;
-      sum += b.pages ?? med;
+      const len = effectiveLength(b);
+      if (len !== undefined) withPages++;
+      sum += len ?? med;
     }
   }
   if (withPages === 0) return null;
@@ -190,8 +192,9 @@ export function moodMatch(term: MoodTerm, b: Book, ctx: Context): boolean | null
       return b.character.tone === undefined ? null : b.character.tone === term;
     case 'short':
     case 'long': {
-      if (b.pages === undefined) return null;
-      const isShort = b.pages < CONFIG.shortLongThreshold;
+      const len = effectiveLength(b);
+      if (len === undefined) return null;
+      const isShort = len < CONFIG.shortLongThreshold;
       return term === 'short' ? isShort : !isShort;
     }
     case 'familiar':
@@ -259,8 +262,21 @@ function orderCandidates(cands: Candidate[], recipe: Recipe, warnings: string[],
     }
     return out;
   }
+  if (order.key === 'series') {
+    // By series id, then volume number; books without a series go last, by id (SPEC 10.4).
+    return [...cands].sort((x, y) => {
+      const a = x.book.series;
+      const b = y.book.series;
+      if (a === undefined && b === undefined) return cmpStr(x.book.id, y.book.id);
+      if (a === undefined) return 1;
+      if (b === undefined) return -1;
+      if (a.id !== b.id) return cmpStr(a.id, b.id);
+      if (a.number !== b.number) return a.number - b.number;
+      return cmpStr(x.book.id, y.book.id);
+    });
+  }
   const key = (b: Book): string | number | undefined =>
-    order.key === 'year' ? b.year : order.key === 'pages' ? b.pages : (b.addedOn ?? undefined);
+    order.key === 'year' ? b.year : order.key === 'pages' ? effectiveLength(b) : (b.addedOn ?? undefined);
   return [...cands].sort((x, y) => {
     const a = key(x.book);
     const b = key(y.book);
@@ -348,28 +364,51 @@ function quotaRule(n: number, m: number): Rule {
 /**
  * Builds the queue one book at a time (SPEC 4.1 step 6). When no candidate
  * satisfies every active rule, the weakest one (the last declared still
- * active) is dropped for the rest of the queue.
+ * active) is dropped for the rest of the queue. `seriesOk` is a hard,
+ * never-dropped filter (the series gate, SPEC 10.4): a book placed in the
+ * queue counts as read for it, so it is recomputed every step.
  */
 function buildQueue(
   ordered: Candidate[],
   rules: Rule[],
   done: (queue: Candidate[]) => boolean,
+  seriesOk: (queue: Candidate[], c: Candidate) => boolean = () => true,
 ): { queue: Candidate[]; dropped: DroppedRule[] } {
   const remaining = [...ordered];
   const active = [...rules];
   const queue: Candidate[] = [];
   const dropped: DroppedRule[] = [];
   while (remaining.length > 0 && !done(queue)) {
+    const eligible = remaining.filter((c) => seriesOk(queue, c));
+    if (eligible.length === 0) break;
     let idx = -1;
     for (;;) {
-      idx = remaining.findIndex((c) => active.every((r) => r.ok(queue, c)));
+      idx = eligible.findIndex((c) => active.every((r) => r.ok(queue, c)));
       if (idx >= 0 || active.length === 0) break;
       const rule = active.pop()!;
       dropped.push({ rule: rule.text, position: queue.length + 1 });
     }
-    queue.push(remaining.splice(idx < 0 ? 0 : idx, 1)[0]!);
+    const chosen = eligible[idx < 0 ? 0 : idx]!;
+    queue.push(chosen);
+    remaining.splice(remaining.indexOf(chosen), 1);
   }
   return { queue, dropped };
+}
+
+/**
+ * The series gate (SPEC 10.4): a book is blocked when another book of the
+ * same series with a lower volume number exists in the file and is not
+ * `read` or `removed`. While building a queue (`season`, `path`), books
+ * already placed count as read; `next` offers alternatives, not a queue.
+ */
+function seriesGate(state: State, recipe: Recipe, kind: GenerateKind): (queue: Candidate[], c: Candidate) => boolean {
+  if (recipe.series === 'free') return () => true;
+  return (queue, c) => {
+    if (!c.book.series) return true;
+    const { id, number } = c.book.series;
+    const queuedIds = new Set(kind === 'next' ? [] : queue.map((x) => x.book.id));
+    return !state.books.some((b) => b.series?.id === id && b.series.number < number && b.state !== 'read' && b.state !== 'removed' && !queuedIds.has(b.id));
+  };
 }
 
 /** Books eligible for a list starter: every state except `removed` (SPEC 8.6). */
@@ -461,12 +500,12 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
           : { pagesPerMonth: CONFIG.defaultPace, source: 'default' };
     const target = pace.pagesPerMonth * (opts.months ?? 1);
     targetPages = target;
-    done = (q) => q.reduce((s, c) => s + (c.book.pages ?? median), 0) >= target;
+    done = (q) => q.reduce((s, c) => s + (effectiveLength(c.book) ?? median), 0) >= target;
   } else {
     done = () => false;
   }
 
-  const { queue, dropped } = buildQueue(ordered, rules, done);
+  const { queue, dropped } = buildQueue(ordered, rules, done, seriesGate(state, recipe, opts.kind));
 
   const result: GenerateResult = {
     kind: opts.kind,
@@ -475,7 +514,8 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
     asOf,
     queue: queue.map((c) => {
       const item: QueueItem = { id: c.book.id, title: c.book.title, author: c.book.author, score: round(c.score), factors: roundAll(c.factors), reread: c.reread };
-      if (c.book.pages !== undefined) item.pages = c.book.pages;
+      const len = effectiveLength(c.book);
+      if (len !== undefined) item.pages = len;
       return item;
     }),
     droppedRules: dropped,
@@ -485,7 +525,7 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
   if (pace) result.pace = { ...pace, pagesPerMonth: round(pace.pagesPerMonth) };
   if (targetPages !== undefined) {
     result.targetPages = round(targetPages);
-    result.totalPages = queue.reduce((s, c) => s + (c.book.pages ?? median), 0);
+    result.totalPages = queue.reduce((s, c) => s + (effectiveLength(c.book) ?? median), 0);
   }
   return result;
 }

@@ -22,3 +22,4 @@ export * from './stats.js';
 export * from './csv.js';
 export * from './import/goodreads.js';
 export * from './stats2.js';
+export * from './series.js';

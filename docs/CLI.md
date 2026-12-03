@@ -105,6 +105,7 @@ Tokens describe the book. The most common:
 | Token | Meaning |
 | --- | --- |
 | `320p` | pages |
+| `120000w` | length in words, for web works without pages; counted as 300 words a page |
 | `it`, `en` | language (ISO 639-1) |
 | `year:1969` | year of first publication |
 | `owned`, `wanted`, `?` | you have it, you want it, unknown |
@@ -114,6 +115,9 @@ Tokens describe the book. The most common:
 | `#essay` | tag |
 | `~light` `~dense` `~escape` `~reflective` | how it feels to read |
 | `cover:https://...` | a cover image of your choice |
+| `series:sao/7` | volume 7 of the series `sao` (decimals for side volumes: `sao/7.5`) |
+| `wip` | a work still being published |
+| `url:https://...` | where to read it on the web |
 
 In PowerShell, quote tokens that start with `#` or `@` (`"#scifi"`), or they are read as comments or special syntax.
 
@@ -128,7 +132,7 @@ $ tsdku set meditations "#stoicism" "~light"
 @ 2026-12-02 meditations #stoicism ~light
 ```
 
-Removals: `-#tag`, `-~dense`, `-cover`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
+Removals: `-#tag`, `-~dense`, `-cover`, `-series`, `-url`, `-wip`. They can be written as they are, without `--`: `tsdku set wolfsong -wip`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
 
 ## 5. Recording your reading
 
@@ -136,6 +140,7 @@ Removals: `-#tag`, `-~dense`, `-cover`. A new status replaces the old one: `tsdk
 | --- | --- | --- |
 | `tsdku start ID` | `> DATE ID` | you start a book (also a reread of a finished one) |
 | `tsdku finish ID [--rating N] [--note TEXT]` | `= DATE ID *N \| note` | you finish it; rating from 1 to 5, up to two decimals |
+| `tsdku finish ID --caught-up` | `= DATE ID caught-up` | you reached the last published chapter of a work in progress |
 | `tsdku abandon ID [--note TEXT]` | `x DATE ID \| note` | you give up; the book goes back to the pile |
 | `tsdku pause ID DURATION` | `- DATE ID pause:DURATION` | not now: out of the pile for `10d`, `2w`, `3m`, `1y`, then back by itself |
 | `tsdku remove ID` | `- DATE ID` | out of the pile until you bring it back |
@@ -147,6 +152,19 @@ $ tsdku finish guin-dispossesse --rating 4.5 --note "Anarres"
 ```
 
 All of them accept `--note TEXT` and `--date YYYY-MM-DD`. `finish` also works for a book you never started in the log: it records a finished reading with an unknown start.
+
+### Works in progress
+
+A fanfiction or a web novel that is still being published carries `wip`. When you reach the last published chapter, `finish --caught-up` closes the reading and the book waits: it is out of the pile, and lists count it as being read.
+
+```text
+$ tsdku finish wolfsong --caught-up --note "chapter 34"
+= 2026-12-20 wolfsong caught-up | chapter 34
+$ tsdku start wolfsong --note "chapters 35 to 41 are out"
+> 2027-02-10 wolfsong | chapters 35 to 41 are out
+```
+
+Starting it again is a continuation, not a reread. When the author completes the work, `tsdku set wolfsong -wip` puts a waiting book back in the pile, so it can be proposed; the next plain `finish` is its first finished reading. To drop a waiting work, use `remove` or `pause`. `--caught-up` on a book without `wip` is written with a warning.
 
 ## 6. What to read next
 
@@ -211,6 +229,25 @@ Without history, `tsdku` asks for a pace on a terminal; otherwise it uses 500 pa
 | `--mood TERM` | see above; repeatable |
 | `--seed TEXT` | repeat a random draw (recipes with `mode: drawn`) |
 
+### Series
+
+Books with `series:ID/N` are proposed in order: only the lowest volume of each series that you have not read (or removed) is a candidate, even when you still have to get it. In `season` and `path`, a volume placed in the queue lets the next one follow, so a season can hold volumes 2 and 3 in a row. `next` proposes one volume per series.
+
+```powershell
+tsdku series                       # every series: volumes, read, next volume and its status
+tsdku series show sao              # the volumes in order, with state and last reading
+tsdku series detect --dry-run      # series: tokens proposed from titles such as "(Sword Art Online, #7)"
+```
+
+```text
+$ tsdku series
+sao  4 volumes, 1 read, next: sao-2 (volume 2, available, owned)
+```
+
+`series detect` proposes one `@` line for each book without a series whose title ends with `(Series Name, #N)` or `(Series Name #N)`, and asks before writing each one (`y`, `n`, or `s` to skip the rest). `--from-volume` also uses titles with `Vol. N`, `Vol N` or `Volume N`. `--yes` writes without asking, but only the parenthesized form. The title is not changed. The series id is derived from the name like a book id.
+
+A recipe with `series: free` ignores the order. Filters `series` (any series) and `series:ID`, and `order: series` (by series, then volume) are in [Recipes](#7-recipes).
+
 ## 7. Recipes
 
 A recipe says which books to consider and how to order them. Recipes live in `recipes.txt`, one block per recipe:
@@ -242,8 +279,9 @@ order: year
 | `rereads:` | `exclude` (default), `allow`, `quota N/M`: at most N rereads in any M consecutive positions |
 | `weight:` | `NAME [xFACTOR] [DURATION]` |
 | `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` (at least one COND book in every N positions) |
-| `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID` (only with `mode: ordered`) |
+| `order:` | `year`, `added`, `pages`, `series`, `manual id1 id2 ...`, `list ID` (only with `mode: ordered`) |
 | `seed:` | a fixed seed for `mode: drawn` |
+| `series:` | `gate` (default: volumes in order, see [Series](#series)) or `free` |
 
 ### Filter conditions
 
@@ -258,8 +296,9 @@ order: year
 | date added | `added<2024-01-01`, `added>2024-01-01` |
 | reread | `reread` |
 | list member | `list:wolves` |
+| series | `series` (any series), `series:sao` |
 
-A book without the information a condition needs is **not excluded** by it: `pages<300` keeps books without a page count. List membership is the exception: a book that is not in the list never matches `list:ID`.
+A book without the information a condition needs is **not excluded** by it: `pages<300` keeps books without a page count. List and series membership are the exception: a book that is not in the list never matches `list:ID`. `pages<N` and `pages>N` use the word count (300 words a page) when a book has no page count.
 
 ### Weights
 
@@ -354,6 +393,8 @@ Statistics always separate **books** (distinct works) from **readings** (a rerea
 
 `--review YYYY` gives the year in review: books and readings, pages, average rating, the first and last book, the longest and shortest, authors read for the first time, languages, the highest rated books (4.5 or more) and the lists you completed.
 
+Pages are effective pages: a book with only a word count counts 300 words a page. When some finished books have a word count, `stats` also prints the words read.
+
 `--json` returns chart-ready data.
 
 ## 10. Checking the file
@@ -414,6 +455,7 @@ Good to know:
 - The language comes from the title ("(Italian Edition)") or from the ISBN prefix (`97888` Italian, `9780` and `9781` English); books without either have no language. Fill it later with `enrich`.
 - Goodreads does not export loans, characters or co-authors; set them with `tsdku set`.
 - Without a terminal, writing needs `--yes`.
+- A title that ends with `(Series Name, #N)` or `(Series Name #N)` becomes a `series:` token, and the series part is removed from the title. Titles with `Vol. N` or `Volume N` are listed as doubtful with the proposed series; `--series-from-volume` applies them. For books imported before, use `tsdku series detect`.
 
 ## 12. Book metadata: lookup, add by ISBN, enrich
 
@@ -521,6 +563,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `next`, `season DURATION`, `path` | [6](#6-what-to-read-next) |
 | `add`, `set` | [4](#4-adding-and-updating-books) |
 | `start`, `finish`, `abandon`, `pause`, `remove`, `back` | [5](#5-recording-your-reading) |
+| `series`, `series show ID`, `series detect` | [6](#series) |
 | `list ...` | [8](#8-thematic-lists) |
 | `stats` | [9](#9-statistics) |
 | `import goodreads FILE` | [11](#11-importing-from-goodreads) |

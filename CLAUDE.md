@@ -54,8 +54,8 @@ examples/
 
 ## Status
 
-- Milestones 1 to 8 are done and merged into `main` (2026-12-02). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 9 (series, words, works in progress) was added to the spec on 2026-12-02 and comes before the PWA; it starts when the owner says so.
+- Milestones 1 to 8 are done and merged into `main` (2026-12-02). Milestone 9 (series, words, works in progress) is implemented on branch `feat/series-words-wip` (2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
+- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. The PWA (milestones 10 and 11) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones

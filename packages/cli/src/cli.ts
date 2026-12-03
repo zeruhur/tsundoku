@@ -42,6 +42,7 @@ import { NetworkError, type FetchLike } from '@zeruhur/tsundoku-metadata';
 import { runImport } from './import.js';
 import { CONFIG_KEYS, defaultConfigPath, describeSecret, readConfig, writeConfig } from './config.js';
 import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage, googleBooksKey } from './meta.js';
+import { cmdSeries } from './series.js';
 
 export interface Io {
   stdout: (s: string) => void;
@@ -81,14 +82,19 @@ Commands:
   path --recipe NAME | --list ID         ordered list
   add "Author | Title" [tokens...] [--id ID] [--note TEXT]
   start ID [--note TEXT]
-  finish ID [--rating N] [--note TEXT]
+  finish ID [--rating N] [--note TEXT] [--caught-up]
   abandon ID [--note TEXT]
   pause ID DURATION [--note TEXT]
   remove ID [--note TEXT]
   back ID [--note TEXT]
   set ID tokens... [--note TEXT]
   stats [--year YYYY] [--month YYYY-MM] [--review YYYY]
-  import goodreads FILE [--dry-run] [--yes] [--shelves FILE]
+  import goodreads FILE [--dry-run] [--yes] [--shelves FILE] [--series-from-volume]
+
+Series:
+  series                                 all series, with the next volume to read
+  series show ID                         the volumes in order
+  series detect [--dry-run] [--yes] [--from-volume]   series: tokens from titles
 
 Metadata (Open Library, Google Books):
   lookup ISBN                            merged record and its sources
@@ -127,6 +133,8 @@ Global options:
 export function todayLocal(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+const REMOVAL_TOKEN_RE = /^-(#|~|(cover|series|url|wip)$)/;
 
 /** Lines that would be ignored with these warnings are refused instead of appended. */
 const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP', 'W_LIST_DUPLICATE', 'W_LIST_NOT_MEMBER']);
@@ -177,7 +185,13 @@ function warnIfErrors(ctx: Ctx, diagnostics: Diagnostic[], what: string): void {
 }
 
 export async function main(argv: string[], io: Io): Promise<number> {
-  const args = argv[0] === '--' ? argv.slice(1) : argv;
+  const raw = argv[0] === '--' ? argv.slice(1) : argv;
+  // Removal tokens (`-#tag`, `-~dense`, `-cover`, `-series`, `-url`, `-wip`) look
+  // like short options to parseArgs: pass them as positionals after `--`.
+  // Their order does not matter, since `@` tokens are written in canonical order.
+  const removals = raw.filter((a) => REMOVAL_TOKEN_RE.test(a));
+  const others = raw.filter((a) => !REMOVAL_TOKEN_RE.test(a));
+  const args = removals.length === 0 ? raw : others.includes('--') ? [...others, ...removals] : [...others, '--', ...removals];
   let parsed;
   try {
     parsed = parseArgs({
@@ -216,6 +230,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
         only: { type: 'string' },
         delay: { type: 'string' },
         'no-cache': { type: 'boolean' },
+        'caught-up': { type: 'boolean' },
+        'from-volume': { type: 'boolean' },
+        'series-from-volume': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -277,6 +294,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return cmdEvent(ctx, command, rest);
       case 'list':
         return cmdList(ctx, rest);
+      case 'series':
+        return await cmdSeries(ctx, rest);
       case 'stats':
         return cmdStats(ctx);
       case 'import':
@@ -481,7 +500,8 @@ function cmdEvent(ctx: Ctx, command: string, rest: string[]): number {
       noArgs();
       const rating = ctx.values.rating as string | undefined;
       if (rating !== undefined && !RATING_RE.test(`*${rating}`)) throw new CliError(`invalid rating "${rating}" (1 to 5, up to two decimals)`, 2);
-      text = formatLine({ op: '=', ...base, ...(rating !== undefined ? { rating: Number(rating) } : {}) });
+      const caughtUp = Boolean(ctx.values['caught-up']);
+      text = formatLine({ op: '=', ...base, ...(caughtUp ? { caughtUp } : {}), ...(rating !== undefined ? { rating: Number(rating) } : {}) });
       break;
     }
     case 'abandon':
@@ -545,6 +565,7 @@ function cmdStats(ctx: Ctx): number {
   }
   const t = s.totals;
   out(ctx, `total  ${String(t.booksFinished).padStart(5)}  ${String(t.readingsFinished).padStart(8)}  ${String(t.pages).padStart(5)}  ${`${t.booksAbandoned}/${t.readingsAbandoned}`.padStart(26)}  ${`${rating(t.avgRatingBooks)}/${rating(t.avgRatingReadings)}`.padStart(27)}`);
+  if (t.words > 0) out(ctx, `words read: ${t.words} (pages above are effective pages, ${CONFIG.wordsPerPage} words each when a book has no page count)`);
   out(ctx, '');
   out(ctx, `pace: ${s.pace === null ? 'no history' : `${s.pace} pages/month`} (window ${s.paceWindow.n}${s.paceWindow.unit})`);
   out(ctx, `pool: ${s.pool.available} available, mean time in pool ${s.pool.meanDaysInPool === null ? '-' : `${s.pool.meanDaysInPool} days`}`);
@@ -646,11 +667,12 @@ async function cmdConfig(ctx: Ctx, rest: string[]): Promise<number> {
   return 0;
 }
 
-function describeLastReading(b: Book): string {
+export function describeLastReading(b: Book): string {
   const r = b.readings[b.readings.length - 1];
   if (!r) return '-';
   if (r.outcome === 'open') return `reading since ${r.start}`;
   if (r.outcome === 'abandoned') return `abandoned ${r.end}`;
+  if (r.outcome === 'caught-up') return `caught up ${r.end}`;
   return `finished ${r.end ?? '?'}${r.rating !== undefined ? ` *${r.rating}` : ''}`;
 }
 

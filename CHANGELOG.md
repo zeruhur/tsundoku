@@ -115,6 +115,22 @@
 - `enrich` on a terminal offers each doubtful book's candidates, numbered with their record links: pick one to write its `@` line (only missing fields, language only from an edition), `n` for none, `s` to skip all doubtful books. Never with `--yes` or `--dry-run`. SPEC 9.4 updated.
 - Goodreads import language heuristic (SPEC 6.2 updated): a language marker in the title, such as "(Italian Edition)", wins over the ISBN prefix; Amazon Publishing prefixes (978-1-503, 978-1-542, 978-1-4778, 978-1-61218) give no language instead of `en`, since they are used for books in many languages.
 
+### Milestone 9: series, words and works in progress
+
+- Core tokens `series:ID/N` (decimals up to two places), `Nw`, `url:` (http or https), `wip`, and the removals `-series`, `-url`, `-wip` on `@`. Canonical order: pages, words, language, year, series, wip, status, via, due, isbn, asin, url, cover, tags, character, removals. `W_SERIES_DUPLICATE` on the second book with the same series id and number.
+- `= ... caught-up` (in either order with the rating), the `waiting` state and the `caught-up` reading outcome; `W_CAUGHT_UP_NOT_WIP`. `@ ... -wip` on a waiting book makes it `available`.
+- Effective length (`pages`, else `ceil(words / 300)`, `CONFIG.wordsPerPage`) in pace, season capacity, the median of the pool, mood `short`/`long`, `pages<N`/`pages>N`, `order: pages` and statistics. `stats` reports the words of finished readings (`words` in the per-year totals).
+- Engine: series gate after the filters, recipe directive `series: gate|free` (new code `E_RECIPE_SERIES` for other values), filters `series` and `series:ID`, `order: series`. The built-in `default` and `list` recipes use the gate.
+- Goodreads import: `(Name, #N)` and `(Name #N)` become `series:` tokens and leave the title; `Vol. N` forms are doubtful unless `--series-from-volume`. Series ids from `deriveSeriesId`, with `-2`, `-3` for different names with the same id.
+- CLI: `tsdku series`, `series show ID`, `series detect [--dry-run] [--yes] [--from-volume]`, `finish --caught-up`, `import goodreads --series-from-volume`.
+- Fix: removal tokens given to `tsdku set` (`-#tag`, `-~dense`, `-cover`, and the new `-series`, `-url`, `-wip`) were rejected as unknown options; they are now accepted as they are.
+- Interpretations:
+  - A volume placed in the queue counts as read for the gate in `season` and `path`, not in `next`: `next` proposes at most one volume per series.
+  - A series gate is a hard filter, like the recipe filters: it is never relaxed. If the lowest unread volume is filtered out by the recipe, the later volumes stay blocked.
+  - Duplicate detection and derived ids in the Goodreads import still use the full title with the series part.
+  - A derived series id that already exists in the file is reused (import and `series detect`), so later volumes join the series already there. Only two different names in the same run get `-2`, `-3`. `series detect` never changes titles.
+  - List progress counts `waiting` members as reading.
+
 ### Documentation and status
 
 - `docs/NOTATION.md`: the `tsundoku.txt` notation on its own (line structure, fields, events, tokens, lists, replay, diagnostics, canonical form, grammar, a verified complete example), for readers and for anyone writing a tool.

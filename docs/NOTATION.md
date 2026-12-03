@@ -158,10 +158,12 @@ At least one token. Only the attributes named by the tokens change; everything e
 ### `=` finish reading
 
 ```text
-= DATE id [*rating] [| note]
+= DATE id [caught-up] [*rating] [| note]
 ```
 
 If the book has an open reading, `=` closes it. Otherwise it records a finished reading with an unknown start date (useful for books read before you kept the log).
+
+With `caught-up`, the reader has reached the last published part of a work in progress and is waiting for more: the open reading closes with outcome `caught-up` and the book goes to the state `waiting` (see [Replay](#8-replay-and-derived-state)). `caught-up` needs an open reading. `caught-up` and the rating may appear in either order; canonical form puts `caught-up` first.
 
 ### `x` abandon a reading
 
@@ -192,26 +194,37 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 | Token | Example | Meaning |
 | --- | --- | --- |
 | Pages | `164p` | page count: digits followed by `p` |
+| Words | `120000w` | length in words: digits followed by `w` |
 | Language | `it`, `en` | ISO 639-1 code: exactly two lowercase letters |
 | Year | `year:1969` | year of first publication of the work; may be negative |
+| Series | `series:sao/7`, `series:sao/7.5` | volume 7 of series `sao`; the number may have up to two decimals for side volumes. The series id follows the book id pattern |
+| Work in progress | `wip` | the work is still being published by its author |
 | Status | `owned`, `wanted`, `?` | availability; see below |
 | Loan | `loan:library` | the book is on loan; free source after `loan:` |
 | Acquisition route | `via:library` | how you plan to get a `wanted` book; free value |
 | Due date | `due:2027-01-15` | due date of the current loan; an invalid date makes the line an error |
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13; hyphens and spaces are ignored, `x` becomes `X` |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, kept as written |
+| Source URL | `url:https://archiveofourown.org/works/123` | link to the work on the web; `http` or `https` |
 | Cover | `cover:https://example.org/c.jpg` | manual cover image; `https` only |
 | Tag | `#essay` | free tag: `#` followed by letters, digits, `_` or `-` in any script |
 | Character | `~light`, `~dense`, `~escape`, `~reflective` | how the book feels to read |
 | Tag removal | `-#essay` | only on `@` |
 | Character removal | `-~dense` | only on `@` |
 | Cover removal | `-cover` | only on `@` |
+| Series removal | `-series` | only on `@` |
+| URL removal | `-url` | only on `@` |
+| WIP removal | `-wip` | only on `@`: the author completed the work |
 
 **Status** has exactly one value: `owned`, `wanted`, `loan` (written `loan:SOURCE`) or `?` (unknown). A status token replaces the previous status. Leaving `wanted` clears `via:`; leaving `loan` clears the loan source and `due:`.
 
 **Character** has two independent axes: `light` / `dense` and `escape` / `reflective`. Setting one side of an axis replaces the other side; the other axis is untouched.
 
 **Tags** accumulate: `@ ... #new` adds a tag, `@ ... -#old` removes one.
+
+**Series**: a book belongs to at most one series; a new `series:` token replaces the old one. Series ids live in their own namespace, separate from book ids and list ids. Two books with the same series id and number produce a warning on the second `+` or `@`; both are kept. A malformed `series:` token is an unknown token.
+
+**Effective length**: tools that use page counts (for example to estimate reading time) use the pages when given, otherwise `ceil(words / 300)` when the word count is given, otherwise nothing.
 
 **Unknown tokens** (anything that matches no shape above, including removal tokens on a `+` line) produce a warning and are kept on the book as raw text, so that a later version of the notation can interpret them.
 
@@ -274,6 +287,7 @@ If two `+` lines declare the same id, the first one in the file wins; ids writte
 | `reading` | no | `>` |
 | `read` | no | `=` |
 | `paused` | no, until the end date | `-` with `pause:` |
+| `waiting` | no | `=` with `caught-up` |
 | `removed` | no | `-` without a duration |
 
 ### Transitions
@@ -282,22 +296,25 @@ If two `+` lines declare the same id, the first one in the file wins; ids writte
 | --- | --- | --- | --- |
 | `>` | any state except `reading` | opens a reading; from `read` it is a reread | warning, line ignored |
 | `=` | any state | closes the open reading as finished, or records a finished reading with unknown start | |
+| `=` with `caught-up` | `reading` | closes the open reading with outcome `caught-up`; `waiting` | error, line ignored |
 | `x` | `reading` | closes the open reading as abandoned; back to `available` | warning, line ignored |
-| `-` with `pause:` | `available`, `paused` | `paused` until date plus duration; a new pause replaces the end date | error, line ignored |
-| `-` without duration | `available`, `paused` | `removed` | error, line ignored |
+| `-` with `pause:` | `available`, `paused`, `waiting` | `paused` until date plus duration; a new pause replaces the end date | error, line ignored |
+| `-` without duration | `available`, `paused`, `waiting` | `removed` | error, line ignored |
 | `^` | `read`, `removed` | `available` | warning, line ignored |
-| `@` | any state | updates attributes | |
+| `@` | any state | updates attributes; `-wip` on a `waiting` book makes it `available` | |
 
 Several books may be `reading` at the same time.
+
+A `>` on a `waiting` book is a continuation of the work, not a reread. A caught-up reading is not a finished reading: the first `=` without `caught-up` is the first finished reading of the book.
 
 A pause ends on its own: when an event is applied, a pause whose end date is on or before that event's date is over; at the end of the replay, a pause whose end date is on or before the **reference date** is over. The reference date is the day the state is computed for, normally today.
 
 ### What a book carries
 
 - author (one or more), title, date added (or unknown);
-- the attributes from the tokens: pages, language, year, status with loan source, acquisition route and due date, ISBN, ASIN, cover, tags, character axes, unknown tokens;
+- the attributes from the tokens: pages, words, language, year, series and volume, work in progress, status with loan source, acquisition route and due date, ISBN, ASIN, source URL, cover, tags, character axes, unknown tokens;
 - the state, and the pause end date when paused;
-- the **readings**, each with a start date (unknown for an `=` without `>`), an end date (none while open), an outcome (`open`, `finished`, `abandoned`), the rating of the `=` line, and a note: the note of the closing line, or else the note of the `>` line;
+- the **readings**, each with a start date (unknown for an `=` without `>`), an end date (none while open), an outcome (`open`, `finished`, `abandoned`, `caught-up`), the rating of the `=` line, and a note: the note of the closing line, or else the note of the `>` line;
 - every note, with its date and line;
 - the lists it belongs to.
 
@@ -305,7 +322,7 @@ A book is a **reread candidate** when it is `available` and has at least one fin
 
 ### List progress
 
-For each list: **done** are members with at least one finished reading, at any date; **reading** are members in state `reading`; **to read** are the others, grouped by status, so you see what you still have to obtain. Progress is written `done / total`.
+For each list: **done** are members with at least one finished reading, at any date; **reading** are members in state `reading` or `waiting`; **to read** are the others, grouped by status, so you see what you still have to obtain. Progress is written `done / total`.
 
 ## 9. Diagnostics
 
@@ -318,7 +335,7 @@ A reader never stops at a bad line: it reports a diagnostic with the line number
 | `E_RATING` | error | rating malformed or out of range |
 | `E_UNKNOWN_ID` | error | the line names a book id with no `+`; on a list line, the whole line is ignored |
 | `E_DUPLICATE_ID` | error | second `+` with the same id, or a derived id that collides |
-| `E_INVALID_TRANSITION` | error | `-` on a book that is `reading`, `read` or `removed` |
+| `E_INVALID_TRANSITION` | error | `-` on a book that is `reading`, `read` or `removed`; `=` with `caught-up` on a book that is not `reading` |
 | `E_UNKNOWN_LIST` | error | list event for a list with no create line |
 | `E_DUPLICATE_LIST` | error | second create line with the same list id |
 | `W_ALREADY_READING` | warning | `>` on a book already being read; ignored |
@@ -329,6 +346,8 @@ A reader never stops at a bad line: it reports a diagnostic with the line number
 | `W_LIST_DUPLICATE` | warning | `&... +` with a book already in the list; that id is skipped |
 | `W_LIST_NOT_MEMBER` | warning | `&... -` or `&... =` with a book not in the list; that id is skipped |
 | `W_LIST_ARCHIVED` | warning | member operation on an archived list; applied |
+| `W_SERIES_DUPLICATE` | warning | a second book with the same series id and number; applied |
+| `W_CAUGHT_UP_NOT_WIP` | warning | `caught-up` on a book without `wip`; applied |
 
 Diagnostics are reported as:
 
@@ -342,7 +361,7 @@ The suggestion names the closest existing id when its edit distance is 2 or less
 
 Hand-written lines may use any of the forms above. Tools that write lines use one canonical form, so that files stay uniform:
 
-- `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, language, year, status (or `loan:`), `via:`, `due:`, `isbn:`, `asin:`, `cover:`, tags, character, then removals and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
+- `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, words, language, year, `series:`, `wip`, status (or `loan:`), `via:`, `due:`, `isbn:`, `asin:`, `url:`, `cover:`, tags, character, then removals (`-#`, `-~`, `-cover`, `-series`, `-wip`, `-url`) and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
 - `OP DATE id tokens | note` for the other book events; ratings without trailing zeros (`*4`, `*3.5`).
 - `& DATE [list-id] Title | note` and `& DATE list-id SUBOP ids | note` for lists.
 
@@ -361,7 +380,7 @@ event       = add | update | start | finish | abandon | remove | back | list
 add         = "+" [ SP date ] [ SP "[" id "]" ] SP authors SEP title [ SEP [ tokens ] [ SEP note ] ]
 update      = "@" SP date SP id SP tokens [ SEP note ]
 start       = ">" SP date SP id [ SEP note ]
-finish      = "=" SP date SP id [ SP rating ] [ SEP note ]
+finish      = "=" SP date SP id [ SP "caught-up" ] [ SP rating ] [ SEP note ]
 abandon     = "x" SP date SP id [ SEP note ]
 remove      = "-" SP date SP id [ SP "pause:" duration ] [ SEP note ]
 back        = "^" SP date SP id [ SEP note ]

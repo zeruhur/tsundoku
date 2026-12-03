@@ -1,3 +1,4 @@
+import { CONFIG } from './config.js';
 import { addDuration, compareDates } from './dates.js';
 import { suggestId } from './ids.js';
 import type { AddEvent, Book, Diagnostic, Event, ListEvent, ParseResult, ReadingList, State, Token } from './types.js';
@@ -9,6 +10,7 @@ function newBook(e: AddEvent): Book {
     title: e.title,
     addedOn: e.date,
     status: 'unknown',
+    wip: false,
     tags: [],
     character: {},
     unknownTokens: [],
@@ -27,6 +29,27 @@ export function applyTokens(book: Book, tokens: Token[]): boolean {
     switch (t.kind) {
       case 'pages':
         book.pages = t.value;
+        break;
+      case 'words':
+        book.words = t.value;
+        break;
+      case 'series':
+        book.series = { id: t.id, number: t.number };
+        break;
+      case 'unseries':
+        delete book.series;
+        break;
+      case 'url':
+        book.url = t.value;
+        break;
+      case 'unurl':
+        delete book.url;
+        break;
+      case 'wip':
+        book.wip = true;
+        break;
+      case 'unwip':
+        book.wip = false;
         break;
       case 'language':
         book.language = t.value;
@@ -119,6 +142,19 @@ export function derive(parsed: ParseResult, asOf: string): State {
   };
   const warn = (line: number, code: Diagnostic['code'], message: string) => diagnostics.push({ line, level: 'warning', code, message });
 
+  // Series duplicates (SPEC 10.1): warns on the second `+` or `@` that claims
+  // a series id and volume number another book already holds.
+  const seriesOwner = new Map<string, string>();
+  const checkSeriesDuplicate = (book: Book, line: number) => {
+    if (!book.series) return;
+    const key = `${book.series.id}/${book.series.number}`;
+    const owner = seriesOwner.get(key);
+    if (owner !== undefined && owner !== book.id) {
+      warn(line, 'W_SERIES_DUPLICATE', `"${book.id}" and "${owner}" are both series "${book.series.id}" volume ${book.series.number}`);
+    }
+    seriesOwner.set(key, book.id);
+  };
+
   // 1. Id table from `+` lines. Explicit ids win over derived ones.
   const adds = parsed.events.filter((e): e is AddEvent => e.op === '+');
   const byId = new Map<string, AddEvent>();
@@ -141,6 +177,7 @@ export function derive(parsed: ParseResult, asOf: string): State {
   for (const e of valid) {
     const b = newBook(e);
     if (applyTokens(b, e.tokens)) dueLine.set(b.id, e.line);
+    checkSeriesDuplicate(b, e.line);
     if (e.note !== undefined) b.notes.push({ date: e.date, line: e.line, text: e.note });
     books.set(b.id, b);
   }
@@ -205,10 +242,15 @@ export function derive(parsed: ParseResult, asOf: string): State {
       if (e.note !== undefined) book.notes.push({ date: e.date, line: e.line, text: e.note });
     };
     switch (e.op) {
-      case '@':
+      case '@': {
+        const hadWip = book.wip;
         if (applyTokens(book, e.tokens)) dueLine.set(book.id, e.line);
+        checkSeriesDuplicate(book, e.line);
+        // SPEC 10.3: `-wip` on a `waiting` book means the work is complete.
+        if (book.state === 'waiting' && hadWip && !book.wip) book.state = 'available';
         addNote();
         break;
+      }
       case '>':
         if (book.state === 'reading') {
           warn(e.line, 'W_ALREADY_READING', `"${book.id}" is already being read`);
@@ -220,6 +262,22 @@ export function derive(parsed: ParseResult, asOf: string): State {
         addNote();
         break;
       case '=': {
+        if (e.caughtUp) {
+          const open = book.state === 'reading' ? openReading(book) : undefined;
+          if (!open) {
+            err(e.line, 'E_INVALID_TRANSITION', `cannot mark "${book.id}" caught-up while it is ${book.state}`);
+            break;
+          }
+          if (!book.wip) warn(e.line, 'W_CAUGHT_UP_NOT_WIP', `"${book.id}" is marked caught-up but is not "wip"`);
+          open.end = e.date;
+          open.outcome = 'caught-up';
+          if (e.rating !== undefined) open.rating = e.rating;
+          if (e.note !== undefined) open.note = e.note;
+          book.state = 'waiting';
+          delete book.pausedUntil;
+          addNote();
+          break;
+        }
         const open = book.state === 'reading' ? openReading(book) : undefined;
         const r = open ?? { start: null, end: null, outcome: 'open' as const };
         r.end = e.date;
@@ -246,7 +304,7 @@ export function derive(parsed: ParseResult, asOf: string): State {
         break;
       }
       case '-':
-        if (book.state !== 'available' && book.state !== 'paused') {
+        if (book.state !== 'available' && book.state !== 'paused' && book.state !== 'waiting') {
           err(e.line, 'E_INVALID_TRANSITION', `cannot ${e.pause ? 'pause' : 'remove'} "${book.id}" while it is ${book.state}`);
           break;
         }
@@ -346,7 +404,7 @@ export interface ListProgress {
   total: number;
   /** Members with at least one finished reading, at any date. */
   done: string[];
-  /** Members in state `reading` (and not done). */
+  /** Members in state `reading` or `waiting` (and not done). */
   reading: string[];
   /** All other members, by status. */
   toRead: Record<Book['status'], string[]>;
@@ -360,7 +418,8 @@ export function progress(list: ReadingList, state: State): ListProgress {
     const b = state.books.find((x) => x.id === id);
     if (!b) continue;
     if (finishedCount(b) >= 1) p.done.push(id);
-    else if (b.state === 'reading') p.reading.push(id);
+    // A `waiting` work in progress shows as reading (SPEC 10.3).
+    else if (b.state === 'reading' || b.state === 'waiting') p.reading.push(id);
     else p.toRead[b.status].push(id);
   }
   p.label = `${p.done.length} / ${p.total}`;
@@ -398,6 +457,16 @@ export function lastRating(b: Book): number | undefined {
 
 export function isReread(b: Book): boolean {
   return b.state === 'available' && finishedCount(b) >= 1;
+}
+
+/**
+ * Effective length in pages (SPEC 10.2): the page count when known, else
+ * words converted at `wordsPerPage`, else unknown.
+ */
+export function effectiveLength(b: Book): number | undefined {
+  if (b.pages !== undefined) return b.pages;
+  if (b.words !== undefined) return Math.ceil(b.words / CONFIG.wordsPerPage);
+  return undefined;
 }
 
 export function findBook(state: State, id: string): Book | undefined {
