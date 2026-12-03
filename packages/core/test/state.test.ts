@@ -46,7 +46,7 @@ describe('example files', () => {
     ]);
     expect(book(s, 'kokoro').addedOn).toBeNull();
     expect(book(s, 'pratchett-good').author).toEqual(['Pratchett', 'Gaiman']);
-    expect(book(s, 'citinv').character).toEqual({ weight: 'light', tone: 'reflective' });
+    expect(book(s, 'citinv').moods).toEqual(['light', 'reflective']);
   });
 
   it('gives the same state when the lines are shuffled', () => {
@@ -156,7 +156,7 @@ describe('transition table (SPEC 3.3)', () => {
   });
   it('@ updates attributes in any state', () => {
     const s = run(['> 2026-02-01 abc', '@ 2026-02-02 abc 200p #x ~dense', '@ 2026-02-03 abc -#x ~light owned']);
-    expect(book(s)).toMatchObject({ state: 'reading', pages: 200, tags: [], character: { weight: 'light' }, status: 'owned' });
+    expect(book(s)).toMatchObject({ state: 'reading', pages: 200, tags: [], moods: ['light'], status: 'owned' });
   });
 });
 

@@ -208,9 +208,9 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 | Source URL | `url:https://archiveofourown.org/works/123` | link to the work on the web; `http` or `https` |
 | Cover | `cover:https://example.org/c.jpg` | manual cover image; `https` only |
 | Tag | `#essay` | free tag: `#` followed by letters, digits, `_` or `-` in any script |
-| Character | `~light`, `~dense`, `~escape`, `~reflective` | how the book feels to read |
+| Mood | `~light`, `~cozy`, `~slow-burn` | how the book feels to read: `~` followed by lowercase letters (any script), digits and `-`, starting with a letter or digit |
 | Tag removal | `-#essay` | only on `@` |
-| Character removal | `-~dense` | only on `@` |
+| Mood removal | `-~dense` | only on `@`; also suppresses the mood (see below) |
 | Cover removal | `-cover` | only on `@` |
 | Series removal | `-series` | only on `@` |
 | URL removal | `-url` | only on `@` |
@@ -218,7 +218,17 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 
 **Status** has exactly one value: `owned`, `wanted`, `loan` (written `loan:SOURCE`) or `?` (unknown). A status token replaces the previous status. Leaving `wanted` clears `via:`; leaving `loan` clears the loan source and `due:`.
 
-**Character** has two independent axes: `light` / `dense` and `escape` / `reflective`. Setting one side of an axis replaces the other side; the other axis is untouched.
+**Moods** are free words: a book may have any number of them. They say how a book reads, while tags say what it is. Their meaning lives in an optional `moods.txt` file next to `tsundoku.txt`, which a reader of this notation may ignore:
+
+- **Pairs of opposites** (`pair: cozy tense`): setting one side removes the other. Without `moods.txt` the pairs are `light` / `dense` and `escape` / `reflective`.
+- **Implication rules** (`#philosophy => ~reflective ~dense`): books matching the conditions get these moods as well. A mood set on the book by hand always wins over an implied opposite, and two implied opposites cancel out.
+- **Presets**: named combinations used when asking for a reading list.
+
+`-~word` on `@` removes a mood set by hand and also **suppresses** it, so that no implication rule can give it back to that book. A later `~word` on the same book lifts the suppression.
+
+`~short`, `~long`, `~familiar` and `~new` are reserved: tools compute them from the book's length and your history. They produce a warning and are ignored.
+
+The format of `moods.txt` is in [SPEC.md, section 11](SPEC.md#11-moods).
 
 **Tags** accumulate: `@ ... #new` adds a tag, `@ ... -#old` removes one.
 
@@ -312,7 +322,7 @@ A pause ends on its own: when an event is applied, a pause whose end date is on 
 ### What a book carries
 
 - author (one or more), title, date added (or unknown);
-- the attributes from the tokens: pages, words, language, year, series and volume, work in progress, status with loan source, acquisition route and due date, ISBN, ASIN, source URL, cover, tags, character axes, unknown tokens;
+- the attributes from the tokens: pages, words, language, year, series and volume, work in progress, status with loan source, acquisition route and due date, ISBN, ASIN, source URL, cover, tags, moods and suppressed moods, unknown tokens;
 - the state, and the pause end date when paused;
 - the **readings**, each with a start date (unknown for an `=` without `>`), an end date (none while open), an outcome (`open`, `finished`, `abandoned`, `caught-up`), the rating of the `=` line, and a note: the note of the closing line, or else the note of the `>` line;
 - every note, with its date and line;
@@ -348,6 +358,7 @@ A reader never stops at a bad line: it reports a diagnostic with the line number
 | `W_LIST_ARCHIVED` | warning | member operation on an archived list; applied |
 | `W_SERIES_DUPLICATE` | warning | a second book with the same series id and number; applied |
 | `W_CAUGHT_UP_NOT_WIP` | warning | `caught-up` on a book without `wip`; applied |
+| `W_RESERVED_MOOD` | warning | `~short`, `~long`, `~familiar` or `~new` (and their removals): derived terms, not moods; the token is ignored |
 
 Diagnostics are reported as:
 
@@ -361,7 +372,7 @@ The suggestion names the closest existing id when its edit distance is 2 or less
 
 Hand-written lines may use any of the forms above. Tools that write lines use one canonical form, so that files stay uniform:
 
-- `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, words, language, year, `series:`, `wip`, status (or `loan:`), `via:`, `due:`, `isbn:`, `asin:`, `url:`, `cover:`, tags, character, then removals (`-#`, `-~`, `-cover`, `-series`, `-wip`, `-url`) and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
+- `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, words, language, year, `series:`, `wip`, status (or `loan:`), `via:`, `due:`, `isbn:`, `asin:`, `url:`, `cover:`, tags, moods, then removals (`-#`, `-~`, `-cover`, `-series`, `-wip`, `-url`) and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
 - `OP DATE id tokens | note` for the other book events; ratings without trailing zeros (`*4`, `*3.5`).
 - `& DATE [list-id] Title | note` and `& DATE list-id SUBOP ids | note` for lists.
 

@@ -56,7 +56,7 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 10 (moods) was added to the spec on 2026-12-03 and comes before the PWA. The PWA (milestones 11 and 12) starts when the owner says so.
+- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 10 (moods, SPEC 11) is implemented on branch `feat/moods` (2026-12-03). The PWA (milestones 11 and 12) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones

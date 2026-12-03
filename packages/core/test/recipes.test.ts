@@ -67,7 +67,7 @@ seed: hello world`);
     expect(codes('[rec]\nmode: weighted\nweight: speed')).toEqual([[3, 'E_RECIPE_WEIGHT']]);
     expect(codes('[rec]\nmode: weighted\nweight: age y2')).toEqual([[3, 'E_RECIPE_WEIGHT']]);
     expect(codes('[rec]\nmode: weighted\nfilter: pages=3')).toEqual([[3, 'E_RECIPE_CONDITION']]);
-    expect(codes('[rec]\nmode: weighted\nfilter: ~heavy')).toEqual([[3, 'E_RECIPE_CONDITION']]);
+    expect(codes('[rec]\nmode: weighted\nfilter: ~short')).toEqual([[3, 'E_RECIPE_CONDITION']]);
     expect(codes('[rec]\nmode: weighted\nsequence: alternate mood')).toEqual([[3, 'E_RECIPE_SEQUENCE']]);
     expect(codes('[rec]\nmode: ordered\norder: color')).toEqual([[3, 'E_RECIPE_ORDER']]);
     expect(codes('[rec]\nmode: weighted\nrereads: quota 5/2')).toEqual([[3, 'E_RECIPE_REREADS']]);

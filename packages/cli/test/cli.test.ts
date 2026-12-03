@@ -133,7 +133,7 @@ describe('write commands', () => {
   });
 
   it('rejects bad arguments with exit code 2', async () => {
-    for (const args of [['finish', 'kokoro', '--rating', '6'], ['pause', 'kokoro'], ['add', 'no title'], ['start'], ['season'], ['path'], ['next', '--mood', 'sleepy'], ['next', '--bogus']]) {
+    for (const args of [['finish', 'kokoro', '--rating', '6'], ['pause', 'kokoro'], ['add', 'no title'], ['start'], ['season'], ['path'], ['next', '--mood', 'Sleepy'], ['next', '--mood', '#scifi'], ['next', '--prefer', 'pages=3'], ['next', '--bogus']]) {
       expect((await run(args)).code).toBe(2);
     }
   });
@@ -461,5 +461,114 @@ describe('series, words and works in progress (SPEC 10.6)', () => {
     expect(plain.stdout).toContain('Overlord, Vol. 3 | ?');
     const applied = await run(['import', 'goodreads', csv, '--dry-run', '--series-from-volume']);
     expect(applied.stdout).toContain('Kugane Maruyama | Overlord | series:overlord/3 ?');
+  });
+});
+
+describe('moods (SPEC 11.7)', () => {
+  const MOODS = ['pair: light dense', 'pair: cozy tense', '#fantasy => ~cozy ~immersive', '#horror => ~tense', '[evening]', 'prefer: ~cozy short', 'avoid: ~dense'];
+  const BOOKS = [
+    '+ 2026-01-01 [elf] A | Elves | 100p owned #fantasy',
+    '+ 2026-01-02 [ghost] B | Ghosts | 300p owned #horror ~dense',
+    '+ 2026-01-03 [both] C | Both | 200p owned #fantasy #horror',
+    '+ 2026-01-04 [mine] D | Mine | 200p owned #fantasy ~tense',
+  ];
+  const write = (books: string[], moods?: string[]) => {
+    writeFileSync(join(dir, 'tsundoku.txt'), books.join('\n') + '\n');
+    if (moods) writeFileSync(join(dir, 'moods.txt'), moods.join('\n') + '\n');
+  };
+
+  it('moods lists the vocabulary with manual and implied counts, pairs and presets', async () => {
+    write(BOOKS, MOODS);
+    const r = await run(['moods']);
+    expect(r.code).toBe(0);
+    expect(r.stdout.split('\n')).toEqual([
+      '~cozy       0 manual, 1 implied  (opposite ~tense)',
+      '~dense      1 manual, 0 implied  (opposite ~light)',
+      '~immersive  0 manual, 3 implied',
+      '~light      0 manual, 0 implied  (opposite ~dense)',
+      '~tense      1 manual, 1 implied  (opposite ~cozy)',
+      'pairs: light/dense, cozy/tense',
+      'rules: 2',
+      'presets:',
+      '  evening  prefer ~cozy short; avoid ~dense',
+      '',
+    ]);
+  });
+  it('moods book shows each effective mood with its source and the dropped ones', async () => {
+    write([...BOOKS, '@ 2026-02-01 elf -~immersive'], MOODS);
+    expect((await run(['moods', 'book', 'mine'])).stdout.split('\n')).toEqual([
+      'mine  D | Mine',
+      '~tense  manual',
+      '~immersive  implied by rule at line 3 (#fantasy)',
+      '~cozy  dropped: the manual ~tense wins (rule at line 3 (#fantasy))',
+      '',
+    ]);
+    expect((await run(['moods', 'book', 'both'])).stdout).toContain('~cozy  dropped: its opposite is implied too, so the book is neutral (rule at line 3 (#fantasy))');
+    expect((await run(['moods', 'book', 'elf'])).stdout).toContain('~immersive  suppressed (rule at line 3 (#fantasy))');
+    expect((await run(['moods', 'book', 'nope'])).code).toBe(1);
+  });
+  it('moods try reports the books a new rule would touch, without writing', async () => {
+    write(BOOKS, MOODS);
+    const before = file();
+    const r = await run(['moods', 'try', '#horror => ~dark ~cozy']);
+    expect(r.code).toBe(0);
+    expect(r.stdout.split('\n')).toEqual(['rule: #horror => ~dark ~cozy', 'matches 2 books, changes 2', '  ghost  gains ~dark, loses ~tense', '  both  gains ~dark', '']);
+    expect(file()).toBe(before);
+    expect((await run(['moods', 'try', '~light => ~cozy'])).code).toBe(2);
+  });
+  it('check validates moods.txt, with the file name before each line', async () => {
+    write(BOOKS, [...MOODS, 'pair: cozy grim', '#fantasy => ~tense', '[evening]']);
+    const r = await run(['check']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('moods.txt: line 8: error E_MOODS_PAIR');
+    expect(r.stdout).toContain('moods.txt: line 9: warning W_IMPLIED_CONFLICT');
+    expect(r.stdout).toContain('moods.txt: line 10: error E_DUPLICATE_PRESET');
+    expect(JSON.parse((await run(['check', '--json'])).stdout).moods.diagnostics.map((d: { code: string }) => d.code)).toEqual([
+      // line 4: #fantasy and #horror give "both" cozy and tense.
+      'W_IMPLIED_CONFLICT',
+      'E_MOODS_PAIR',
+      'W_IMPLIED_CONFLICT',
+      'E_DUPLICATE_PRESET',
+    ]);
+  });
+  it('the example moods.txt passes check on the example file', async () => {
+    copyFileSync(join(root, 'examples/moods.txt'), join(dir, 'moods.txt'));
+    const r = await run(['check']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('8 books, 1 list, 0 errors, 0 warnings\n');
+  });
+  it('--moods PATH reads another file, and a missing explicit file is an error', async () => {
+    write(BOOKS);
+    writeFileSync(join(dir, 'other.txt'), MOODS.join('\n'));
+    expect((await run(['moods', 'book', 'elf', '--moods', 'other.txt'])).stdout).toContain('~cozy  implied by rule at line 3');
+    expect((await run(['moods', 'book', 'elf'])).stdout).toBe('elf  A | Elves\nno moods\n');
+    expect((await run(['moods', '--moods', 'missing.txt'])).code).toBe(1);
+  });
+  it('next takes a preset, mood words, --prefer and --avoid', async () => {
+    write(BOOKS, MOODS);
+    const q = JSON.parse((await run(['next', '--mood', 'evening', '--json'])).stdout).queue;
+    expect(q.map((x: { id: string; score: number }) => [x.id, x.score])).toEqual([
+      // elf: ~cozy and short; both and mine: short (200 pages). ghost (~dense) is avoided.
+      ['elf', 4],
+      ['both', 2],
+      ['mine', 2],
+    ]);
+    const p = JSON.parse((await run(['path', '--recipe', 'default', '--prefer', '#horror', '--avoid', '~dense', '--json'])).stdout).queue;
+    expect(p.map((x: { id: string; score: number }) => [x.id, x.score])).toEqual([
+      ['both', 2],
+      ['elf', 1],
+      ['ghost', 1],
+      ['mine', 1],
+    ]);
+  });
+  it('set writes and removes moods; a reserved mood is refused', async () => {
+    write(BOOKS, MOODS);
+    expect((await run(['set', 'elf', '-~cozy', '~quiet'])).code).toBe(0);
+    expect(lastLine()).toBe('@ 2026-12-02 elf ~quiet -~cozy');
+    expect((await run(['moods', 'book', 'elf'])).stdout).toContain('~cozy  suppressed');
+    const r = await run(['set', 'elf', '~short']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('W_RESERVED_MOOD');
+    expect(lastLine()).toBe('@ 2026-12-02 elf ~quiet -~cozy');
   });
 });

@@ -1,7 +1,6 @@
 import { isValidDate } from './dates.js';
-import type { CharacterValue, Token } from './types.js';
+import type { Token } from './types.js';
 
-const CHARACTER_VALUES: readonly CharacterValue[] = ['light', 'dense', 'escape', 'reflective'];
 const TAG_RE = /^#[\p{L}\p{N}_-]+$/u;
 
 /** `https://host...` with no spaces. */
@@ -22,8 +21,19 @@ export function normalizeIsbn(raw: string): string | null {
   return null;
 }
 
-export function isCharacterValue(s: string): s is CharacterValue {
-  return (CHARACTER_VALUES as readonly string[]).includes(s);
+/** A mood word, without `~` (SPEC 11.1): lowercase letters, digits and hyphens. */
+export const MOOD_WORD_RE = /^[\p{Ll}\p{N}][\p{Ll}\p{N}-]*$/u;
+
+export function isMoodWord(s: string): boolean {
+  return MOOD_WORD_RE.test(s);
+}
+
+/** Terms computed from a book's data, never written as `~word` (SPEC 4.5, 11.1). */
+export const DERIVED_MOOD_TERMS = ['short', 'long', 'familiar', 'new'] as const;
+export type DerivedMoodTerm = (typeof DERIVED_MOOD_TERMS)[number];
+
+export function isDerivedMoodTerm(s: string): s is DerivedMoodTerm {
+  return (DERIVED_MOOD_TERMS as readonly string[]).includes(s);
 }
 
 export function isTag(s: string): boolean {
@@ -47,7 +57,7 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
   if (TAG_RE.test(raw)) return ok({ kind: 'tag', value: raw.slice(1) });
   if (raw.startsWith('~')) {
     const v = raw.slice(1);
-    return isCharacterValue(v) ? ok({ kind: 'character', value: v }) : unknown;
+    return isMoodWord(v) ? ok({ kind: 'mood', value: v }) : unknown;
   }
   if (raw.startsWith('-#')) {
     if (context !== '@' || !TAG_RE.test(raw.slice(1))) return unknown;
@@ -59,8 +69,8 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
   if (raw === '-wip') return context === '@' ? ok({ kind: 'unwip' }) : unknown;
   if (raw.startsWith('-~')) {
     const v = raw.slice(2);
-    if (context !== '@' || !isCharacterValue(v)) return unknown;
-    return ok({ kind: 'uncharacter', value: v });
+    if (context !== '@' || !isMoodWord(v)) return unknown;
+    return ok({ kind: 'unmood', value: v });
   }
 
   const colon = raw.indexOf(':');
@@ -99,7 +109,7 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
 }
 
 // Canonical order (SPEC 7.2): pages, words, language, year, series, wip,
-// status, via/loan, due, isbn, asin, url, cover, tags, character.
+// status, via/loan, due, isbn, asin, url, cover, tags, moods.
 const RANK: Record<Token['kind'], number> = {
   pages: 0,
   words: 0.5,
@@ -116,9 +126,9 @@ const RANK: Record<Token['kind'], number> = {
   url: 7.25,
   cover: 7.5,
   tag: 8,
-  character: 9,
+  mood: 9,
   untag: 10,
-  uncharacter: 11,
+  unmood: 11,
   uncover: 11.5,
   unseries: 11.6,
   unwip: 11.7,
@@ -160,11 +170,11 @@ export function formatToken(t: Token): string {
       return '-cover';
     case 'tag':
       return `#${t.value}`;
-    case 'character':
+    case 'mood':
       return `~${t.value}`;
     case 'untag':
       return `-#${t.value}`;
-    case 'uncharacter':
+    case 'unmood':
       return `-~${t.value}`;
     case 'words':
       return `${t.value}w`;

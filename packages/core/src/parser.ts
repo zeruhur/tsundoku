@@ -1,6 +1,6 @@
 import { isValidDate, looksLikeDate, parseDuration } from './dates.js';
 import { deriveId, isValidId, splitAuthors } from './ids.js';
-import { classifyToken, sortTokens } from './tokens.js';
+import { classifyToken, isDerivedMoodTerm, sortTokens } from './tokens.js';
 import type { Diagnostic, Event, ParseResult, Token } from './types.js';
 
 export const RATING_RE = /^\*([1-4](\.\d{1,2})?|5(\.0{1,2})?)$/;
@@ -56,6 +56,7 @@ export function parseLine(rawLine: string, line: number): LineOutcome {
         const r = classifyToken(raw, '@');
         if (!r.ok) return fail(r.code, r.message);
         if (r.token.kind === 'unknown') diagnostics.push(unknownToken(line, raw));
+        if (isReservedMood(r.token)) diagnostics.push(reservedMood(line, raw));
         tokens.push(r.token);
       }
       return { event: withNote({ op: '@', line, date, id, tokens: sortTokens(tokens) }, note), diagnostics };
@@ -132,6 +133,7 @@ function parseAdd(words: string[], segments: string[], line: number, diagnostics
     const r = classifyToken(raw, '+');
     if (!r.ok) return fail(r.code, r.message);
     if (r.token.kind === 'unknown') diagnostics.push(unknownToken(line, raw));
+    if (isReservedMood(r.token)) diagnostics.push(reservedMood(line, raw));
     tokens.push(r.token);
   }
   const note = joinNote(segments.slice(3));
@@ -194,6 +196,15 @@ function joinNote(segs: string[]): string | undefined {
 function withNote<E extends Event>(ev: E, note: string | undefined): E {
   if (note !== undefined) ev.note = note;
   return ev;
+}
+
+/** `~short`, `~long`, `~familiar`, `~new` are derived terms, never moods (SPEC 11.1). */
+function isReservedMood(t: Token): boolean {
+  return (t.kind === 'mood' || t.kind === 'unmood') && isDerivedMoodTerm(t.value);
+}
+
+function reservedMood(line: number, raw: string): Diagnostic {
+  return { line, level: 'warning', code: 'W_RESERVED_MOOD', message: `"${raw}" is a derived term, not a mood (ignored)` };
 }
 
 function unknownToken(line: number, raw: string): Diagnostic {

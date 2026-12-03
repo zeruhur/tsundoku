@@ -992,18 +992,20 @@ Diagnostics on `moods.txt`, reported with line numbers by `tsdku check`:
 | `E_MOODS_PAIR` | error | a mood in two pairs, or a pair of a mood with itself |
 | `E_MOODS_CONDITION` | error | malformed condition on the left of `=>` |
 | `E_DUPLICATE_PRESET` | error | two presets with the same name |
-| `W_IMPLIED_CONFLICT` | warning | two rules can give a book both sides of a pair (reported once per pair of rules) |
+| `W_IMPLIED_CONFLICT` | warning | two rules (or one) give a book of `tsundoku.txt` both sides of a pair (reported once per pair of rules, on the later rule) |
 | `W_PRESET_SHADOWS_MOOD` | warning | a preset has the same name as a mood word in use |
 
 ### 11.3 Effective moods of a book
 
 1. Start from the book's manual moods.
-2. Add the moods of every implication rule whose conditions match the book. Conditions see the book's attributes (tags, language, series, author, length, status and so on), never its moods: rules do not chain.
+2. Add the moods of every implication rule whose conditions match the book. Conditions see the book's attributes (tags, language, series, author, length, status and so on), never its moods: rules do not chain, and a `~word` condition on the left of `=>` is `E_MOODS_CONDITION`. A rule matches when at least one of its conditions is known to be true: missing data does not match.
 3. Drop suppressed moods (`-~word`).
 4. Drop an implied mood when the book has the opposite mood manually: **a manual mood always wins**.
 5. If two implied moods of the same pair remain, drop both: the book is neutral on that pair.
 
 Every place that reads moods uses the effective moods: mood scoring, the `~word` filter condition, `prefer:` and `avoid:`.
+
+The `~word` condition is true when the book has the mood. For a mood in a pair, it is false when the book has the opposite and missing data (neutral) when it has neither, as before. A mood without a pair is plain membership, like `list:ID`: a book without it fails.
 
 ### 11.4 Mood at generation time
 
@@ -1017,7 +1019,7 @@ Every place that reads moods uses the effective moods: mood scoring, the `~word`
 
 Soft versions of `filter:`, for any condition, not only moods:
 
-- Recipe directives `prefer: CONDITIONS` and `avoid: CONDITIONS`, with the syntax of a `filter:` line. Each matching line multiplies the book by the prefer factor (default x2) or its inverse (default x0.5). They never exclude a book.
+- Recipe directives `prefer: CONDITIONS` and `avoid: CONDITIONS`, with the syntax of a `filter:` line. Each matching line multiplies the book by the prefer factor (default x2) or its inverse (default x0.5). They never exclude a book. A line matches as an implication rule does (11.3): missing data does not match.
 - CLI options `--prefer "CONDITIONS"` and `--avoid "CONDITIONS"`, repeatable, on `next`, `season` and `path`.
 
 So the three tools have one job each:

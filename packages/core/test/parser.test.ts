@@ -52,7 +52,7 @@ describe('+ lines', () => {
         { kind: 'year', value: 1990 },
         { kind: 'status', value: 'owned' },
         { kind: 'tag', value: 'fantasy' },
-        { kind: 'character', value: 'light' },
+        { kind: 'mood', value: 'light' },
       ],
       note: 'a gift',
     });
@@ -79,12 +79,12 @@ describe('+ lines', () => {
   });
 
   it('reports W_UNKNOWN_TOKEN and keeps the token', () => {
-    const r = one('+ [abc] A | T | 12p shiny ~weird -#tag');
+    const r = one('+ [abc] A | T | 12p shiny ~Weird -#tag');
     expect(r.diagnostics.map((d) => d.code)).toEqual(['W_UNKNOWN_TOKEN', 'W_UNKNOWN_TOKEN', 'W_UNKNOWN_TOKEN']);
     expect(r.event?.op === '+' && r.event.tokens).toEqual([
       { kind: 'pages', value: 12 },
       { kind: 'unknown', raw: 'shiny' },
-      { kind: 'unknown', raw: '~weird' },
+      { kind: 'unknown', raw: '~Weird' },
       { kind: 'unknown', raw: '-#tag' },
     ]);
   });
@@ -110,16 +110,16 @@ describe('tokens', () => {
     expect(tok('asin:B000FBJCJQ')).toEqual({ kind: 'asin', value: 'B000FBJCJQ' });
     expect(tok('#saggio_breve')).toEqual({ kind: 'tag', value: 'saggio_breve' });
     expect(tok('#città')).toEqual({ kind: 'tag', value: 'città' });
-    expect(tok('~dense')).toEqual({ kind: 'character', value: 'dense' });
+    expect(tok('~dense')).toEqual({ kind: 'mood', value: 'dense' });
     expect(tok('-#essay')).toEqual({ kind: 'untag', value: 'essay' });
-    expect(tok('-~dense')).toEqual({ kind: 'uncharacter', value: 'dense' });
+    expect(tok('-~dense')).toEqual({ kind: 'unmood', value: 'dense' });
     expect(tok('isbn:123')).toEqual({ kind: 'unknown', raw: 'isbn:123' });
     expect(tok('due:2027-02-30')).toBe('E_DATE');
   });
 
   it('sorts tokens canonically', () => {
     const r = one('@ 2026-01-01 abc #b ~light owned 100p #a');
-    expect(r.event?.op === '@' && r.event.tokens.map((t) => t.kind)).toEqual(['pages', 'status', 'tag', 'tag', 'character']);
+    expect(r.event?.op === '@' && r.event.tokens.map((t) => t.kind)).toEqual(['pages', 'status', 'tag', 'tag', 'mood']);
   });
 });
 

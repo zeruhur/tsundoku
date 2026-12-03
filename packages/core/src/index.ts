@@ -9,11 +9,11 @@ export * from './state.js';
 
 import { parse as parseText } from './parser.js';
 import { derive as deriveState } from './state.js';
-import type { State } from './types.js';
+import type { MoodConfig, State } from './types.js';
 
-/** Parses and derives in one step. */
-export function load(text: string, asOf: string): State {
-  return deriveState(parseText(text), asOf);
+/** Parses and derives in one step. `moods` is the parsed `moods.txt`, if any (SPEC 11). */
+export function load(text: string, asOf: string, moods?: MoodConfig): State {
+  return deriveState(parseText(text), asOf, moods);
 }
 export * from './prng.js';
 export * from './recipes.js';
@@ -23,3 +23,5 @@ export * from './csv.js';
 export * from './import/goodreads.js';
 export * from './stats2.js';
 export * from './series.js';
+export * from './book.js';
+export * from './moods.js';
