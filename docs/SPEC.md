@@ -587,6 +587,17 @@ Offline: new lines wait in a local queue (IndexedDB) and are sent when the conne
 
 Authentication: a GitHub fine-grained personal access token, limited to one repository, with Contents read and write permission. Pasted once in the PWA and kept in browser storage. No intermediate server.
 
+Reading (milestone 11):
+
+- Settings: repository (`owner/name` or its GitHub URL), branch (empty for the default branch), folder of the data files (empty for the root), token. Contents read permission is enough until writing exists.
+- The PWA reads `tsundoku.txt` (required), `recipes.txt` and `moods.txt` (optional, same folder) through the Contents API, and decodes them as UTF-8. Before the files it checks the repository itself, so that "no access" and "no file" give different messages.
+- The token goes only to `api.github.com`, in the `Authorization` header. It is never put in a URL, a log or a cache. "Forget" removes the token and the saved files from the browser.
+- The last version of the three files is kept in IndexedDB with the time of the read and the `sha` of `tsundoku.txt`. On start the PWA shows that copy at once and reads GitHub again in the background; offline, or when GitHub cannot be reached, it keeps showing the copy and says so.
+- The reference date of every screen is today in local time.
+- Screens: Next (with recipe, mood, prefer and avoid, and the `season` mode), Pile (search, a filter line as in a recipe, sort), Reading, Lists and one list with progress, Log (every event, newest first), Stats (the statistics of 5.1, with bar charts), a page per book, Settings. Diagnostics of the three files are listed in Settings; errors show a badge in the header.
+- The app shell is kept offline by a service worker that caches only the app's own files. Requests to GitHub and to cover hosts never go through it.
+- An example mode shows `examples/` without a repository.
+
 ### 7.5 Git and conflicts
 
 - Local clones use `.gitattributes` with `tsundoku.txt merge=union`, so parallel appends never conflict.
@@ -827,6 +838,8 @@ Rules for the PWA:
 - Load covers only when the book is visible on screen, at most 2 requests at a time. Open Library limits requests for covers looked up by ISBN: check the current limit in its documentation and stay below it.
 - Keep images in the browser cache (Cache API). Remember misses for 30 days (IndexedDB), so a book without a cover is not requested again on every visit.
 - Show a small "Cover: Open Library" or "Cover: Google Books" credit in the book view, as Open Library asks for attribution.
+
+As implemented (milestone 11): the Open Library limit is 100 requests per IP every 5 minutes for covers by ISBN (checked 2026-12-03); the PWA keeps at most 90 in a sliding window that survives reloads, and after a 403 waits a whole window. A 403 is not remembered as a miss; a 404 or 410 is. Images that can be read with CORS are kept in the Cache API; a manual `cover:` URL on a host without CORS is shown directly by the browser, and a failed load is remembered as a miss. A Google Books lookup that finds no thumbnail is remembered as a miss for that ISBN; a temporary failure (429, 5xx) is not. Offline, only cached covers are shown.
 
 **New token** `cover:URL` (section 2.3): a manual cover for books with no ISBN or a wrong cover. Valid on `+` and `@`, removed with `-cover`. Only `https` URLs are accepted.
 
@@ -1069,3 +1082,4 @@ The mood factor, the prefer factor and the default pairs live in the config obje
 
 - [ ] Default weight values: tune after a few weeks of real use.
 - [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?
+- [ ] Desktop app with Tauri, after milestone 12: wrap the same Vite app as a native window that reads and writes `tsundoku.txt` in a local clone, without GitHub. Costs: a Rust toolchain in the monorepo, signed builds per platform. The PWA stays the way to use Tsundoku on a phone.

@@ -198,6 +198,19 @@ importers:
         specifier: ^2.1.0
         version: 2.1.9(@types/node@22.20.7)
 
+  apps/pwa:
+    dependencies:
+      '@zeruhur/tsundoku-core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@zeruhur/tsundoku-metadata':
+        specifier: workspace:*
+        version: link:../../packages/metadata
+    devDependencies:
+      vite:
+        specifier: ^5.4.0
+        version: 5.4.21(@types/node@22.20.7)
+
   packages/cli:
     dependencies:
       '@zeruhur/tsundoku-core':
