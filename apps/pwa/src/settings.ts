@@ -1,0 +1,45 @@
+import type { RepoConfig } from './github';
+
+/** The subset of `Storage` the settings need, so that tests can pass a map. */
+export interface KeyValueStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+const REPO_KEY = 'tsundoku.repo';
+/** The token lives only here, in the PWA's own storage (SPEC 7.4, CLAUDE.md). */
+const TOKEN_KEY = 'tsundoku.token';
+
+export function loadRepoConfig(storage: KeyValueStorage): RepoConfig | null {
+  const raw = storage.getItem(REPO_KEY);
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<RepoConfig>;
+    if (typeof v.owner !== 'string' || typeof v.repo !== 'string' || !v.owner || !v.repo) return null;
+    return { owner: v.owner, repo: v.repo, branch: typeof v.branch === 'string' ? v.branch : '', folder: typeof v.folder === 'string' ? v.folder : '' };
+  } catch {
+    return null;
+  }
+}
+
+export function saveRepoConfig(storage: KeyValueStorage, cfg: RepoConfig): void {
+  storage.setItem(REPO_KEY, JSON.stringify(cfg));
+}
+
+export function loadToken(storage: KeyValueStorage): string {
+  return storage.getItem(TOKEN_KEY) ?? '';
+}
+
+export function saveToken(storage: KeyValueStorage, token: string): void {
+  if (token) storage.setItem(TOKEN_KEY, token);
+  else storage.removeItem(TOKEN_KEY);
+}
+
+/** "owner/repo" or a GitHub URL, to a config with the given branch and folder. */
+export function parseRepoInput(input: string, branch = '', folder = ''): RepoConfig | null {
+  const s = input.trim().replace(/\.git$/, '');
+  const m = /^(?:https?:\/\/github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/?$/.exec(s);
+  if (!m) return null;
+  return { owner: m[1]!, repo: m[2]!, branch: branch.trim(), folder: folder.trim() };
+}

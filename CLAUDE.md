@@ -31,6 +31,7 @@ docs/
   SPEC.md      # product specification, source of truth
   NOTATION.md  # the tsundoku.txt notation on its own, for anyone writing a reader or editor
   CLI.md       # user manual of tsdku
+  PWA.md       # user guide of the web app
 examples/
   tsundoku.txt
   recipes.txt
@@ -56,7 +57,7 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 10 (moods, SPEC 11) is implemented on branch `feat/moods` (2026-12-03). The PWA (milestones 11 and 12) starts when the owner says so.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is implemented on branch `feat/pwa-read-only` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (PWA writing) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -121,8 +122,12 @@ pnpm install
 pnpm test          # all packages
 pnpm build
 pnpm --filter @zeruhur/tsundoku dev -- check --file examples/tsundoku.txt
+pnpm --filter @zeruhur/tsundoku-pwa dev       # PWA with hot reload (no service worker, no CSP)
+pnpm --filter @zeruhur/tsundoku-pwa preview   # built PWA, after pnpm build
 ```
 
-Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `packages/metadata` is `@zeruhur/tsundoku-metadata`; `apps/pwa` is private.
+PWA tests live in `apps/pwa/test` and must not need a DOM: keep logic out of `views/`, `dom.ts` and `main.ts`, and inject `fetch`, storage and clocks.
+
+Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `packages/metadata` is `@zeruhur/tsundoku-metadata`; `apps/pwa` is `@zeruhur/tsundoku-pwa`, private.
 
 Local install of the CLI (pnpm 12): `pnpm setup` once, then `pnpm add -g "link:<repo>/packages/cli"`; after code changes, `pnpm build` is enough.

@@ -1,0 +1,282 @@
+import { coverCreditLine, coverSources, googleBooks, placeholderCover, type CoverCredit } from '@zeruhur/tsundoku-metadata';
+import type { KvStore } from './db';
+import type { KeyValueStorage } from './settings';
+
+/**
+ * Covers as in SPEC 9.5: manual `cover:` URL, Open Library by ISBN, the
+ * Google Books thumbnail, then a generated placeholder. Images are loaded
+ * only when visible, at most 2 at a time, kept in the Cache API, and misses
+ * are remembered for 30 days.
+ */
+
+export interface CoverBook {
+  id: string;
+  title: string;
+  author: string[];
+  isbn?: string;
+  cover?: string;
+}
+
+export interface ResolvedCover {
+  /** An object URL for a cached image, or the image URL itself when it cannot be read with CORS. */
+  src: string;
+  credit: CoverCredit;
+  /** Called when a direct URL fails to load in an `<img>`: records the miss. */
+  onError?: () => void;
+}
+
+export interface CoverResponse {
+  ok: boolean;
+  status: number;
+  blob(): Promise<Blob>;
+  clone(): CoverResponse;
+}
+
+export interface CoverCache {
+  match(url: string): Promise<CoverResponse | undefined>;
+  put(url: string, res: CoverResponse): Promise<void>;
+}
+
+export interface CoverDeps {
+  fetch: (url: string) => Promise<CoverResponse>;
+  cache: CoverCache | null;
+  misses: KvStore;
+  limiter: RateLimiter;
+  /** Thumbnail URL from a Google Books lookup by ISBN; undefined when there is none. Throws on a temporary failure. */
+  googleThumbnail: (isbn: string) => Promise<string | undefined>;
+  objectUrl: (blob: Blob) => string;
+  now: () => number;
+  online: () => boolean;
+}
+
+export const MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Open Library allows 100 cover requests by ISBN per IP every 5 minutes
+ * (covers API documentation, checked 2026-12-03). Stay below it.
+ */
+export const OPEN_LIBRARY_LIMIT = { max: 90, windowMs: 5 * 60 * 1000 };
+
+/** A sliding-window limiter, persisted so that reloads do not reset it. */
+export class RateLimiter {
+  private stamps: number[];
+  private blockedUntil = 0;
+
+  constructor(
+    private max: number,
+    private windowMs: number,
+    private storage: KeyValueStorage | null,
+    private key: string,
+    private now: () => number,
+  ) {
+    let saved: unknown = [];
+    try {
+      saved = JSON.parse(storage?.getItem(key) ?? '[]');
+    } catch {
+      saved = [];
+    }
+    this.stamps = Array.isArray(saved) ? saved.filter((x): x is number => typeof x === 'number') : [];
+  }
+
+  /** Takes one slot; false when the window is full or after a 403. */
+  take(): boolean {
+    const t = this.now();
+    if (t < this.blockedUntil) return false;
+    this.stamps = this.stamps.filter((s) => t - s < this.windowMs);
+    if (this.stamps.length >= this.max) return false;
+    this.stamps.push(t);
+    this.storage?.setItem(this.key, JSON.stringify(this.stamps));
+    return true;
+  }
+
+  /** The server said no: wait a whole window. */
+  block(): void {
+    this.blockedUntil = this.now() + this.windowMs;
+  }
+}
+
+/** Runs tasks with at most `limit` at a time, in the order they were queued. */
+export function createQueue(limit: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  const next = () => {
+    if (running >= limit) return;
+    const start = waiting.shift();
+    if (start) start();
+  };
+  return function run<T>(task: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      waiting.push(() => {
+        running++;
+        task()
+          .then(resolve, reject)
+          .finally(() => {
+            running--;
+            next();
+          });
+      });
+      next();
+    });
+  };
+}
+
+async function isMiss(deps: CoverDeps, key: string): Promise<boolean> {
+  const t = await deps.misses.get<number>('misses', key);
+  return t !== undefined && deps.now() - t < MISS_TTL_MS;
+}
+
+function remember(deps: CoverDeps, key: string): Promise<void> {
+  return deps.misses.set('misses', key, deps.now());
+}
+
+type Attempt = { kind: 'found'; cover: ResolvedCover } | { kind: 'next' } | { kind: 'stop' };
+
+async function trySource(deps: CoverDeps, url: string, credit: CoverCredit, limited: boolean): Promise<Attempt> {
+  if (await isMiss(deps, url)) return { kind: 'next' };
+  const cached = deps.cache ? await deps.cache.match(url) : undefined;
+  if (cached?.ok) return { kind: 'found', cover: { src: deps.objectUrl(await cached.blob()), credit } };
+  if (!deps.online()) return { kind: 'stop' };
+  if (limited && !deps.limiter.take()) return { kind: 'stop' };
+  let res: CoverResponse;
+  try {
+    res = await deps.fetch(url);
+  } catch {
+    // No CORS (or a network error): let an <img> try the URL itself.
+    return { kind: 'found', cover: { src: url, credit, onError: () => void remember(deps, url) } };
+  }
+  if (res.ok) {
+    if (deps.cache) await deps.cache.put(url, res.clone()).catch(() => undefined);
+    return { kind: 'found', cover: { src: deps.objectUrl(await res.blob()), credit } };
+  }
+  if (limited && res.status === 403) {
+    deps.limiter.block();
+    return { kind: 'stop' };
+  }
+  if (res.status === 404 || res.status === 410) await remember(deps, url);
+  return { kind: 'next' };
+}
+
+/** Resolves the cover of a book; null means: show the placeholder. */
+export async function resolveCover(book: CoverBook, deps: CoverDeps): Promise<ResolvedCover | null> {
+  for (const s of coverSources(book)) {
+    const r = await trySource(deps, s.url, s.credit, s.credit === 'Open Library');
+    if (r.kind === 'found') return r.cover;
+    if (r.kind === 'stop') return null;
+  }
+  if (!book.isbn || !deps.online()) return null;
+  const key = `googlebooks:${book.isbn}`;
+  if (await isMiss(deps, key)) return null;
+  let thumb: string | undefined;
+  try {
+    thumb = await deps.googleThumbnail(book.isbn);
+  } catch {
+    return null;
+  }
+  if (!thumb) {
+    await remember(deps, key);
+    return null;
+  }
+  const g = coverSources({}, { googleThumbnail: thumb })[0]!;
+  const r = await trySource(deps, g.url, g.credit, false);
+  return r.kind === 'found' ? r.cover : null;
+}
+
+export function placeholderUrl(book: CoverBook): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(placeholderCover(book.title, book.author.join(' & ')))}`;
+}
+
+export { coverCreditLine };
+
+/** Browser dependencies: fetch with CORS, the Cache API, IndexedDB misses, Google Books without a key. */
+export function browserCoverDeps(misses: KvStore, storage: KeyValueStorage | null): CoverDeps {
+  const gb = googleBooks();
+  const now = () => Date.now();
+  let cachePromise: Promise<Cache | null> | undefined;
+  const openCache = () => (cachePromise ??= typeof caches === 'undefined' ? Promise.resolve(null) : caches.open('tsundoku-covers').catch(() => null));
+  return {
+    fetch: (url) => fetch(url, { mode: 'cors' }),
+    cache: {
+      match: async (url) => (await (await openCache())?.match(url)) ?? undefined,
+      put: async (url, res) => {
+        await (await openCache())?.put(url, res as unknown as Response);
+      },
+    },
+    misses,
+    limiter: new RateLimiter(OPEN_LIBRARY_LIMIT.max, OPEN_LIBRARY_LIMIT.windowMs, storage, 'tsundoku.olCoverRequests', now),
+    googleThumbnail: async (isbn) => {
+      const found = await gb.byIsbn(isbn, async (url) => {
+        const res = await fetch(url);
+        if (res.status === 429 || res.status >= 500) throw new Error(`Google Books ${res.status}`);
+        return res;
+      });
+      return found[0]?.coverUrl;
+    },
+    objectUrl: (blob) => URL.createObjectURL(blob),
+    now,
+    online: () => (typeof navigator === 'undefined' ? true : navigator.onLine),
+  };
+}
+
+/**
+ * Lazy loading: covers are resolved only when their element is visible, at
+ * most 2 at a time (SPEC 9.5).
+ */
+export class CoverLoader {
+  private run = createQueue(2);
+  private memo = new Map<string, Promise<ResolvedCover | null>>();
+  private observer: IntersectionObserver | null;
+  private pending = new Map<Element, () => void>();
+
+  constructor(private deps: CoverDeps) {
+    this.observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              for (const e of entries) {
+                if (!e.isIntersecting) continue;
+                this.observer!.unobserve(e.target);
+                const start = this.pending.get(e.target);
+                this.pending.delete(e.target);
+                start?.();
+              }
+            },
+            { rootMargin: '200px' },
+          );
+  }
+
+  /** The cover of a book, resolved once per page load. */
+  resolve(book: CoverBook): Promise<ResolvedCover | null> {
+    const key = `${book.id}|${book.cover ?? ''}|${book.isbn ?? ''}`;
+    let p = this.memo.get(key);
+    if (!p) {
+      p = this.run(() => resolveCover(book, this.deps)).catch(() => null);
+      this.memo.set(key, p);
+    }
+    return p;
+  }
+
+  /** Shows the placeholder now and swaps in the cover once the image is visible and loaded. */
+  attach(img: HTMLImageElement, book: CoverBook, onCredit?: (credit: string | undefined) => void): void {
+    img.src = placeholderUrl(book);
+    img.alt = `Cover of ${book.title}`;
+    const start = () => {
+      void this.resolve(book).then((c) => {
+        if (!c) return;
+        if (c.onError) {
+          const fallback = placeholderUrl(book);
+          img.addEventListener('error', () => {
+            c.onError?.();
+            img.src = fallback;
+            onCredit?.(undefined);
+          }, { once: true });
+        }
+        img.src = c.src;
+        onCredit?.(coverCreditLine(c.credit));
+      });
+    };
+    if (!this.observer) return start();
+    this.pending.set(img, start);
+    this.observer.observe(img);
+  }
+}

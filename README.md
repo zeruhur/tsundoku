@@ -31,7 +31,8 @@ Version 0.1, in progress.
 | Goodreads import | done |
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
-| Web app (PWA), read-only | next |
+| Moods (`~word`, `moods.txt`, prefer and avoid) | done |
+| Web app (PWA), read-only | done |
 | Web app, writing, barcode scanning | planned |
 
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
@@ -39,6 +40,7 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 ## Documentation
 
 - [CLI manual](docs/CLI.md): install, every command, recipes, import, metadata, troubleshooting.
+- [Web app](docs/PWA.md): run it, connect your data repository, screens, offline use.
 - [The notation](docs/NOTATION.md): the `tsundoku.txt` format on its own, for readers and for anyone writing a tool.
 - [Specification](docs/SPEC.md): the full product specification.
 
@@ -70,5 +72,6 @@ Or import your Goodreads library: `tsdku import goodreads goodreads_library_expo
 | `packages/core` (`@zeruhur/tsundoku-core`) | parser, state, validator, engine, recipes, statistics, import, writer; pure TypeScript, no I/O |
 | `packages/metadata` (`@zeruhur/tsundoku-metadata`) | Open Library and Google Books; the only package that uses the network |
 | `packages/cli` (`@zeruhur/tsundoku`) | the `tsdku` command |
+| `apps/pwa` (private) | the web app, installable and offline |
 
 Development: `pnpm install`, `pnpm build`, `pnpm test`. TypeScript, Vitest, Node 20 or later.
