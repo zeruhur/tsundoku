@@ -1,0 +1,79 @@
+; Tsundoku example moods file.
+; Moods are free words: this file gives them meaning (pairs, implications, presets).
+; Any word not listed here still works as a mood on a book.
+
+; ---------------------------------------------------------------
+; Suggested vocabulary, by dimension
+; ---------------------------------------------------------------
+; Tone:        light dense, escape reflective, cozy tense, funny serious,
+;              hopeful dark, whimsical gritty
+; Emotion:     uplifting sad, emotional cerebral, romantic, melancholic,
+;              heartwarming, harrowing, bittersweet
+; Pace:        fast slow
+; Experience:  challenging easy, epic intimate, adventurous, mysterious,
+;              atmospheric, weird, nostalgic, informative, inspiring,
+;              contemplative, immersive, unsettling, playful, quiet
+; Derived terms, always available, never written with "~":
+;              short long, familiar new
+
+; ---------------------------------------------------------------
+; Opposite pairs
+; ---------------------------------------------------------------
+pair: light dense
+pair: escape reflective
+pair: cozy tense
+pair: funny serious
+pair: hopeful dark
+pair: whimsical gritty
+pair: uplifting sad
+pair: emotional cerebral
+pair: fast slow
+pair: challenging easy
+pair: epic intimate
+
+; ---------------------------------------------------------------
+; Implications: tags feed moods. A manual mood on a book always wins.
+; Conditions use the syntax of one "filter:" line.
+; ---------------------------------------------------------------
+#philosophy => ~reflective ~dense ~challenging
+#zen, #taoism, #buddhism => ~reflective ~contemplative ~quiet
+#spirituality => ~reflective ~contemplative
+#poetry => ~reflective ~slow ~emotional
+#classics, #classic => ~serious
+#light-novel => ~light ~escape ~easy ~fast
+#comics => ~light ~fast
+#romance => ~romantic ~emotional ~escape
+#fantasy => ~escape ~immersive
+#sword-and-sorcery => ~escape ~adventurous ~fast ~gritty
+#planetary-romance => ~escape ~adventurous
+#science-fiction, #scifi => ~escape
+#weird => ~weird ~unsettling ~atmospheric
+#mythology => ~epic ~atmospheric
+#history, #archeology => ~informative ~cerebral
+#science, #psychology => ~informative ~cerebral
+#biography => ~informative ~intimate
+#travel => ~atmospheric ~nostalgic
+#non-fiction, pages>500 => ~dense
+#fiction, pages<180 => ~easy
+
+; ---------------------------------------------------------------
+; Presets: named combinations for --mood
+; ---------------------------------------------------------------
+[cozy-evening]
+prefer: ~light ~cozy short
+avoid: ~dense ~tense ~harrowing
+
+[deep-dive]
+prefer: ~dense ~challenging ~reflective long
+avoid: ~light
+
+[commute]
+prefer: ~fast ~easy short
+avoid: ~dense ~slow
+
+[comfort-reread]
+prefer: familiar ~heartwarming ~cozy
+avoid: ~harrowing
+
+[something-new]
+prefer: new ~weird ~mysterious

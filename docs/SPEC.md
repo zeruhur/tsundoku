@@ -86,14 +86,14 @@ On `+` and `@` lines, tokens are separated by spaces, in any order. The token ty
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, stored as is |
 | Cover | `cover:https://...` | Manual cover URL, `https` only (section 9.5) |
 | Tag | `#essay` | Free tag. Regex `^#[\p{L}\p{N}_-]+$` |
-| Character | `~light`, `~dense`, `~escape`, `~reflective` | Manual character axes |
+| Mood | `~light`, `~cozy`, `~melancholic` | Free mood words (section 11) |
 | Tag removal | `-#essay` | Only on `@` |
-| Character removal | `-~dense` | Only on `@` |
+| Mood removal | `-~dense` | Only on `@`. Also suppresses an implied mood (11.1) |
 | Cover removal | `-cover` | Only on `@` |
 
 **Status** is a single value. Exactly one of: `owned`, `wanted`, `loan:SOURCE`, `?` (unknown). A new status token replaces the previous one. When the status changes away from `wanted`, `via:` is cleared. When the status changes away from `loan:`, `due:` is cleared.
 
-**Character axes** are two pairs of opposites: `light` / `dense` and `escape` / `reflective`. Setting one side of a pair removes the other side.
+**Moods** are free words (section 11). When two moods are declared opposites, setting one side removes the other. Default pairs: `light` / `dense` and `escape` / `reflective`.
 
 An `@` updates only the tokens it contains. Unknown tokens produce a warning and are kept as raw strings on the book (`unknownTokens`), so a future version can interpret them.
 
@@ -178,7 +178,8 @@ interface Book {
   isbn?: string;
   asin?: string;
   tags: string[];
-  character: { weight?: 'light' | 'dense'; tone?: 'escape' | 'reflective' };
+  moods: string[];          // manual moods, section 11.6
+  suppressedMoods: string[];
   unknownTokens: string[];
   state: 'available' | 'reading' | 'read' | 'paused' | 'removed' | 'waiting';
   words?: number;            // section 10
@@ -286,14 +287,14 @@ A book is a reread when it is `available` and has at least one finished reading.
 
 ### 4.5 Mood
 
-Mood is chosen at generation time and is never stored in the file. Every term multiplies matching books by 2 and opposite books by 0.5. Neutral books (no data for that axis) stay at 1. Several terms combine by multiplication.
+Mood is chosen at generation time and is never stored in the file. Mood words, pairs, implication rules and presets are defined in section 11. Four derived terms are always available, computed from the data:
 
 | Term | Opposite | Source |
 | --- | --- | --- |
-| `light` | `dense` | manual `~` token |
-| `escape` | `reflective` | manual `~` token |
 | `short` | `long` | effective length (10.2) below 250 pages / 250 or more |
 | `familiar` | `new` | familiar = the book has a finished reading, or any of its authors has a finished reading of another book |
+
+Every term multiplies matching books by the mood factor (default x2) and opposite books by its inverse (default x0.5). Neutral books stay at 1. Several terms combine by multiplication. Details in 11.4.
 
 ### 4.6 Capacity
 
@@ -306,7 +307,7 @@ Mood is chosen at generation time and is never stored in the file. Every term mu
 
 | Command | Result |
 | --- | --- |
-| `tsdku next [--recipe NAME] [--list ID] [--mood TERM...]` | 3 candidates to choose from |
+| `tsdku next [--recipe NAME] [--list ID] [--mood TERM...] [--prefer COND] [--avoid COND]` | 3 candidates to choose from |
 | `tsdku season DURATION [--recipe NAME] [--mood TERM...] [--window DURATION]` | A queue sized on the reading pace |
 | `tsdku path --recipe NAME` | A list in the declared order, with no capacity limit |
 
@@ -358,6 +359,7 @@ Directives:
 | `mode:` | `ordered`, `weighted`, `drawn` | required |
 | `filter:` | conditions | several `filter:` lines are combined with AND. Inside one line, conditions separated by `,` are combined with OR. Prefix `!` negates a condition |
 | `rereads:` | `exclude`, `allow`, `quota N/M` | default `exclude` |
+| `prefer:`, `avoid:` | conditions | soft filters, x2 / x0.5 per matching line, never exclude (11.5) |
 | `weight:` | `NAME [xFACTOR] [DURATION]` | omitted values take the defaults in 4.3 |
 | `sequence:` | `no-consecutive COND`, `alternate language`, `alternate status`, `every N COND` | `every N COND`: at least one COND book in every N consecutive positions |
 | `order:` | `year`, `added`, `pages`, `manual id1 id2 ...`, `list ID`, `series` | only for `ordered` |
@@ -369,7 +371,7 @@ Filter conditions:
 | Condition | Example |
 | --- | --- |
 | tag | `#essay` |
-| character | `~dense` |
+| mood (effective, 11.3) | `~dense` |
 | status | `owned`, `wanted`, `loan`, `?` |
 | language | `lang:it` |
 | author (substring, case-insensitive) | `author:"Le Guin"` |
@@ -538,7 +540,7 @@ All functions are pure. `asOf` is always injectable, for tests.
 
 Lines written by the CLI or the PWA follow one canonical form:
 
-- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, words, language, year, series, wip, status, via/loan, due, isbn, asin, url, cover, tags, character.
+- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, words, language, year, series, wip, status, via/loan, due, isbn, asin, url, cover, tags, moods.
 - Empty trailing segments are omitted.
 - Event lines: `OP DATE id tokens | note`.
 
@@ -567,6 +569,7 @@ Commands for v0.1:
 | `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
 | `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
 | `tsdku series`, `tsdku series show`, `tsdku series detect`, `finish --caught-up` | series and works in progress, see 10.6 |
+| `tsdku moods`, `tsdku moods book`, `tsdku moods try` | mood vocabulary and rules, see 11.7 |
 
 Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
 
@@ -937,14 +940,130 @@ Effect on derived data and statistics:
 
 ---
 
-## 11. Out of scope for v0.1
+## 11. Moods
+
+Moods describe how a book feels, not what it is. Tags say what a book is (`#fantasy`, `#japanese`); moods say how it reads (`~cozy`, `~tense`). The two stay separate: tags feed moods only through the implication rules of `moods.txt` (11.3).
+
+### 11.1 Mood tokens
+
+- A mood is a free word after `~`: `~light`, `~cozy`, `~melancholic`. Regex `^~[\p{Ll}\p{N}][\p{Ll}\p{N}-]*$` (lowercase letters, digits, hyphen).
+- A book can carry any number of moods. They are valid on `+` and `@`, like the other attribute tokens.
+- When two moods are declared as a pair of opposites (11.2), setting one side removes the other.
+- On `@`, `-~word` removes a manual mood and also **suppresses** that mood: an implication rule can no longer add it to this book. A later `~word` on the same book lifts the suppression.
+- The derived terms `short`, `long`, `familiar` and `new` (4.5) are reserved: `~short` and the others give warning `W_RESERVED_MOOD` and are ignored.
+
+Moods are a vocabulary, not a fixed list. `examples/moods.txt` offers an extensive starting vocabulary; any other word works.
+
+### 11.2 The `moods.txt` file
+
+A separate file next to `tsundoku.txt` and `recipes.txt`, read-only for the PWA in v0.1. It holds the meaning of the mood words: pairs of opposites, implication rules and presets. `;` starts a comment.
+
+```
+; opposite pairs
+pair: light dense
+pair: escape reflective
+pair: cozy tense
+
+; implications: tags feed moods
+#philosophy => ~reflective ~dense
+#light-novel => ~light ~escape
+#poetry, #zen => ~reflective ~slow
+
+; presets
+[cozy-evening]
+prefer: ~light ~cozy short
+avoid: ~dense ~tense
+```
+
+| Line | Form | Meaning |
+| --- | --- | --- |
+| Pair | `pair: A B` | `A` and `B` are opposites. A mood belongs to at most one pair |
+| Implication | `CONDITIONS => ~m1 ~m2 ...` | Books matching the conditions get these moods (11.3). The left side uses the syntax of one `filter:` line (commas for OR, `!` to negate) |
+| Preset header | `[name]` | Starts a preset. Names follow the id pattern |
+| Preset line | `prefer: TERMS`, `avoid: TERMS` | Mood terms, with or without `~`, including the derived terms of 4.5 |
+
+Without `moods.txt`, the defaults are the two pairs `light` / `dense` and `escape` / `reflective`, with no implications and no presets.
+
+Diagnostics on `moods.txt`, reported with line numbers by `tsdku check`:
+
+| Code | Level | Case |
+| --- | --- | --- |
+| `E_MOODS_SYNTAX` | error | a line that is not a comment, pair, implication, preset header or preset line |
+| `E_MOODS_PAIR` | error | a mood in two pairs, or a pair of a mood with itself |
+| `E_MOODS_CONDITION` | error | malformed condition on the left of `=>` |
+| `E_DUPLICATE_PRESET` | error | two presets with the same name |
+| `W_IMPLIED_CONFLICT` | warning | two rules can give a book both sides of a pair (reported once per pair of rules) |
+| `W_PRESET_SHADOWS_MOOD` | warning | a preset has the same name as a mood word in use |
+
+### 11.3 Effective moods of a book
+
+1. Start from the book's manual moods.
+2. Add the moods of every implication rule whose conditions match the book. Conditions see the book's attributes (tags, language, series, author, length, status and so on), never its moods: rules do not chain.
+3. Drop suppressed moods (`-~word`).
+4. Drop an implied mood when the book has the opposite mood manually: **a manual mood always wins**.
+5. If two implied moods of the same pair remain, drop both: the book is neutral on that pair.
+
+Every place that reads moods uses the effective moods: mood scoring, the `~word` filter condition, `prefer:` and `avoid:`.
+
+### 11.4 Mood at generation time
+
+`--mood TERM` (repeatable) on `next`, `season` and `path`. A term is resolved in this order: a preset name, then a derived term (`short`, `long`, `familiar`, `new`), then a mood word.
+
+- **Mood word or derived term**: books with that mood are multiplied by the mood factor (default x2); books with its declared opposite by its inverse (default x0.5). A mood without a pair raises matching books and lowers nothing.
+- **Preset**: every `prefer` term multiplies matching books by the mood factor; every `avoid` term multiplies books that have it by the inverse. Opposites are not applied for presets: the preset says exactly what it wants.
+- Books with no data for a term stay at 1. Several terms combine by multiplication.
+
+### 11.5 Prefer and avoid
+
+Soft versions of `filter:`, for any condition, not only moods:
+
+- Recipe directives `prefer: CONDITIONS` and `avoid: CONDITIONS`, with the syntax of a `filter:` line. Each matching line multiplies the book by the prefer factor (default x2) or its inverse (default x0.5). They never exclude a book.
+- CLI options `--prefer "CONDITIONS"` and `--avoid "CONDITIONS"`, repeatable, on `next`, `season` and `path`.
+
+So the three tools have one job each:
+
+| Tool | Effect | Accepts |
+| --- | --- | --- |
+| `filter:`, `--filter` | excludes | any condition |
+| `prefer:` / `avoid:`, `--prefer` / `--avoid` | raises or lowers, never excludes | any condition |
+| `--mood` | raises the chosen moods and lowers their opposites | mood words, derived terms, presets |
+
+`--prefer "#japanese"` is the way to ask for "something Japanese, but do not exclude the rest". `--mood` does not accept tags.
+
+### 11.6 Data model
+
+`Book.character` is replaced by:
+
+```ts
+moods: string[];            // manual moods, without "~"
+suppressedMoods: string[];  // from "-~word"
+```
+
+and a derived `effectiveMoods(book, moodConfig)` with the source of each mood (`manual` or the line number of the implying rule). The notation is backward compatible: `~light`, `~dense`, `~escape` and `~reflective` keep working with the default pairs.
+
+The mood factor, the prefer factor and the default pairs live in the config object.
+
+### 11.7 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku moods` | the vocabulary in use: every mood with the number of books that have it manually and by implication, the pairs, the presets |
+| `tsdku moods book ID` | the effective moods of one book, each with its source (manual, implied by rule at line N, suppressed) |
+| `tsdku moods try "CONDITIONS => ~m1 ..."` | dry run of a new implication rule: how many books it would touch and which moods it would add |
+| global option `--moods PATH` | default `./moods.txt` |
+
+`tsdku check` also validates `moods.txt` when present.
+
+---
+
+## 12. Out of scope for v0.1
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 
-## 12. Open questions
+## 13. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
 - [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?

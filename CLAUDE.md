@@ -34,6 +34,7 @@ docs/
 examples/
   tsundoku.txt
   recipes.txt
+  moods.txt
 ```
 
 ## Rules for the core package
@@ -42,7 +43,7 @@ examples/
 - All public functions are pure and deterministic. Randomness only through a seedable PRNG passed in or seeded from an explicit string.
 - Dates are handled as `YYYY-MM-DD` strings and calendar arithmetic on them. Do not use timezone-dependent `Date` parsing for these values.
 - Parsing never throws on bad input: it returns diagnostics with line numbers and codes as defined in SPEC 3.5.
-- Weight defaults, mood factors, the short/long threshold (250 pages), words per page (300), the default pace (500 pages per month) and the default pace window (6 months) live in one exported config object.
+- Weight defaults, mood factors, the prefer factor, the default mood pairs, the short/long threshold (250 pages), words per page (300), the default pace (500 pages per month) and the default pace window (6 months) live in one exported config object.
 
 ## Conventions
 
@@ -54,8 +55,8 @@ examples/
 
 ## Status
 
-- Milestones 1 to 8 are done and merged into `main` (2026-12-02). Milestone 9 (series, words, works in progress) is implemented on branch `feat/series-words-wip` (2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. The PWA (milestones 10 and 11) starts when the owner says so.
+- Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
+- Current phase: the owner is using the CLI on real data. Expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 10 (moods) was added to the spec on 2026-12-03 and comes before the PWA. The PWA (milestones 11 and 12) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -97,8 +98,13 @@ Work in this order. Each milestone ends with passing tests and a short note in `
    - Goodreads import: series suffix to token, `--series-from-volume`. CLI: `series`, `series show`, `series detect`, `finish --caught-up`.
    - Update `docs/NOTATION.md` and `docs/CLI.md`.
    - Done when: there is a test per row of the tables in SPEC 10.1 and 10.3; `next` on a fixture with volumes 1 to 4 of a series, volume 1 read, proposes only volume 2; `season` can queue volumes 2 and 3 in order; a finish after two `caught-up` readings is not a reread; `series detect --dry-run` on a fixture proposes the expected `@` lines.
-10. **PWA, read-only**: load the file from GitHub; show Next, Pile, Reading, Lists, Log, Stats (with charts from the stats JSON). Covers as in SPEC 9.5: lazy loading, at most 2 requests at a time, browser cache, remembered misses, credit line. Offline cache.
-11. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
+10. **Moods** (SPEC 11)
+   - Free `~word` moods with any number per book, `-~word` suppression, `W_RESERVED_MOOD`; `moods.txt` parser (pairs, implications, presets) and its diagnostics; effective moods with sources; mood scoring with presets; `prefer:` / `avoid:` directives and `--prefer` / `--avoid`; replace `Book.character` with `moods` and `suppressedMoods`.
+   - CLI: `moods`, `moods book`, `moods try`, `--moods`; `check` validates `moods.txt`.
+   - Update `docs/NOTATION.md` and `docs/CLI.md`.
+   - Done when: there is a test per row of the tables in SPEC 11.2, every step of SPEC 11.3 has a test (manual wins, suppression, conflicting implications), the existing example files give the same `next` output as before with no `moods.txt`, and `examples/moods.txt` passes `check`.
+11. **PWA, read-only**: load the file from GitHub; show Next, Pile, Reading, Lists, Log, Stats (with charts from the stats JSON). Covers as in SPEC 9.5: lazy loading, at most 2 requests at a time, browser cache, remembered misses, credit line. Offline cache.
+12. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
 
 ## Test data and privacy
 
