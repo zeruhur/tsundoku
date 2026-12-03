@@ -56,6 +56,11 @@ export interface Diagnostic {
 
 export type Status = 'owned' | 'wanted' | 'loan' | 'unknown';
 
+/** Format of the copy (SPEC 12.1). */
+export type Format = 'paper' | 'ebook' | 'audio';
+
+export const FORMATS: readonly Format[] = ['paper', 'ebook', 'audio'];
+
 export type Token =
   | { kind: 'pages'; value: number }
   | { kind: 'language'; value: string }
@@ -68,6 +73,8 @@ export type Token =
   | { kind: 'asin'; value: string }
   | { kind: 'cover'; value: string }
   | { kind: 'uncover' }
+  | { kind: 'format'; value: Format }
+  | { kind: 'unformat' }
   | { kind: 'tag'; value: string }
   | { kind: 'mood'; value: string }
   | { kind: 'untag'; value: string }
@@ -217,6 +224,8 @@ export interface Book {
   due?: string;
   isbn?: string;
   asin?: string;
+  /** Format of the copy (`format:` token, SPEC 12.1). */
+  format?: Format;
   /** Manual cover URL (`cover:` token, SPEC 9.5). */
   cover?: string;
   /** Series membership (`series:ID/N` token, SPEC 10.1). */

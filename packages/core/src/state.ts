@@ -92,6 +92,12 @@ export function applyTokens(book: Book, tokens: Token[], pairs: MoodConfig['pair
       case 'uncover':
         delete book.cover;
         break;
+      case 'format':
+        book.format = t.value;
+        break;
+      case 'unformat':
+        delete book.format;
+        break;
       case 'tag':
         if (!book.tags.includes(t.value)) book.tags.push(t.value);
         break;

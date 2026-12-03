@@ -3,7 +3,7 @@ import { isValidDate, parseDuration, type Duration } from './dates.js';
 import { ID_RE } from './ids.js';
 import { effectiveLength, isReread, oppositeMood } from './book.js';
 import { isDerivedMoodTerm, isMoodWord, isTag } from './tokens.js';
-import type { Book, Diagnostic, DiagnosticCode, MoodConfig, Status } from './types.js';
+import { FORMATS, type Book, type Diagnostic, type DiagnosticCode, type Format, type MoodConfig, type Status } from './types.js';
 
 export type Mode = 'ordered' | 'weighted' | 'drawn';
 
@@ -18,6 +18,7 @@ export type Condition = { negate: boolean } & (
   | { kind: 'reread' }
   | { kind: 'list'; value: string }
   | { kind: 'series'; value?: string }
+  | { kind: 'format'; value: Format }
 );
 
 export type RereadPolicy = { kind: 'exclude' } | { kind: 'allow' } | { kind: 'quota'; n: number; m: number };
@@ -110,6 +111,8 @@ export function parseCondition(raw: string): Condition | null {
   if (s === 'series') return { negate, kind: 'series' };
   m = /^series:(\S+)$/.exec(s);
   if (m) return ID_RE.test(m[1]!) ? { negate, kind: 'series', value: m[1]! } : null;
+  m = /^format:(\S+)$/.exec(s);
+  if (m) return (FORMATS as readonly string[]).includes(m[1]!) ? { negate, kind: 'format', value: m[1] as Format } : null;
   m = /^lang:([a-z]{2})$/.exec(s);
   if (m) return { negate, kind: 'lang', value: m[1]! };
   m = /^author:(?:"([^"]+)"|(\S+))$/.exec(s);
@@ -148,6 +151,9 @@ function evalPlain(c: Condition, b: Book, moods: MoodConfig | undefined): boolea
       return b.status === 'unknown' ? null : b.status === c.value;
     case 'lang':
       return b.language === undefined ? null : b.language === c.value;
+    case 'format':
+      // A book with no format is neutral (SPEC 12.1).
+      return b.format === undefined ? null : b.format === c.value;
     case 'author':
       return b.author.some((a) => a.toLowerCase().includes(c.value.toLowerCase()));
     case 'pages': {
@@ -199,6 +205,8 @@ export function formatCondition(c: Condition): string {
       return n + (c.value === 'unknown' ? '?' : c.value);
     case 'lang':
       return `${n}lang:${c.value}`;
+    case 'format':
+      return `${n}format:${c.value}`;
     case 'author':
       return `${n}author:"${c.value}"`;
     case 'pages':

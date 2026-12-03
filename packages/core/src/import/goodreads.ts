@@ -5,6 +5,7 @@ import { RATING_RE } from '../parser.js';
 import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries } from '../series.js';
 import { finishedReadings } from '../state.js';
 import { isTag, normalizeIsbn } from '../tokens.js';
+import { DuplicateIndex, formatFromBinding, isbnTo13 } from './common.js';
 import type { Event, State, Token } from '../types.js';
 import { formatLine } from '../writer.js';
 
@@ -111,24 +112,6 @@ export function reviewToText(html: string): string {
     .replace(/ \| /g, ' / ');
 }
 
-/** Normalized author + title for duplicate detection (SPEC 6.5). */
-export function workKey(author: string, title: string): string {
-  const norm = (s: string) =>
-    s
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .toLowerCase()
-      .replace(/\([^)]*\)/g, ' ')
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  return `${norm(author)}|${norm(title)}`;
-}
-
-function isbnTo13(isbn: string): string {
-  return isbn.length === 13 ? isbn : `978${isbn.slice(0, 9)}`;
-}
-
 /**
  * Amazon Publishing prefixes (978-1-503, 978-1-542, 978-1-4778, 978-1-61218):
  * English-area ISBNs used for books in many languages, so they give no language.
@@ -202,18 +185,11 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
   }
 
   const taken = new Set(existing.books.map((b) => b.id));
-  const byIsbn = new Map<string, Target>();
-  const byWork = new Map<string, Target>();
-  for (const b of existing.books) {
+  // Duplicates (SPEC 6.5, 12.2): ISBN, then ASIN, then author and title.
+  const index = DuplicateIndex.of<Target>(existing, (b) => {
     const fin = finishedReadings(b);
-    const t: Target = {
-      id: b.id,
-      finishedDates: new Set(fin.map((r) => r.end!).filter(Boolean)),
-      hasUndatedFinish: fin.length > 0,
-    };
-    if (b.isbn) byIsbn.set(isbnTo13(b.isbn), t);
-    byWork.set(workKey(b.author[0] ?? '', b.title), t);
-  }
+    return { id: b.id, finishedDates: new Set(fin.map((r) => r.end!).filter(Boolean)), hasUndatedFinish: fin.length > 0 };
+  });
 
   const out: Event[] = [];
   const unknownShelves = new Set<string>();
@@ -271,11 +247,11 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
     }
 
     // Duplicates: same ISBN, else same author and title.
-    const key = workKey(author, title);
-    const match = (isbn ? byIsbn.get(isbnTo13(isbn)) : undefined) ?? byWork.get(key);
+    const keys = { isbn, author, titles: [title] };
+    const match = index.find(keys);
     if (match) {
       summary.merged++;
-      if (isbn && !byIsbn.has(isbnTo13(isbn))) byIsbn.set(isbnTo13(isbn), match);
+      index.add(keys, match);
       for (const f of finishes) {
         const known = readDate ? match.finishedDates.has(f.date) : match.hasUndatedFinish || match.finishedDates.size > 0;
         if (known) continue;
@@ -304,6 +280,8 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
     else if (owned !== undefined) tokens.push({ kind: 'status', value: 'owned' });
     else if (ownedRaw === '0' && action !== 'read') tokens.push({ kind: 'status', value: 'wanted' });
     else tokens.push({ kind: 'status', value: 'unknown' });
+    const format = formatFromBinding(rec['Binding']);
+    if (format) tokens.push({ kind: 'format', value: format });
     if (isbn) tokens.push({ kind: 'isbn', value: isbn });
     const exclusiveNames = new Set([...Object.keys(shelves), shelf]);
     const tags = new Set<string>();
@@ -340,8 +318,7 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
     summary.added++;
 
     const target: Target = { id, finishedDates: new Set(), hasUndatedFinish: false };
-    if (isbn) byIsbn.set(isbnTo13(isbn), target);
-    byWork.set(key, target);
+    index.add({ isbn, author, titles: bookTitle === title ? [title] : [bookTitle, title] }, target);
 
     for (const f of finishes) {
       out.push({ op: '=', line: 0, date: f.date, id, ...(f.rating !== undefined ? { rating: f.rating } : {}), ...(f.note ? { note: f.note } : {}) });

@@ -29,6 +29,7 @@ Version 0.1, in progress.
 | Thematic lists | done |
 | Statistics and year in review | done |
 | Goodreads import | done |
+| Import from ebook folders (EPUB, PDF, Kindle) and any CSV, `format:` token | done, to be checked on real folders |
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
@@ -70,6 +71,7 @@ Or import your Goodreads library: `tsdku import goodreads goodreads_library_expo
 | Package | Role |
 | --- | --- |
 | `packages/core` (`@zeruhur/tsundoku-core`) | parser, state, validator, engine, recipes, statistics, import, writer; pure TypeScript, no I/O |
+| `packages/ebooks` (`@zeruhur/tsundoku-ebooks`) | metadata from EPUB, PDF and MOBI/AZW files; bytes in, no file system, no network |
 | `packages/metadata` (`@zeruhur/tsundoku-metadata`) | Open Library and Google Books; the only package that uses the network |
 | `packages/cli` (`@zeruhur/tsundoku`) | the `tsdku` command |
 | `apps/pwa` (private) | the web app, installable and offline |

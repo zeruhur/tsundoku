@@ -1,6 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { importGoodreads, SHELF_ACTIONS, type Diagnostic, type ShelfAction, type State } from '@zeruhur/tsundoku-core';
+import {
+  CSV_FIELDS,
+  FORMATS,
+  importCsv,
+  importGoodreads,
+  SHELF_ACTIONS,
+  type CsvField,
+  type Diagnostic,
+  type Format,
+  type ImportResult,
+  type ImportStatus,
+  type ShelfAction,
+  type State,
+} from '@zeruhur/tsundoku-core';
 import { CliError, type Ctx } from './cli.js';
 
 export interface ImportHooks {
@@ -10,20 +23,60 @@ export interface ImportHooks {
   append: (lines: string[]) => { warnings: Diagnostic[] };
 }
 
-/** Reads a JSON object mapping shelf names to actions, for example `{"on-hold": "to-read"}`. */
-function readShelves(path: string): Record<string, ShelfAction> {
-  if (!existsSync(path)) throw new CliError(`shelves file not found: ${path}`);
+/** Reads a JSON object from an inline value or from a file. */
+function readJsonObject(ctx: Ctx, value: string, what: string): Record<string, unknown> {
+  const trimmed = value.trim();
+  let text = trimmed;
+  if (!trimmed.startsWith('{')) {
+    const path = resolve(ctx.io.cwd, trimmed);
+    if (!existsSync(path)) throw new CliError(`${what} file not found: ${path}`);
+    text = readFileSync(path, 'utf8');
+  }
   let data: unknown;
   try {
-    data = JSON.parse(readFileSync(path, 'utf8'));
+    data = JSON.parse(text);
   } catch {
-    throw new CliError(`shelves file is not valid JSON: ${path}`);
+    throw new CliError(`${what} is not valid JSON`);
   }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new CliError('shelves file must be a JSON object of "shelf": "action"');
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new CliError(`${what} must be a JSON object`);
+  return data as Record<string, unknown>;
+}
+
+/** Reads a JSON object mapping shelf names to actions, for example `{"on-hold": "to-read"}`. */
+function readShelves(ctx: Ctx, path: string): Record<string, ShelfAction> {
+  const data = readJsonObject(ctx, path, 'shelves');
   const out: Record<string, ShelfAction> = {};
   for (const [shelf, action] of Object.entries(data)) {
     if (!SHELF_ACTIONS.includes(action as ShelfAction)) throw new CliError(`unknown action "${String(action)}" for shelf "${shelf}" (${SHELF_ACTIONS.join(', ')})`);
     out[shelf] = action as ShelfAction;
+  }
+  return out;
+}
+
+/** `--status owned|wanted|?` for the importers (SPEC 12.2, 12.3). */
+export function statusOption(ctx: Ctx): ImportStatus | undefined {
+  const v = ctx.values.status as string | undefined;
+  if (v === undefined) return undefined;
+  if (v === 'owned' || v === 'wanted') return v;
+  if (v === '?' || v === 'unknown') return 'unknown';
+  throw new CliError(`invalid --status "${v}" (owned, wanted, ?)`, 2);
+}
+
+function formatOption(ctx: Ctx): Format | undefined {
+  const v = ctx.values.format as string | undefined;
+  if (v === undefined) return undefined;
+  if (!(FORMATS as readonly string[]).includes(v)) throw new CliError(`invalid --format "${v}" (${FORMATS.join(', ')})`, 2);
+  return v as Format;
+}
+
+function mapOption(ctx: Ctx): Record<string, CsvField> | undefined {
+  const v = ctx.values.map as string | undefined;
+  if (v === undefined) return undefined;
+  const data = readJsonObject(ctx, v, '--map');
+  const out: Record<string, CsvField> = {};
+  for (const [header, field] of Object.entries(data)) {
+    if (!CSV_FIELDS.includes(field as CsvField)) throw new CliError(`unknown field "${String(field)}" for column "${header}" (${CSV_FIELDS.join(', ')})`, 2);
+    out[header] = field as CsvField;
   }
   return out;
 }
@@ -33,8 +86,25 @@ export async function runImport(ctx: Ctx, file: string, hooks: ImportHooks): Pro
   const csv = readFileSync(file, 'utf8');
   const { state } = hooks.loadState();
   const shelvesPath = ctx.values.shelves as string | undefined;
-  const shelves = shelvesPath ? readShelves(resolve(ctx.io.cwd, shelvesPath)) : undefined;
+  const shelves = shelvesPath ? readShelves(ctx, shelvesPath) : undefined;
   const result = importGoodreads(csv, state, { importDate: ctx.date, ...(shelves ? { shelves } : {}), seriesFromVolume: Boolean(ctx.values['series-from-volume']) });
+  return presentImport(ctx, result, hooks);
+}
+
+/** `tsdku import csv FILE` (SPEC 12.3). */
+export async function runCsvImport(ctx: Ctx, file: string, hooks: ImportHooks): Promise<number> {
+  if (!existsSync(file)) throw new CliError(`file not found: ${file}`);
+  const map = mapOption(ctx);
+  const format = formatOption(ctx);
+  const status = statusOption(ctx);
+  const csv = readFileSync(file, 'utf8');
+  const { state } = hooks.loadState();
+  const result = importCsv(csv, state, { importDate: ctx.date, ...(map ? { map } : {}), ...(format ? { format } : {}), ...(status ? { status } : {}) });
+  return presentImport(ctx, result, hooks);
+}
+
+/** Preview, summary and confirmation, shared by the Goodreads and CSV imports. */
+async function presentImport(ctx: Ctx, result: ImportResult, hooks: ImportHooks): Promise<number> {
   const s = result.summary;
   const dryRun = Boolean(ctx.values['dry-run']);
 

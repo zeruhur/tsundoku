@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@zeruhur/tsundoku-core": "workspace:*",
+    "@zeruhur/tsundoku-ebooks": "workspace:*",
     "@zeruhur/tsundoku-metadata": "workspace:*"
   },
   "license": "MIT"

@@ -543,7 +543,7 @@ All functions are pure. `asOf` is always injectable, for tests.
 
 Lines written by the CLI or the PWA follow one canonical form:
 
-- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, words, language, year, series, wip, status, via/loan, due, isbn, asin, url, cover, tags, moods.
+- `+ DATE [id] Author | Title | tokens | note`, with tokens in this order: pages, words, language, year, series, wip, status, via/loan, due, format, isbn, asin, url, cover, tags, moods.
 - Empty trailing segments are omitted.
 - Event lines: `OP DATE id tokens | note`.
 
@@ -1160,7 +1160,23 @@ Duplicates, ids, preview and summary work as in the Goodreads import (6.5, 6.6),
 
 File parsing (ZIP, OPF, PDF trailer and page tree, MOBI and EXTH headers) goes in a new package `packages/ebooks` (`@zeruhur/tsundoku-ebooks`). It works on bytes (`Uint8Array`) and file names, with no `fs` and no network, so it can also run in the PWA later. The CLI reads the files and passes the bytes. Small, well-known dependencies are acceptable here (for example a ZIP reader); avoid a full PDF renderer.
 
-### 12.5 Out of scope
+### 12.5 As implemented (milestone 12)
+
+- `format:` is written after `due:` and before `isbn:` (7.2); `-format` after `-cover`. A `format:` value other than `paper`, `ebook`, `audio` is an unknown token.
+- Binding names: Kindle, ebook, e-book, Nook and EPUB names give `ebook` (checked first, so "Kindle Edition with Audio/Video" is an ebook); other names containing `audio` give `audio`; print names in English, Italian, French, German and Spanish give `paper`; anything else (`Box`, `Unknown Binding`) gives no format. The CSV `format` column also takes the bare values.
+- Duplicates in every importer use one index: ISBN-10 and ISBN-13 are compared as ISBN-13 (before, an ISBN-10 did not match the ISBN-13 of the same book), then ASIN, then normalized author and title; a title from which a series suffix was removed is compared in both forms.
+- Languages are normalized with one table in core (ISO 639-2, bibliographic and terminological codes), also used by the metadata providers.
+- Folder import: without `--recursive`, the files in PATH and in its `B0XXXXXXXX_EBOK` subfolders are read. Files are read in name order and written in that order.
+- A book is confident when title and author come from the file's metadata. A title from the metadata with the author from the file name is doubtful. A PDF title that producers write as a placeholder ("Untitled", "Microsoft Word - x.docx", a file name) is ignored.
+- A file with no title or no author anywhere (for example a KFX book) is listed as not readable, with its ASIN when known; it cannot be written. A file whose ISBN or ASIN is already in the file counts as already imported even without a title.
+- The same book in two files of one run (an EPUB and a PDF) gives one `+`; the second file is listed as already known.
+- Remembered skips are absolute file paths in `import-skipped.json` in the CLI cache folder. They apply to `--yes` runs too.
+- The terminal asks `[y]es, [n]o, [q]uit` for each book; `q` writes what was accepted and stops asking.
+- EPUB word counts are skipped for books with `META-INF/rights.xml` or with encrypted spine documents. PDF objects inside compressed object streams are read; encrypted PDFs give only the page count. MOBI files with DRM still give their header metadata.
+- `--map` takes inline JSON or the path of a JSON file; column names match exactly first, then without case. When two columns give one field, the first is used and a warning says so. The CSV import applies the `(Series, #N)` title rule of 10.5; a `Vol. N` title is only listed as doubtful.
+- Besides bytes, the readers accept a `ByteSource` (a size and a positioned read, provided by the caller): an EPUB is then read through its ZIP central directory and only the entries it needs (container, OPF, rights and encryption files, the spine only with `--count-words`), and a MOBI up to the end of record 0. PDFs are read whole. This keeps folders on cloud drives usable; the CLI also reads 8 files at a time. An EPUB without a central directory (cut short) is read from its local headers, with a note. File names follow the rules listed in `docs/CLI.md` (leading `(Series N)`, dropped year and tag groups, `_` for a colon or initials dots, Anna's Archive and z-library patterns, `Unknown` as no author). `import folder` shows a progress line on a terminal, and a file that cannot be read is listed as not readable with the reason instead of stopping the run.
+
+### 12.6 Out of scope
 
 - Calibre libraries as a source (the folder import covers the files without creating a second archive).
 - Amazon's personal data export: to be specified only after a real export has been inspected.

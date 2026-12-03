@@ -25,6 +25,7 @@ function facts(book: Book): [string, string | HTMLElement][] {
   if (book.year !== undefined) out.push(['First published', String(book.year)]);
   if (book.series) out.push(['Series', `${book.series.id}, volume ${book.series.number}`]);
   out.push(['Status', statusText(book)]);
+  if (book.format) out.push(['Format', book.format]);
   if (book.wip) out.push(['Work in progress', 'yes']);
   if (book.isbn) out.push(['ISBN', book.isbn]);
   if (book.asin) out.push(['ASIN', book.asin]);

@@ -25,7 +25,7 @@ packages/
       fixtures/
   ebooks/      # metadata from EPUB, PDF, MOBI/AZW files (bytes in, no fs, no network)
   metadata/    # providers (Open Library, Google Books), lookup, search, enrich, cover URLs; the only package with network access
-  cli/         # `tsdku` binary, depends on core and metadata
+  cli/         # `tsdku` binary, depends on core, metadata and ebooks
 apps/
   pwa/         # installable GUI, depends on core and metadata
 docs/
@@ -58,7 +58,7 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats; SPEC 12) was added to the spec on 2026-12-03. Milestone 13 (PWA writing) starts when the owner says so.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats; SPEC 12) is implemented on branch `feat/ebooks-csv-formats` (2026-12-03); before closing it, the owner runs `import folder --dry-run` on a real Kindle for PC folder and on a real EPUB/PDF folder. Milestone 13 (PWA writing) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -136,6 +136,6 @@ pnpm --filter @zeruhur/tsundoku-pwa preview   # built PWA, after pnpm build
 
 PWA tests live in `apps/pwa/test` and must not need a DOM: keep logic out of `views/`, `dom.ts` and `main.ts`, and inject `fetch`, storage and clocks.
 
-Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `packages/metadata` is `@zeruhur/tsundoku-metadata`; `apps/pwa` is `@zeruhur/tsundoku-pwa`, private.
+Package names: `packages/cli` is published as `@zeruhur/tsundoku` (it installs the `tsdku` binary); `packages/core` is `@zeruhur/tsundoku-core`; `packages/metadata` is `@zeruhur/tsundoku-metadata`; `packages/ebooks` is `@zeruhur/tsundoku-ebooks`; `apps/pwa` is `@zeruhur/tsundoku-pwa`, private.
 
 Local install of the CLI (pnpm 12): `pnpm setup` once, then `pnpm add -g "link:<repo>/packages/cli"`; after code changes, `pnpm build` is enough.
