@@ -43,7 +43,8 @@ import {
   type State,
 } from '@zeruhur/tsundoku-core';
 import { NetworkError, type FetchLike } from '@zeruhur/tsundoku-metadata';
-import { runImport } from './import.js';
+import { runCsvImport, runImport, runKindleImport } from './import.js';
+import { runFolderImport } from './folder.js';
 import { CONFIG_KEYS, defaultConfigPath, describeSecret, readConfig, writeConfig } from './config.js';
 import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage, googleBooksKey } from './meta.js';
 import { cmdSeries } from './series.js';
@@ -67,6 +68,8 @@ export interface Io {
   configPath?: string;
   /** Environment, for the Google Books key. */
   env?: Record<string, string | undefined>;
+  /** One status line rewritten in place on a terminal (empty text clears it); undefined when stderr is not a terminal. */
+  progress?: (text: string) => void;
 }
 
 export class CliError extends Error {
@@ -96,6 +99,10 @@ Commands:
   set ID tokens... [--note TEXT]
   stats [--year YYYY] [--month YYYY-MM] [--review YYYY]
   import goodreads FILE [--dry-run] [--yes] [--shelves FILE] [--series-from-volume]
+  import csv FILE [--map JSON] [--format ebook] [--status owned] [--dry-run] [--yes]
+  import folder PATH [--recursive] [--dry-run] [--yes] [--include-doubtful] [--count-words]
+                     [--status owned] [--date-from-mtime] [--forget-skipped]
+  import kindle [FILE] [--dry-run] [--yes] [--status owned]
 
 Series:
   series                                 all series, with the next volume to read
@@ -146,7 +153,7 @@ export function todayLocal(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const REMOVAL_TOKEN_RE = /^-(#|~|(cover|series|url|wip)$)/;
+const REMOVAL_TOKEN_RE = /^-(#|~|(cover|format|series|url|wip)$)/;
 
 /** Lines that would be ignored with these warnings are refused instead of appended. */
 const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP', 'W_LIST_DUPLICATE', 'W_LIST_NOT_MEMBER', 'W_RESERVED_MOOD']);
@@ -215,7 +222,7 @@ function warnIfErrors(ctx: Ctx, diagnostics: Diagnostic[], what: string): void {
 
 export async function main(argv: string[], io: Io): Promise<number> {
   const raw = argv[0] === '--' ? argv.slice(1) : argv;
-  // Removal tokens (`-#tag`, `-~dense`, `-cover`, `-series`, `-url`, `-wip`) look
+  // Removal tokens (`-#tag`, `-~dense`, `-cover`, `-format`, `-series`, `-url`, `-wip`) look
   // like short options to parseArgs: pass them as positionals after `--`.
   // Their order does not matter, since `@` tokens are written in canonical order.
   const removals = raw.filter((a) => REMOVAL_TOKEN_RE.test(a));
@@ -265,6 +272,14 @@ export async function main(argv: string[], io: Io): Promise<number> {
         'caught-up': { type: 'boolean' },
         'from-volume': { type: 'boolean' },
         'series-from-volume': { type: 'boolean' },
+        map: { type: 'string' },
+        format: { type: 'string' },
+        status: { type: 'string' },
+        recursive: { type: 'boolean' },
+        'include-doubtful': { type: 'boolean' },
+        'count-words': { type: 'boolean' },
+        'date-from-mtime': { type: 'boolean' },
+        'forget-skipped': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -334,9 +349,17 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return cmdMoods(ctx, rest);
       case 'stats':
         return cmdStats(ctx);
-      case 'import':
-        if (rest[0] !== 'goodreads' || rest[1] === undefined) throw new CliError('usage: tsdku import goodreads FILE [--dry-run]', 2);
-        return await runImport(ctx, resolve(io.cwd, rest[1]), { out: (s) => out(ctx, s), err: (s) => err(ctx, s), loadState: () => loadState(ctx, false), append: (lines) => appendLines(ctx, lines) });
+      case 'import': {
+        const hooks = { out: (s: string) => out(ctx, s), err: (s: string) => err(ctx, s), loadState: () => loadState(ctx, false), append: (lines: string[]) => appendLines(ctx, lines) };
+        const [source, target] = rest;
+        if (source === 'kindle') return await runKindleImport(ctx, target === undefined ? undefined : resolve(io.cwd, target), hooks);
+        if (target === undefined || (source !== 'goodreads' && source !== 'csv' && source !== 'folder')) {
+          throw new CliError('usage: tsdku import goodreads FILE | import csv FILE | import folder PATH | import kindle [FILE] [--dry-run]', 2);
+        }
+        if (source === 'goodreads') return await runImport(ctx, resolve(io.cwd, target), hooks);
+        if (source === 'csv') return await runCsvImport(ctx, resolve(io.cwd, target), hooks);
+        return await runFolderImport(ctx, target, hooks);
+      }
       default:
         throw new CliError(`unknown command "${command}"\n\n${USAGE}`, 2);
     }

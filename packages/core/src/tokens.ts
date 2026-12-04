@@ -1,5 +1,5 @@
 import { isValidDate } from './dates.js';
-import type { Token } from './types.js';
+import { FORMATS, type Format, type Token } from './types.js';
 
 const TAG_RE = /^#[\p{L}\p{N}_-]+$/u;
 
@@ -63,6 +63,7 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
     if (context !== '@' || !TAG_RE.test(raw.slice(1))) return unknown;
     return ok({ kind: 'untag', value: raw.slice(2) });
   }
+  if (raw === '-format') return context === '@' ? ok({ kind: 'unformat' }) : unknown;
   if (raw === '-cover') return context === '@' ? ok({ kind: 'uncover' }) : unknown;
   if (raw === '-series') return context === '@' ? ok({ kind: 'unseries' }) : unknown;
   if (raw === '-url') return context === '@' ? ok({ kind: 'unurl' }) : unknown;
@@ -94,6 +95,8 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
       }
       case 'asin':
         return value ? ok({ kind: 'asin', value }) : unknown;
+      case 'format':
+        return (FORMATS as readonly string[]).includes(value) ? ok({ kind: 'format', value: value as Format }) : unknown;
       case 'cover':
         // Manual cover URL, https only (SPEC 9.5).
         return COVER_URL_RE.test(value) ? ok({ kind: 'cover', value }) : unknown;
@@ -109,8 +112,10 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
 }
 
 // Canonical order (SPEC 7.2): pages, words, language, year, series, wip,
-// status, via/loan, due, isbn, asin, url, cover, tags, moods.
+// status, via/loan, due, format, isbn, asin, url, cover, tags, moods.
 const RANK: Record<Token['kind'], number> = {
+  format: 5.5,
+  unformat: 11.55,
   pages: 0,
   words: 0.5,
   language: 1,
@@ -168,6 +173,10 @@ export function formatToken(t: Token): string {
       return `cover:${t.value}`;
     case 'uncover':
       return '-cover';
+    case 'format':
+      return `format:${t.value}`;
+    case 'unformat':
+      return '-format';
     case 'tag':
       return `#${t.value}`;
     case 'mood':

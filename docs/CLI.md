@@ -16,7 +16,7 @@ Everything `tsdku` does is either read the file or append one line to it. You ca
 8. [Thematic lists](#8-thematic-lists)
 9. [Statistics](#9-statistics)
 10. [Checking the file](#10-checking-the-file)
-11. [Importing from Goodreads](#11-importing-from-goodreads)
+11. [Importing books](#11-importing-books)
 12. [Book metadata: lookup, add by ISBN, enrich](#12-book-metadata-lookup-add-by-isbn-enrich)
 13. [Settings](#13-settings)
 14. [Reference](#14-reference)
@@ -133,7 +133,7 @@ $ tsdku set meditations "#stoicism" "~light"
 @ 2026-12-02 meditations #stoicism ~light
 ```
 
-Removals: `-#tag`, `-~dense`, `-cover`, `-series`, `-url`, `-wip`. `-~dense` also stops the rules of `moods.txt` from giving that mood back to the book; `~dense` later undoes it. They can be written as they are, without `--`: `tsdku set wolfsong -wip`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
+Removals: `-#tag`, `-~dense`, `-cover`, `-format`, `-series`, `-url`, `-wip`. `-~dense` also stops the rules of `moods.txt` from giving that mood back to the book; `~dense` later undoes it. They can be written as they are, without `--`: `tsdku set wolfsong -wip`. A new status replaces the old one: `tsdku set lefthand owned` ends a loan and clears its due date.
 
 ## 5. Recording your reading
 
@@ -351,6 +351,7 @@ order: year
 | mood | `~dense`, `~cozy` |
 | status | `owned`, `wanted`, `loan`, `?` |
 | language | `lang:it` |
+| format of your copy | `format:ebook`, `format:paper`, `format:audio` |
 | author (part of the name, any case) | `author:"Le Guin"`, `author:Calvino` |
 | pages | `pages<300`, `pages>300` |
 | date added | `added<2024-01-01`, `added>2024-01-01` |
@@ -473,7 +474,11 @@ recipes.txt: line 3: error E_RECIPE_DIRECTIVE: unknown directive "color:"
 
 Errors mean the line is ignored; warnings are informational (for example, a loan past its due date). Exit code 0 without errors, 1 with at least one. Run it after editing the file by hand. The meaning of every code is in [NOTATION.md](NOTATION.md#9-diagnostics).
 
-## 11. Importing from Goodreads
+## 11. Importing books
+
+Three importers add books in bulk: a Goodreads export, any CSV table, and a folder of ebook files. All of them append a block that starts with a `; import ... DATE` comment, never change existing lines, and skip books already in the file: same ISBN, then same ASIN, then same author and title. Running one twice adds nothing the second time. Without a terminal, writing needs `--yes`; `--dry-run` only previews.
+
+### From Goodreads
 
 Export your library from Goodreads (My Books, Import and export, Export library), then:
 
@@ -514,8 +519,144 @@ Good to know:
 - Other shelves become tags.
 - The language comes from the title ("(Italian Edition)") or from the ISBN prefix (`97888` Italian, `9780` and `9781` English); books without either have no language. Fill it later with `enrich`.
 - Goodreads does not export loans, characters or co-authors; set them with `tsdku set`.
+- `Binding` gives the format: Kindle and other ebook editions `format:ebook`, audio editions `format:audio`, paperbacks and hardcovers `format:paper`; an empty or unknown binding gives none.
 - Without a terminal, writing needs `--yes`.
 - A title that ends with `(Series Name, #N)` or `(Series Name #N)` becomes a `series:` token, and the series part is removed from the title. Titles with `Vol. N` or `Volume N` are listed as doubtful with the proposed series; `--series-from-volume` applies them. For books imported before, use `tsdku series detect`.
+
+### From a CSV table
+
+Any table with a header row works, for example a Kindle library exported by a script, or a list kept in a spreadsheet:
+
+```text
+ASIN,Title,Authors,PurchaseDate
+B000FBJCJQ,The Left Hand of Darkness,Ursula K. Le Guin,2021-03-14
+```
+
+```text
+$ tsdku import csv kindle.csv --format ebook --dry-run
+Preview:
+  ; import csv 2026-12-03
+  + 2021-03-14 [guin-left] Ursula K. Le Guin | The Left Hand of Darkness | owned format:ebook asin:B000FBJCJQ
+
+rows: 1, added: 1, merged: 0, skipped: 0, doubtful: 0, lines: 1
+```
+
+Columns are found by their header, in any case and any order:
+
+| Field | Headers |
+| --- | --- |
+| title (required) | `title` |
+| author (required) | `author`, `authors`; several authors separated by `;` or ` & ` |
+| ISBN | `isbn`, `isbn13`, `isbn10` |
+| ASIN | `asin` |
+| date added | `date`, `added`, `date added`, `purchase date`, `purchasedate`, `acquired`; `2021-03-14`, `2021/03/14` or a date and time |
+| pages | `pages`, `page count` |
+| language | `language`, `lang`; `it`, `it-IT` and `ita` all give `it` |
+| format | `format`, `binding`; read as the Goodreads binding |
+| status | `status`: `owned`, `wanted` or `?` |
+| tags | `tags`, `shelves`; separated by `,` or `;` |
+
+Other columns are ignored and listed in a warning. For headers with other names, give a map, inline or in a file:
+
+```powershell
+tsdku import csv mylist.csv --map '{"Nome": "title", "Autore": "author", "Pagine": "pages"}'
+tsdku import csv mylist.csv --map map.json
+```
+
+`--format` and `--status` set the value for rows that have none: by default no format, and `owned`. Rows without a title or an author are skipped and listed; values that cannot be read (a bad ISBN, an unknown language) are left out and listed as doubtful. A title ending with `(Series, #N)` becomes a `series:` token.
+
+### From an ebook folder
+
+`import folder` reads the metadata inside your ebook files where they are. Nothing is copied, moved or changed: the folder stays your archive, and `tsundoku.txt` only records the books.
+
+```text
+$ tsdku import folder Ebooks --dry-run
+new: + 2026-12-03 [vale-glass] Mira Vale | The Glass Orchard | it series:orchard-cycle/2 owned format:ebook
+     from Mira Vale - The Glass Orchard.epub
+new: + 2026-12-03 [ott-field] Ben Ott | Field Notes | 48p owned format:ebook
+     from field-notes.pdf
+new: + 2026-12-03 [stone-heavy] Rex Stone | Heavy Going | en owned format:ebook asin:B0ABCDEFGH
+     from heavy.azw3
+doubtful: + 2026-12-03 [moro-unfinished] Lia Moro | Unfinished Song | 230p owned format:ebook (title and author from the file name)
+     from Lia Moro - Unfinished Song.pdf
+not readable: B0ZZZZZZZZ_EBOK\B0ZZZZZZZZ_EBOK.azw (KFX format: headers not readable; no title); add it by hand with asin:B0ZZZZZZZZ
+files: 5, new: 3, doubtful: 1, already in the file: 0, not readable: 1
+doubtful books are not written: check them, then use --include-doubtful
+```
+
+What is read:
+
+| Files | From |
+| --- | --- |
+| `.epub` | the package metadata: title, authors, language, ISBN, series (EPUB 3 collections and Calibre series) |
+| `.pdf` | the document properties (or its XMP metadata): title, author, language; and the exact page count |
+| `.mobi`, `.azw`, `.azw3` | the MOBI and EXTH headers: title, author, ISBN, ASIN, language |
+| any of these | the file name, when the metadata has no title: `Author - Title.pdf`, or `Title - Author.pdf` (see below) |
+
+File names are read with a few common habits in mind:
+
+- a leading group such as `(Dragon Saga 2) Author - Title.epub` gives the series `dragon-saga/2`; a group without a number, like `(Ebook - Ita)`, is dropped;
+- trailing groups with a year, `(2008)` or `(publisher - 2008)`, and trailing tags in square brackets, `[XYZ]`, are dropped;
+- in names with spaces, `_` followed by a space stands for a colon (`Title_ Subtitle`), and runs of initials like `N_K_` become `N.K.`;
+- names like `Title -- Author -- Year -- Publisher -- isbn13 ... -- ... .epub` give title, author and ISBN; `Title (Author) (z-lib.org).epub` gives title and author;
+- an author written as `Unknown` (or its Italian, French, Spanish, German or Russian equivalent) counts as no author.
+
+A leading tag in square brackets, `[ebook - ita] Author - Title.epub`, is dropped as well.
+
+An EPUB cut short (for example by an interrupted download) has no ZIP directory at its end; its first entries, where the metadata usually is, are still read, and the book carries the note "damaged file (cut short)". Files that hold only zero bytes, or that a text conversion has mangled, are reported as damaged too. You may want to download them again. An ISBN made of one repeated digit, such as `0000000000000`, is a placeholder and is ignored.
+
+DRM is never touched: only headers and metadata that are not encrypted are read.
+
+Only the parts of a file that hold the metadata are read: the directory and package document of an EPUB, the first record of a MOBI. A folder on a cloud drive (Google Drive, OneDrive) is not downloaded whole, and up to 8 files are read at a time, since most of the time goes into waiting for each file; PDFs are read whole. On a terminal a status line shows which file is being read. A file that cannot be read at all (a cloud placeholder that fails to download, a missing permission) is listed as not readable with the reason, and the run goes on.
+
+A book is **new** when its title and author come from the file's own metadata, and **doubtful** when they come from the file name. Without `--yes`, the command asks book by book (`y`, `n`, or `q` to stop); `--yes` writes the new books without asking. Doubtful books are written only with `--include-doubtful`. Files you answer `n` to are remembered in the cache folder, and later runs do not ask about them again: `--forget-skipped` clears that list.
+
+Every book gets `format:ebook` and `owned`, and the import date as its date. Options:
+
+| Option | Effect |
+| --- | --- |
+| `--recursive` | also read every subfolder |
+| `--status wanted` | another status: `owned`, `wanted` or `?` |
+| `--date-from-mtime` | date each book with the file's modification date |
+| `--count-words` | count the words of EPUB books and write them as `Nw` (Japanese and Chinese text count too); PDFs always get their page count |
+| `--include-doubtful` | write doubtful books too |
+| `--forget-skipped` | ask again about the files skipped before |
+
+**Kindle for PC**: point the command at its content folder ("My Kindle Content"). The `B0XXXXXXXX_EBOK` folders inside it are always read, also without `--recursive`, and their name gives the ASIN. Newer Kindle downloads in the KFX format have no headers to read: they are listed as not readable, with the ASIN, so you can add them by hand (`tsdku add "Author | Title" format:ebook owned asin:B0...`). To import your whole Kindle library, downloaded or not, use the catalog instead (next section).
+
+### From the Kindle library
+
+Kindle for PC keeps a list of every book in your Amazon account, downloaded or not, in `KindleSyncMetadataCache.xml`. `import kindle` reads it:
+
+```powershell
+tsdku import kindle --dry-run
+```
+
+Without a path it looks where Kindle for PC keeps it: `%LOCALAPPDATA%\Amazon\Kindle\Cache\` for the version installed from Amazon's site, or `%LOCALAPPDATA%\Packages\AMZNKindle.AmazonKindleReadingApp_...\LocalState\Classic\Data\Cache\` for the Microsoft Store app. Kindle for PC refreshes the file when it syncs, so open it once first. If Kindle for PC is on another computer, copy the file and give its path:
+
+```powershell
+tsdku import kindle "D:\KindleSyncMetadataCache.xml" --dry-run
+```
+
+```text
+Preview:
+  ; import kindle 2026-12-04
+  + 2021-03-14 [vale-glass] Mira Vale | The Glass Orchard | series:orchard-cycle/2 owned format:ebook asin:B0AAAAAAA1
+  + 2022-07-01 [hale-sale] Owen Hale & Tess Gray | Sale & ferro | owned format:ebook asin:B0AAAAAAA2
+  + 2025-01-05 [moss-quiet] R.T. Moss | Quiet Water | ? format:ebook asin:B0AAAAAAA3
+  + 2015-02-02 [guin-left] Ursula K. Le Guin | The Left Hand of Darkness | owned format:ebook asin:B000FBJCJQ
+
+rows: 6, added: 4, merged: 0, skipped: 2, doubtful: 1, lines: 4
+skipped: samples 1, personal documents 1
+doubtful, record 3 (Quiet Water): origin KindleUnlimited: status ? (not bought)
+```
+
+- Each book gets its purchase date, `format:ebook` and its ASIN.
+- Amazon's `(English Edition)` and `(Edizione italiana)` are removed from titles, and so are notes like `(Illustrated)`, publisher groups like `(Fanucci Editore)` or `(eNewton Classici)`, and publisher catalog numbers like `(La Gaja scienza Vol. 1052)` (any number of 100 or more).
+- `(Series Book 2)`, `(Series, Libro 2)` and `Title - Series vol. 2` become a `series:` token. The same series written in slightly different ways (`The Sun Eater`, `Sun Eater`) gets one id.
+- Books you bought are `owned` (`--status` changes that). Books you only have through Kindle Unlimited, Prime Reading or a loan get `?` and are listed as doubtful.
+- Samples, personal documents and Kindle dictionaries are skipped.
+- Books already in the file (same ASIN or ISBN, or same author and title) are not added again, so you can run the import again after buying more books.
 
 ## 12. Book metadata: lookup, add by ISBN, enrich
 
@@ -627,7 +768,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `moods`, `moods book ID`, `moods try` | [6](#moods) |
 | `list ...` | [8](#8-thematic-lists) |
 | `stats` | [9](#9-statistics) |
-| `import goodreads FILE` | [11](#11-importing-from-goodreads) |
+| `import goodreads FILE`, `import csv FILE`, `import folder PATH`, `import kindle [FILE]` | [11](#11-importing-books) |
 | `lookup`, `add --isbn`, `add --search`, `enrich` | [12](#12-book-metadata-lookup-add-by-isbn-enrich) |
 | `config` | [13](#13-settings) |
 

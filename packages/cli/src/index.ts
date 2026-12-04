@@ -9,6 +9,9 @@ const cwd = process.env.npm_lifecycle_event === 'dev' && process.env.INIT_CWD ? 
 
 const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
+// `import folder` reads several files at a time; the default pool of 4 threads would cap it.
+process.env['UV_THREADPOOL_SIZE'] ??= '16';
+
 main(process.argv.slice(2), {
   stdout: (s) => process.stdout.write(s),
   stderr: (s) => process.stderr.write(s),
@@ -18,6 +21,7 @@ main(process.argv.slice(2), {
   env: process.env,
   configPath: process.env['TSDKU_CONFIG'] ?? defaultConfigPath(),
   ...(process.env['TSDKU_CACHE_DIR'] ? { cacheDir: process.env['TSDKU_CACHE_DIR'] } : {}),
+  ...(process.stderr.isTTY ? { progress: (text: string) => process.stderr.write(`\r${text.slice(0, Math.max(10, (process.stderr.columns ?? 80) - 1))}\x1b[K`) } : {}),
   ...(interactive
     ? {
         prompt: async (q: string) => {

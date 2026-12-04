@@ -248,8 +248,11 @@ describe('series ids and titles (SPEC 10.5)', () => {
     // An id already in the file is reused: new volumes join that series.
     expect(assign('The Expanse')).toBe('expanse');
     expect(assign('the expanse ')).toBe('expanse');
+    // Case, punctuation, apostrophe style and a leading article do not make another series.
+    expect(assign('Expanse')).toBe('expanse');
+    expect(assign('The Expanse!')).toBe('expanse');
     // A different name with the same derived id skips ids already in the file.
-    expect(assign('Expanse')).toBe('expanse-3');
+    expect(assign('Expanse of')).toBe('expanse-3');
   });
   it('detects (Name, #N) and (Name #N), with decimals; Vol. N only without parentheses', () => {
     expect(detectParenSeries('Leviathan Wakes (The Expanse, #1)')).toEqual({ base: 'Leviathan Wakes', name: 'The Expanse', number: 1, source: 'parenthesized' });
@@ -269,7 +272,7 @@ describe('Goodreads import of series (SPEC 10.5)', () => {
     '1,"Leviathan Wakes (The Expanse, #1)",James Corey,to-read,2024/01/01',
     '2,Caliban\'s War (The Expanse #2),James Corey,to-read,2024/01/02',
     '3,"Gods of Risk (The Expanse, #2.5)",James Corey,to-read,2024/01/03',
-    '4,"Other (Expanse, #1)",Someone Else,to-read,2024/01/04',
+    '4,"Other (Expanse of, #1)",Someone Else,to-read,2024/01/04',
     '5,"Overlord, Vol. 3",Kugane Maruyama,to-read,2024/01/05',
   ].join('\n');
   const run = (seriesFromVolume?: boolean) => importGoodreads(csv, load('', ASOF), { importDate: ASOF, ...(seriesFromVolume !== undefined ? { seriesFromVolume } : {}) });

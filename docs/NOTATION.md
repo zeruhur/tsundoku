@@ -206,12 +206,14 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13; hyphens and spaces are ignored, `x` becomes `X` |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, kept as written |
 | Source URL | `url:https://archiveofourown.org/works/123` | link to the work on the web; `http` or `https` |
+| Format | `format:ebook` | format of your copy: `paper`, `ebook` or `audio` |
 | Cover | `cover:https://example.org/c.jpg` | manual cover image; `https` only |
 | Tag | `#essay` | free tag: `#` followed by letters, digits, `_` or `-` in any script |
 | Mood | `~light`, `~cozy`, `~slow-burn` | how the book feels to read: `~` followed by lowercase letters (any script), digits and `-`, starting with a letter or digit |
 | Tag removal | `-#essay` | only on `@` |
 | Mood removal | `-~dense` | only on `@`; also suppresses the mood (see below) |
 | Cover removal | `-cover` | only on `@` |
+| Format removal | `-format` | only on `@` |
 | Series removal | `-series` | only on `@` |
 | URL removal | `-url` | only on `@` |
 | WIP removal | `-wip` | only on `@`: the author completed the work |
@@ -231,6 +233,8 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 The format of `moods.txt` is in [SPEC.md, section 11](SPEC.md#11-moods).
 
 **Tags** accumulate: `@ ... #new` adds a tag, `@ ... -#old` removes one.
+
+**Format** has one value per book: a new `format:` token replaces the old one, `-format` removes it. Any other value after `format:` makes an unknown token.
 
 **Series**: a book belongs to at most one series; a new `series:` token replaces the old one. Series ids live in their own namespace, separate from book ids and list ids. Two books with the same series id and number produce a warning on the second `+` or `@`; both are kept. A malformed `series:` token is an unknown token.
 
@@ -322,7 +326,7 @@ A pause ends on its own: when an event is applied, a pause whose end date is on 
 ### What a book carries
 
 - author (one or more), title, date added (or unknown);
-- the attributes from the tokens: pages, words, language, year, series and volume, work in progress, status with loan source, acquisition route and due date, ISBN, ASIN, source URL, cover, tags, moods and suppressed moods, unknown tokens;
+- the attributes from the tokens: pages, words, language, year, series and volume, work in progress, status with loan source, acquisition route and due date, format, ISBN, ASIN, source URL, cover, tags, moods and suppressed moods, unknown tokens;
 - the state, and the pause end date when paused;
 - the **readings**, each with a start date (unknown for an `=` without `>`), an end date (none while open), an outcome (`open`, `finished`, `abandoned`, `caught-up`), the rating of the `=` line, and a note: the note of the closing line, or else the note of the `>` line;
 - every note, with its date and line;
@@ -372,7 +376,7 @@ The suggestion names the closest existing id when its edit distance is 2 or less
 
 Hand-written lines may use any of the forms above. Tools that write lines use one canonical form, so that files stay uniform:
 
-- `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, words, language, year, `series:`, `wip`, status (or `loan:`), `via:`, `due:`, `isbn:`, `asin:`, `url:`, `cover:`, tags, moods, then removals (`-#`, `-~`, `-cover`, `-series`, `-wip`, `-url`) and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
+- `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, words, language, year, `series:`, `wip`, status (or `loan:`), `via:`, `due:`, `format:`, `isbn:`, `asin:`, `url:`, `cover:`, tags, moods, then removals (`-#`, `-~`, `-cover`, `-format`, `-series`, `-wip`, `-url`) and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
 - `OP DATE id tokens | note` for the other book events; ratings without trailing zeros (`*4`, `*3.5`).
 - `& DATE [list-id] Title | note` and `& DATE list-id SUBOP ids | note` for lists.
 

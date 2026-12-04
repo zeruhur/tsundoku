@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic KindleSyncMetadataCache.xml: every title, author and ASIN is made up. -->
+<response>
+  <sync_time>2026-11-30T10:00:00+0000</sync_time>
+  <cache_metadata><version>1</version></cache_metadata>
+  <add_update_list>
+    <meta_data>
+      <ASIN>B0AAAAAAA1</ASIN>
+      <title pronunciation="The Glass Orchard">The Glass Orchard (Orchard Cycle Book 2) (English Edition)</title>
+      <authors>
+        <author pronunciation="Vale, Mira">Vale, Mira</author>
+      </authors>
+      <publishers><publisher>Made Up Press</publisher></publishers>
+      <publication_date>2019-05-01T00:00:00+0000</publication_date>
+      <purchase_date>2021-03-14T09:30:00+0000</purchase_date>
+      <cde_contenttype>EBOK</cde_contenttype>
+      <content_type>application/x-mobipocket-ebook</content_type>
+      <origins><origin><type>Purchase</type><id>1</id></origin></origins>
+    </meta_data>
+    <meta_data>
+      <ASIN>B0AAAAAAA2</ASIN>
+      <title>Sale &amp; ferro (Italian Edition)</title>
+      <authors>
+        <author>Owen Hale</author>
+        <author>Tess Gray</author>
+      </authors>
+      <purchase_date>2022-07-01T18:00:00+0000</purchase_date>
+      <cde_contenttype>EBOK</cde_contenttype>
+      <origins><origin><type>Purchase</type></origin></origins>
+    </meta_data>
+    <meta_data>
+      <ASIN>B0AAAAAAA3</ASIN>
+      <title>Quiet Water</title>
+      <authors><author>Moss, R.T.</author></authors>
+      <purchase_date>2025-01-05T08:00:00+0000</purchase_date>
+      <cde_contenttype>EBOK</cde_contenttype>
+      <origins><origin><type>KindleUnlimited</type></origin></origins>
+    </meta_data>
+    <meta_data>
+      <ASIN>B0AAAAAAA4</ASIN>
+      <title>Sample of Something</title>
+      <authors><author>Rex Stone</author></authors>
+      <cde_contenttype>EBSP</cde_contenttype>
+    </meta_data>
+    <meta_data>
+      <ASIN>ABCDEFGHIJKLMNOPQRSTUVWXYZ012345</ASIN>
+      <title>my notes.pdf</title>
+      <authors><author>me</author></authors>
+      <cde_contenttype>PDOC</cde_contenttype>
+    </meta_data>
+    <meta_data>
+      <ASIN>B0AAAAAAA5</ASIN>
+      <title>Made Up Dictionary of Words</title>
+      <authors><author>Some Publisher</author></authors>
+      <cde_contenttype>EBOK</cde_contenttype>
+      <origins><origin><type>KindleDictionary</type></origin></origins>
+    </meta_data>
+    <meta_data>
+      <ASIN>B000FBJCJQ</ASIN>
+      <title>The Left Hand of Darkness</title>
+      <authors><author>Ursula K. Le Guin</author></authors>
+      <purchase_date>2015-02-02T08:00:00+0000</purchase_date>
+      <cde_contenttype>EBOK</cde_contenttype>
+      <origins><origin><type>Purchase</type></origin></origins>
+    </meta_data>
+  </add_update_list>
+</response>
