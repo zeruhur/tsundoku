@@ -3,12 +3,19 @@ import demoRecipes from '../../../examples/recipes.txt?raw';
 import demoTsundoku from '../../../examples/tsundoku.txt?raw';
 import type { AppContext } from './context';
 import { browserCoverDeps, CoverLoader } from './covers';
-import { cachedSnapshot, demoSnapshot, forgetSnapshot, loadFromGitHub, type Snapshot } from './data';
+import { checkAppend } from '@zeruhur/tsundoku-core';
+import { defaultProviders, throttle, withCache, type CachedResponse } from '@zeruhur/tsundoku-metadata';
+import { cachedSnapshot, demoSnapshot, forgetSnapshot, loadFromGitHub, saveSnapshot, type Snapshot } from './data';
 import { openStore } from './db';
 import { h } from './dom';
 import { GitHubError } from './github';
 import { buildModel, todayLocal } from './model';
-import { loadRepoConfig, loadToken, type KeyValueStorage } from './settings';
+import { Outbox } from './outbox';
+import { loadGoogleBooksKey, loadRepoConfig, loadToken, type KeyValueStorage } from './settings';
+import { addView } from './views/add';
+import { importView } from './views/import';
+import { libraryView } from './views/library';
+import { appendToRepo } from './writer';
 import { bookView } from './views/book';
 import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
@@ -21,8 +28,10 @@ import './styles.css';
 
 const NAV: [string, string][] = [
   ['next', 'Next'],
+  ['add', 'Add'],
   ['pile', 'Pile'],
   ['reading', 'Reading'],
+  ['library', 'Library'],
   ['lists', 'Lists'],
   ['log', 'Log'],
   ['stats', 'Stats'],
@@ -54,10 +63,32 @@ async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
   const storage = browserStorage();
   const store = await openStore();
+  const outbox = await Outbox.open(store);
   let notice: { text: string; kind: 'info' | 'error' } | null = null;
+  const lookupCache = new Map<string, CachedResponse>();
 
   const setSnapshot = (snap: Snapshot) => {
-    app.model = buildModel(snap, todayLocal());
+    app.model = buildModel(snap, todayLocal(), snap.origin === 'github' ? outbox.lines() : []);
+  };
+  const rebuild = () => {
+    if (app.model) setSnapshot(app.model.snapshot);
+  };
+  const browserFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => fetch(url, { ...init, cache: 'no-store' });
+
+  /** Sends one queued write and keeps the file as saved. */
+  const send = async (item: { lines: string[]; label: string }) => {
+    const cfg = loadRepoConfig(storage);
+    if (!cfg) throw new GitHubError('no repository in the settings', 400);
+    const saved = await appendToRepo(cfg, loadToken(storage), item.lines, {
+      fetch: browserFetch,
+      asOf: todayLocal(),
+      ...(app.model?.moods ? { moods: app.model.moods.config } : {}),
+      message: `${item.label} (Tsundoku app)`,
+    });
+    const base = app.model?.snapshot;
+    const snap: Snapshot = { origin: 'github', repo: `${cfg.owner}/${cfg.repo}`, fetchedAt: new Date().toISOString(), tsundoku: saved.text, recipes: base?.recipes ?? null, moods: base?.moods ?? null, sha: saved.sha };
+    await saveSnapshot(store, snap);
+    if (app.model) app.model = { ...app.model, snapshot: snap };
   };
 
   const app: AppContext = {
@@ -65,6 +96,7 @@ async function boot(): Promise<void> {
     covers: new CoverLoader(browserCoverDeps(store, storage)),
     storage,
     store,
+    outbox,
     loading: false,
     async reload() {
       const cfg = loadRepoConfig(storage);
@@ -81,7 +113,8 @@ async function boot(): Promise<void> {
       notice = null;
       render();
       try {
-        setSnapshot(await loadFromGitHub(cfg, loadToken(storage), (url, init) => fetch(url, { ...init, cache: 'no-store' }), store));
+        setSnapshot(await loadFromGitHub(cfg, loadToken(storage), browserFetch, store));
+        if (outbox.items.length > 0) void app.flush();
       } catch (e) {
         const why = e instanceof GitHubError ? e.message : 'GitHub could not be reached.';
         notice = { text: `${why}${app.model ? ' Showing the last saved copy.' : ''}`, kind: 'error' };
@@ -99,12 +132,60 @@ async function boot(): Promise<void> {
     },
     async forgetData() {
       await forgetSnapshot(store);
+      await outbox.clear();
       app.model = null;
       notice = { text: 'The token and the saved files are gone from this browser.', kind: 'info' };
       location.hash = '#/settings';
       render();
     },
     refresh: () => render(),
+    async write(lines, label) {
+      const model = app.model;
+      if (!model) return { ok: false, error: 'no data loaded', codes: [] };
+      const check = checkAppend(model.text, lines, todayLocal(), model.moods?.config);
+      if (check.problems.length > 0) return { ok: false, error: check.problems.map((d) => d.message).join('; '), codes: check.problems.map((d) => d.code) };
+      if (model.snapshot.origin === 'demo') {
+        // The example data has no repository: the change stays in this browser.
+        const snap: Snapshot = { ...model.snapshot, tsundoku: check.text };
+        await saveSnapshot(store, snap);
+        setSnapshot(snap);
+        render();
+        return { ok: true, warnings: check.warnings };
+      }
+      await outbox.add(lines, label);
+      rebuild();
+      render();
+      void app.flush();
+      return { ok: true, warnings: check.warnings };
+    },
+    async discard(key) {
+      await outbox.discard(key);
+      if (!outbox.blocked() && notice?.kind === 'error') notice = null;
+      rebuild();
+      render();
+      void app.flush();
+    },
+    async flush(retry = false) {
+      if (outbox.items.length === 0 || outbox.sending) return;
+      if (!navigator.onLine) {
+        render();
+        return;
+      }
+      // Only the header changes while sending: the screens already show the queued lines.
+      const flushing = outbox.flush(send, { retry });
+      renderHeader();
+      const r = await flushing;
+      rebuild();
+      if (r.stopped === 'blocked') {
+        notice = { text: `Not saved: ${outbox.blocked()?.label}. See Settings.`, kind: 'error' };
+        render();
+      } else renderHeader();
+    },
+    metadata() {
+      // Open Library and Google Books answer with CORS; one request at a time, answers kept while the app is open.
+      const store = { get: async (k: string) => lookupCache.get(k), set: async (k: string, v: CachedResponse) => void lookupCache.set(k, v) };
+      return { fetch: withCache(throttle((url, init) => fetch(url, init), 300), store), providers: defaultProviders(loadGoogleBooksKey(storage) || undefined) };
+    },
   };
 
   function header(): HTMLElement {
@@ -115,6 +196,11 @@ async function boot(): Promise<void> {
     else if (snap?.origin === 'demo') status = 'example data';
     else if (snap) status = `${navigator.onLine ? '' : 'offline, '}read ${new Date(snap.fetchedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
     const errors = app.model?.problems.filter((p) => p.diagnostic.level === 'error').length ?? 0;
+    const waiting = outbox.items.length;
+    const blocked = outbox.blocked();
+    let queue: HTMLElement | null = null;
+    if (blocked) queue = h('a', { href: '#/settings', class: 'badge warn', title: blocked.error ?? '' }, 'not saved');
+    else if (waiting > 0) queue = h('span', { class: 'badge', title: navigator.onLine ? 'Saving to GitHub' : 'Offline: saved in this browser, sent when the connection returns' }, outbox.sending ? 'saving...' : `${waiting} to save`);
     return h(
       'header',
       { class: 'top' },
@@ -128,6 +214,7 @@ async function boot(): Promise<void> {
         'div',
         { class: 'status' },
         errors ? h('a', { href: '#/settings', class: 'badge warn', title: 'Problems in the data files' }, `${errors} error${errors === 1 ? '' : 's'}`) : null,
+        queue,
         h('span', { class: 'muted' }, status),
         loadRepoConfig(storage) && snap?.origin !== 'demo' ? h('button', { type: 'button', class: 'icon-button', title: 'Read the files again', 'aria-label': 'Reload', disabled: app.loading, onclick: () => void app.reload() }, '↻') : null,
         h('a', { href: '#/settings', class: `icon-button${current === 'settings' ? ' active' : ''}`, title: 'Settings', 'aria-label': 'Settings' }, '⚙'),
@@ -143,17 +230,23 @@ async function boot(): Promise<void> {
           'div',
           { class: 'view welcome' },
           h('h1', null, 'Tsundoku'),
-          h('p', null, 'Your reading pile and log, from tsundoku.txt in your GitHub data repository. Read-only for now: record your reading with tsdku.'),
+          h('p', null, 'Your reading pile and log, from tsundoku.txt in your GitHub data repository. Add books, start and finish them here or with tsdku: both write to the same file.'),
           h('div', { class: 'buttons' }, h('a', { href: '#/settings', class: 'button primary' }, 'Connect a repository'), h('button', { type: 'button', class: 'button', onclick: () => app.loadDemo() }, 'Show the example data')),
         );
       }
       return settingsView(app);
     }
     switch (r.name) {
+      case 'add':
+        return addView(app);
       case 'pile':
         return pileView(app);
       case 'reading':
         return readingView(app);
+      case 'library':
+        return libraryView(app);
+      case 'import':
+        return importView(app);
       case 'lists':
         return listsView(app);
       case 'list':
@@ -169,6 +262,12 @@ async function boot(): Promise<void> {
     }
   }
 
+  function renderHeader(): void {
+    const old = root.querySelector('header.top');
+    if (old) old.replaceWith(header());
+    else render();
+  }
+
   function render(): void {
     const main = h('main', { id: 'main' }, notice ? h('p', { class: `notice ${notice.kind}`, role: 'status' }, notice.text) : null, screen());
     root.replaceChildren(header(), main);
@@ -180,6 +279,10 @@ async function boot(): Promise<void> {
   });
   const canRead = () => Boolean(loadRepoConfig(storage) && loadToken(storage)) && app.model?.snapshot.origin !== 'demo';
   window.addEventListener('online', () => (canRead() ? void app.reload() : render()));
+  // Back to the front (a phone may have lost the connection in the background): send what is waiting.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && outbox.items.length > 0) void app.flush();
+  });
   window.addEventListener('offline', () => render());
 
   const cached = await cachedSnapshot(store);

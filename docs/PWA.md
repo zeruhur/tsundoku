@@ -1,8 +1,8 @@
 # Tsundoku web app (PWA)
 
-The web app shows your pile, your reading log and your reading lists from the `tsundoku.txt` in your GitHub data repository. It runs in the browser, can be installed on a phone or a desktop, and works offline with the last copy it read.
+The web app shows your pile, your reading log and your reading lists from the `tsundoku.txt` in your GitHub data repository, and writes to it: add books (by hand, by ISBN, by search or with the camera), start, finish, abandon, pause, and edit your lists. It runs in the browser, can be installed on a phone or a desktop, and works offline with the last copy it read.
 
-This version is read-only: record your reading with `tsdku` (see [CLI.md](CLI.md)) and push it, then reload the app. Writing from the app comes with milestone 12.
+The app and `tsdku` (see [CLI.md](CLI.md)) write to the same file. Pull before using the CLI after writing from the app, and push after using the CLI.
 
 ## Run it
 
@@ -18,43 +18,98 @@ The built files are in `apps/pwa/dist`. They are static: any host that serves fi
 
 ## Connect your repository
 
-1. On GitHub, create a fine-grained personal access token: Settings, Developer settings, Personal access tokens, Fine-grained tokens. Under "Repository access" choose only your data repository; under "Repository permissions" give **Contents: Read-only**. (Writing, in milestone 12, will need Read and write.)
+1. On GitHub, create a fine-grained personal access token: Settings, Developer settings, Personal access tokens, Fine-grained tokens. Under "Repository access" choose only your data repository; under "Repository permissions" give **Contents: Read and write**. With Read-only the app shows everything but cannot save.
 2. In the app, open Settings (the gear in the header) and fill in:
    - **Repository**: `owner/name`, or the repository URL.
    - **Branch**: empty for the default branch.
    - **Folder**: the folder that holds `tsundoku.txt`, empty for the root.
    - **Token**: paste the token. It is never shown again.
+   - **Google Books API key**: optional, for looking up books. Without it Google Books often refuses requests and Open Library answers alone.
 3. Save. The app reads `tsundoku.txt`, and `recipes.txt` and `moods.txt` when they are in the same folder.
 
 The token stays in this browser's storage and is sent only to `api.github.com`. "Forget" in Settings removes the token and the saved files.
 
-To look around without a repository, choose "Show the example data" on the first screen or in Settings.
+To look around without a repository, choose "Show the example data" on the first screen or in Settings. Changes to the example data stay in this browser.
 
 ## Screens
 
 | Screen | What it shows |
 | --- | --- |
-| Next | The candidates for now (`next`) or a queue for the coming months (`season`), with the recipe, mood, prefer and avoid of the CLI. Mood presets from `moods.txt` are one tap away. |
-| Pile | Every book you can start, with search, a filter line as in a recipe (`#essay, lang:it`, `pages<300`) and sort. |
-| Reading | Books being read, and works in progress waiting for new chapters. |
-| Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. |
+| Next | The candidates for now (`next`) or a queue for the coming months (`season`), with the recipe, mood, prefer and avoid of the CLI. Mood presets from `moods.txt` are one tap away. Start a candidate from here. |
+| Add | Add a book by hand, or look it up by ISBN, by title and author, or by scanning its barcode. From there, import many books from Kindle for PC or ebook files. |
+| Pile | Every book you can start, with search, a filter line as in a recipe (`#essay, lang:it`, `pages<300`) and sort. Make a list from the filter. |
+| Reading | Books being read, paused while reading, and works in progress waiting for new chapters. |
+| Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
+| Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive. |
 | Log | Every line of the file as an event, newest first, with search. |
 | Stats | The statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review. |
-| Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. |
-| Settings | Repository and token, problems found in the files, example data, forget. |
+| Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
+| Settings | Repository and token, changes not saved yet, problems found in the files, example data, forget. |
 
 The reference date is today, in your local time.
 
 Problems in the files (the same diagnostics as `tsdku check`) are listed in Settings. Errors also show a badge in the header.
+
+## Writing
+
+Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would write, and one commit in your data repository ("Start The Glass Orchard (Tsundoku app)").
+
+| Where | What you can do | Line |
+| --- | --- | --- |
+| Add | Add to the pile; add and start reading | `+`, and `>` |
+| Book | Start, Read again, Start the new chapters | `>` |
+| Book | Finish (with rating and note), Mark as read | `=` |
+| Book | Caught up, for a work in progress | `= ... caught-up` |
+| Book | Pause a book you are reading, Resume it early | `- ... pause:N`, `>` |
+| Book | Abandon | `x` |
+| Book | Pause for 2 weeks to 1 year; Remove from the pile | `- ... pause:N`, `-` |
+| Book | Back to the pile | `^` |
+| Book | Edit tokens (`~light -#essay 320p`) | `@` |
+| Book | Add to a list | `& ... +` |
+| Pile, Library | Select several books, then apply tokens to all of them | one `@` per book |
+| Import | Kindle for PC catalog, a folder of ebook files | `+` per new book |
+| Lists | New list; make a list from the Pile filter | `& [id] Title`, `& ... +` |
+| List | Remove a book; drag to reorder, then "Save the order" | `& ... -`, `& ... =` |
+| List | Rename, archive, reopen | `& ... @`, `x`, `^` |
+
+The book page shows only the actions that make sense in the book's state. Each form has a date, today by default: set an earlier one to record something you did before.
+
+### Adding a book
+
+Type an ISBN and press "Look up", or press "Scan" and aim the camera at the barcode on the back cover: the app fills author, title, pages, language, year and ISBN from Open Library and Google Books. Type a title and author instead to get a list of matches, and pick one. Check the fields, choose the status and the format, add more tokens if you like, and press "Add to the pile" or "Add and start reading".
+
+The id is derived from author and title, as in the file. If it is taken, open "Id and date" and give one. If the book looks like one already in the file (same ISBN, or same author and title), the app says so with a link; press the button again to add it anyway.
+
+Scanning needs a camera and the browser's permission. Only book barcodes (978 or 979) are read.
+
+### Editing many books at once
+
+In the Pile or the Library, press "Select", tap the books (or filter them and press "Select all shown"), type the tokens and press "Apply": for example `#fantasy ~cozy`, `-#todo`, `format:ebook`, `owned`, `it`. Each book gets one `@` line with the tokens that change it; a book that already has them gets no line. All the lines go in one commit. Tokens that belong to one book (pages, year, ISBN, ASIN, series, cover, URL) are refused here: set them on the book's page.
+
+### Importing many books
+
+From Add, follow "import from Kindle for PC or ebook files". Choose the status the new books get, then:
+
+- **Kindle for PC**: choose `KindleSyncMetadataCache.xml` (on Windows, in `%LOCALAPPDATA%AmazonKindleCache`). The app shows how many books are new, already in the file or skipped (samples, personal documents, dictionaries), and the books to check after the import (Kindle Unlimited, Prime Reading and loans get `?`). Press "Add N books". These are the lines of `tsdku import kindle`.
+- **Ebook files**: choose a folder of EPUB, PDF, MOBI or AZW files, or the files themselves (on a phone, where a folder cannot be picked). The app reads title, author, language, ISBN, series and pages from each file, as `tsdku import folder` does. New books are checked; doubtful ones (title and author from the file name, or missing) are unchecked: check them before adding. Press "Add N books".
+
+The files are read in the browser and never uploaded. All the books go in one commit. Picking the same files again finds the books already added.
+
+### How saving works
+
+The app checks each change against the file, so a change that the file would ignore (starting a book you are already reading) is refused with the reason, as in `tsdku`. Then it saves: it reads `tsundoku.txt` from GitHub, appends the line and saves it. If the file changed on GitHub in the meantime, it reads it again and retries.
+
+Changes are saved in order, and the header shows how many are waiting ("2 to save", "saving..."). If GitHub's copy makes a change invalid, for example because you started the same book with `tsdku` and pushed, the header shows "not saved": open Settings to discard the change or retry it.
 
 ## Offline
 
 - The app itself is kept by a service worker, so it opens without a connection.
 - The last copy of your files is kept in the browser. On start the app shows it at once, then reads GitHub again. Offline, or when GitHub cannot be reached, it keeps the copy and says so; the header shows when the copy was read.
 - Covers already seen are kept too.
+- Changes made offline are kept in the browser, shown at once, and saved when the connection returns. Looking up books needs a connection; adding by hand does not.
 
 ## Covers
 
 Covers come from, in order: a `cover:URL` on the book, Open Library by ISBN, the Google Books thumbnail, and a generated placeholder. They load only when the book is on screen, two at a time, and stay below the Open Library limit. A book without a cover is not asked for again for 30 days. The book page credits the source ("Cover: Open Library").
 
-If a cover is wrong (an ISBN of another edition, for example), set your own with `tsdku set ID cover:https://...`.
+If a cover is wrong (an ISBN of another edition, for example), set your own with "Edit tokens" on the book page: `cover:https://...`.

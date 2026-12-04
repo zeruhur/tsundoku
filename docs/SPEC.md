@@ -136,8 +136,8 @@ Note that the `^` line is out of date order in the file. This is valid: events a
 
 | State | In the pool? | Entered by |
 | --- | --- | --- |
-| `available` | yes | `+`, `^`, `x`, end of a pause |
-| `reading` | no | `>` |
+| `available` | yes | `+`, `^`, `x`, end of a pause from the pile |
+| `reading` | no | `>`, end of a pause taken while reading |
 | `read` | no | `=` |
 | `paused` | no, until the end date | `- ... pause:N` |
 | `removed` | no | `-` without duration |
@@ -149,9 +149,9 @@ Note that the `^` line is out of date order in the file. This is valid: events a
 | --- | --- | --- | --- |
 | `>` | any state except `reading` | opens a reading; state `reading`. From `read` it is a reread decided on the spot | from `reading`: warning `W_ALREADY_READING`, line ignored |
 | `=` | `reading` | closes the open reading as `finished`; state `read` | from any other state: allowed, records a finished reading with unknown start date (used by import and by memory) |
-| `x` | `reading` | closes the open reading as `abandoned`; state `available` | otherwise: warning `W_NO_OPEN_READING`, line ignored |
-| `-` with `pause:` | `available`, `paused` | state `paused` until `date + duration`; a second pause replaces the end date | from `reading`, `read`, `removed`: error `E_INVALID_TRANSITION`, line ignored |
-| `-` without duration | `available`, `paused` | state `removed` | as above |
+| `x` | `reading`, or `paused` with an open reading | closes the open reading as `abandoned`; state `available` | otherwise: warning `W_NO_OPEN_READING`, line ignored |
+| `-` with `pause:` | `available`, `paused`, `waiting`, `reading` | state `paused` until `date + duration`; a second pause replaces the end date. From `reading` the reading stays open (pause while reading, below) | from `read`, `removed`: error `E_INVALID_TRANSITION`, line ignored |
+| `-` without duration | `available`, `paused`, `waiting`, without an open reading | state `removed` | from `reading`, `read`, `removed`, or with a paused open reading: error `E_INVALID_TRANSITION`, line ignored |
 | `^` | `read`, `removed` | state `available` | from other states: warning `W_NOOP`, line ignored |
 | `@` | any state | updates attributes only | |
 
@@ -160,6 +160,23 @@ Rules for `caught-up` and the `waiting` state are in section 10.3.
 Several books can be `reading` at the same time.
 
 A pause ends on its own: on and after the end date, the book is `available` with no new line needed. State is always computed relative to a reference date (`asOf`, default: today).
+
+**Pause while reading** (added in milestone 13, on the owner's request): `- DATE id pause:N` on a book being read sets it aside without closing the reading.
+
+- The book is `paused` until `date + N`, out of the pool; its reading stays `open`.
+- When the pause ends, the book is `reading` again, not `available`.
+- `>` before the end resumes the same reading (no new reading, not a reread); `=` (also with `caught-up`) and `x` close it as usual, without a `>` first.
+- A second pause replaces the end date. Removal (`-` without duration) is refused while the reading is open: finish or abandon it first.
+- The reading keeps its pauses (`pauses`: from the pause date to the day it ended: the end date, or an earlier `>`, `=`, `x` or new pause). Paused days do not count in days to finish (5.1).
+
+```
+> 2026-03-01 abc
+- 2026-03-10 abc pause:1m
+> 2026-03-20 abc
+= 2026-03-31 abc *4
+```
+
+Here `abc` was read from 03-01 to 03-31 with a pause from 03-10 to 03-20: one finished reading, 21 days to finish.
 
 ### 3.4 Derived data per book
 
@@ -198,6 +215,7 @@ interface Reading {
   outcome: 'open' | 'finished' | 'abandoned' | 'caught-up';
   rating?: number;
   note?: string;
+  pauses?: { from: string; until: string }[]; // pauses while reading, 3.3
 }
 ```
 
@@ -416,7 +434,7 @@ Added on top of the metrics above. All computed in core, with a `--json` output 
 | --- | --- |
 | Monthly breakdown | for each `YYYY-MM`: finished readings, pages finished, abandoned readings |
 | Rating distribution | count of ratings per 0.5 bucket from 1 to 5; a rating goes to the bucket at or below it (`3.25` goes to `3`) |
-| Days to finish | for readings with both start and end: `end - start + 1` days; report median and mean |
+| Days to finish | for readings with both start and end: `end - start + 1` days, less the days of pauses taken while reading (3.3); report median and mean |
 | Pages per day | for the same readings: pages divided by days to finish; report median and mean |
 | Abandon rate | per year: abandoned / (finished + abandoned) |
 | Rereads | per year: finished readings that are not the first finished reading of their book |
@@ -579,7 +597,7 @@ Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (defa
 
 ### 7.4 PWA
 
-Screens: Next, Pile, Reading, Lists, Log, Stats, Add. In v0.1 recipes are edited only as text.
+Screens: Next, Add, Pile, Reading, Library, Lists, Log, Stats. In v0.1 recipes are edited only as text.
 
 Writing to the repository:
 
@@ -593,7 +611,7 @@ Authentication: a GitHub fine-grained personal access token, limited to one repo
 
 Reading (milestone 11):
 
-- Settings: repository (`owner/name` or its GitHub URL), branch (empty for the default branch), folder of the data files (empty for the root), token. Contents read permission is enough until writing exists.
+- Settings: repository (`owner/name` or its GitHub URL), branch (empty for the default branch), folder of the data files (empty for the root), token. Contents read permission is enough to only read; saving from the app needs read and write.
 - The PWA reads `tsundoku.txt` (required), `recipes.txt` and `moods.txt` (optional, same folder) through the Contents API, and decodes them as UTF-8. Before the files it checks the repository itself, so that "no access" and "no file" give different messages.
 - The token goes only to `api.github.com`, in the `Authorization` header. It is never put in a URL, a log or a cache. "Forget" removes the token and the saved files from the browser.
 - The last version of the three files is kept in IndexedDB with the time of the read and the `sha` of `tsundoku.txt`. On start the PWA shows that copy at once and reads GitHub again in the background; offline, or when GitHub cannot be reached, it keeps showing the copy and says so.
@@ -601,6 +619,22 @@ Reading (milestone 11):
 - Screens: Next (with recipe, mood, prefer and avoid, and the `season` mode), Pile (search, a filter line as in a recipe, sort), Reading, Lists and one list with progress, Log (every event, newest first), Stats (the statistics of 5.1, with bar charts), a page per book, Settings. Diagnostics of the three files are listed in Settings; errors show a badge in the header.
 - The app shell is kept offline by a service worker that caches only the app's own files. Requests to GitHub and to cover hosts never go through it.
 - An example mode shows `examples/` without a repository.
+
+Writing (milestone 13), as implemented:
+
+- Every write is built as the CLI builds it (the line is parsed again and written in canonical form) and checked with core's `checkAppend`, the same rule as the CLI: the new lines must not raise an error or a warning that would make them ignored (`W_ALREADY_READING`, `W_NO_OPEN_READING`, `W_NOOP`, `W_LIST_DUPLICATE`, `W_LIST_NOT_MEMBER`, `W_RESERVED_MOOD`). Errors elsewhere in the file do not block a write.
+- One user action is one commit, with the message `ACTION TITLE (Tsundoku app)`, for example `Start The Glass Orchard (Tsundoku app)`. "Add and start reading" writes its two lines in one commit. With a branch in the settings, the branch goes in the body of the save request.
+- Every write goes through the offline queue, also when online: it is checked first against the local copy plus the lines already queued, then queued in IndexedDB, then sent. The screens show queued lines as if saved. The queue is sent in order, one write at a time, on start, after each new write, when the connection returns and when the app comes back to the front. The first write that fails stops the rest, since a later line may depend on it: a network error or a GitHub server error (5xx) waits for the next attempt; a refusal (GitHub's copy makes the lines invalid) or another GitHub error (401, 403, 404) is listed in Settings with Retry and Discard. "Forget" also empties the queue, after a confirmation when it is not empty.
+- Dates default to today in local time; the forms accept an earlier date.
+- The book page offers the actions allowed by 3.3 in the book's state: `available` and `paused`: start, mark as read (`=` without `>`), pause (a second pause replaces the end date), remove; `reading`: finish, abandon, pause, and caught up for a `wip` book; `paused` with an open reading: resume, finish, abandon, change the pause, caught up; `read` and `removed`: start again, back to the pile; `waiting`: start the new chapters. Every state: edit tokens (`@`). Finish takes a rating in half points from 1 to 5.
+- Add: by hand, or filled from a lookup by ISBN or a search (section 9), with the tokens `tsdku add --isbn` writes (pages, language, year, ISBN). A book with the same ISBN, ASIN, or author and title as a book in the file (the duplicate keys of 6.5) is added only on a second press.
+- Lists: a new list gets an id suggested from its title (ASCII words joined by hyphens, at most 16 characters, a number added when taken). A drag changes the order on screen only; "Save the order" writes one `=` line with every member. Renaming writes the note only when it changed. A list from the Pile filter uses the starter rule of 8.6, as `list new --from`.
+- Scanning (7.6): only an EAN-13 starting with 978 or 979 with a valid check digit is an ISBN; a 2 or 5 digit add-on is dropped. ZXing is loaded only when the browser has no `BarcodeDetector` with EAN-13.
+- Lookups run in the browser against Open Library and Google Books (both answer with CORS), one request at a time, with answers kept while the app is open. A browser cannot set a `User-Agent`. An optional Google Books API key is kept in browser storage, like the token.
+- With the example data, writes change only the copy kept in the browser.
+- Library screen (added on the owner's request): every book in any state, by default those with at least one finished reading, last read first; shelves: all, read, `available`, `reading`, `paused`, `waiting`, `removed`; search, filter line and sort as the Pile, plus last read and best rated (the last rating).
+- Import screen (added on the owner's request), reached from Add: the Kindle for PC catalog (SPEC 12.4) and ebook files (SPEC 12.2), picked as a folder or as files. Files are read in the browser and never uploaded. The catalog is decoded as `tsdku import kindle` does (UTF-8, or UTF-16 with a byte order mark) and gives the same lines. Ebook files are read as `tsdku import folder` reads them: the start and the end of each file first, the whole file when the readers need more; the picked folder's own files and Kindle book folders, or every subfolder; options to count EPUB words and to date each book from its file. The preview lists new books checked and doubtful books unchecked, each with a checkbox; the books chosen are written in one commit, after a `; import kindle DATE` or `; import folder DATE` comment. Skipped files are not remembered: a book added is found as a duplicate next time.
+- Batch edit (added on the owner's request): in the Pile and the Library, a selection of books and a set of tokens give one `@` line per book, in one commit. Allowed: tags, moods, status, format, language, `wip`, and their removals; tokens with a value of one book (pages, words, year, ISBN, ASIN, series, cover, URL) and unknown tokens are refused. Tokens that would not change a book are left out of its line, and a book with nothing left gets no line.
 
 ### 7.5 Git and conflicts
 
@@ -904,7 +938,7 @@ Transitions:
 
 | Event | From | Effect |
 | --- | --- | --- |
-| `= ... caught-up` | `reading` | closes the open reading with outcome `caught-up`; state `waiting`. A rating, if given, is kept on that reading |
+| `= ... caught-up` | `reading`, or `paused` with an open reading (3.3) | closes the open reading with outcome `caught-up`; state `waiting`. A rating, if given, is kept on that reading |
 | `= ... caught-up` | any other state | error `E_INVALID_TRANSITION`, line ignored |
 | `>` | `waiting` | opens a new reading; this is a **continuation**, not a reread |
 | `x` | `waiting` | not allowed: warning `W_NO_OPEN_READING`, line ignored. To drop a waiting work, use `-` |

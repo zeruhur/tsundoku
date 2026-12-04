@@ -121,7 +121,7 @@ describe('write commands', () => {
       [['start', 'dune'], 'W_ALREADY_READING'],
       [['abandon', 'kokoro'], 'W_NO_OPEN_READING'],
       [['back', 'kokoro'], 'W_NOOP'],
-      [['pause', 'dune', '1m'], 'E_INVALID_TRANSITION'],
+      [['remove', 'dune'], 'E_INVALID_TRANSITION'],
       [['add', 'Calvino | Le città invisibili', '--id', 'citinv'], 'E_DUPLICATE_ID'],
     ];
     for (const [args, code] of bad) {

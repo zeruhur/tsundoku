@@ -58,7 +58,7 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats; SPEC 12) is implemented on branch `feat/ebooks-csv-formats` (2026-12-03); the ebook folder check on real folders is done (2026-12-04); `import kindle` (the Kindle for PC catalog, SPEC 12.4) was added on the owner's request, and before closing the milestone the owner runs `import kindle --dry-run` on a real catalog. Milestone 13 (PWA writing) starts when the owner says so.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats, Kindle catalog; SPEC 12) is merged into `main` (2026-12-04), after the owner checked it on real folders and a real Kindle catalog. Milestone 13 (PWA writing) is implemented on branch `feat/pwa-writing` (2026-12-04); before closing it, the owner tries writing on their real repository, from a phone (scanning) and a desktop.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones

@@ -11,6 +11,7 @@ export function readingView(app: AppContext): HTMLElement {
   for (const { book, since } of rows) {
     let detail: string;
     if (book.state === 'waiting') detail = since ? `caught up on ${since}, waiting for new chapters` : 'waiting for new chapters';
+    else if (book.state === 'paused') detail = `${since ? `since ${since}, ` : ''}paused until ${book.pausedUntil}`;
     else if (since) {
       const days = diffDays(since, asOf);
       detail = `since ${since} (${days === 0 ? 'today' : days === 1 ? '1 day' : `${days} days`})`;

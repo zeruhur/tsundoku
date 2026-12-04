@@ -2,12 +2,14 @@ import { explainMoods, findBook, finishedCount, isReread, type Book, type Readin
 import { coverImg, empty, lengthText, listHref, section, stateBadge, statusText } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
+import { addToList, bookActions } from './book-actions';
 
-function readingText(r: Reading): string {
-  const span = `${r.start ?? 'unknown start'} to ${r.end ?? 'now'}`;
+function readingText(r: Reading, book: Book): string {
+  const pauses = r.pauses?.length ? `, paused ${r.pauses.map((p) => `${p.from} to ${p.until}`).join(', ')}` : '';
+  const span = `${r.start ?? 'unknown start'} to ${r.end ?? 'now'}${pauses}`;
   switch (r.outcome) {
     case 'open':
-      return `reading since ${r.start ?? 'an unknown date'}`;
+      return `reading since ${r.start ?? 'an unknown date'}${book.state === 'paused' ? `, paused until ${book.pausedUntil}` : pauses}`;
     case 'finished':
       return `finished ${r.end}${r.rating !== undefined ? ` *${r.rating}` : ''} (${span})`;
     case 'abandoned':
@@ -54,7 +56,7 @@ export function bookView(app: AppContext, id: string): HTMLElement {
     : null;
   const droppedText = dropped.length || book.suppressedMoods.length ? h('p', { class: 'muted' }, `Not applied: ${[...new Set([...dropped.map((d) => d.mood), ...book.suppressedMoods])].map((m) => `~${m}`).join(' ')}`) : null;
 
-  const readings = book.readings.length ? h('ul', { class: 'plain' }, book.readings.map((r) => h('li', null, readingText(r), r.note ? h('span', { class: 'note' }, ` · ${r.note}`) : null))) : empty('Not read yet.');
+  const readings = book.readings.length ? h('ul', { class: 'plain' }, book.readings.map((r) => h('li', null, readingText(r, book), r.note ? h('span', { class: 'note' }, ` · ${r.note}`) : null))) : empty('Not read yet.');
   const notes = book.notes.filter((n) => !book.readings.some((r) => r.note === n.text));
   const lists = state.lists.filter((l) => l.members.includes(book.id));
 
@@ -75,10 +77,15 @@ export function bookView(app: AppContext, id: string): HTMLElement {
         book.tags.length ? h('div', { class: 'chips' }, book.tags.map((t) => h('span', { class: 'chip tag' }, `#${t}`))) : null,
         moods,
         droppedText,
+        bookActions(app, book),
       ),
     ),
     section('Readings', readings),
-    lists.length ? section('In lists', h('ul', { class: 'plain' }, lists.map((l) => h('li', null, h('a', { href: listHref(l.id) }, l.title), ` (${l.members.indexOf(book.id) + 1} of ${l.members.length})`)))) : null,
+    section(
+      'Lists',
+      lists.length ? h('ul', { class: 'plain' }, lists.map((l) => h('li', null, h('a', { href: listHref(l.id) }, l.title), ` (${l.members.indexOf(book.id) + 1} of ${l.members.length})`))) : h('p', { class: 'muted' }, 'In no list.'),
+      addToList(app, state, book),
+    ),
     notes.length ? section('Notes', h('ul', { class: 'plain' }, notes.map((n) => h('li', null, `${n.date ?? ''} ${n.text}`.trim())))) : null,
     h('p', { class: 'muted' }, `Id ${book.id}, line ${book.line} of tsundoku.txt`),
   );

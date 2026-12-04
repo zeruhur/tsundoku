@@ -43,3 +43,15 @@ export function parseRepoInput(input: string, branch = '', folder = ''): RepoCon
   if (!m) return null;
   return { owner: m[1]!, repo: m[2]!, branch: branch.trim(), folder: folder.trim() };
 }
+
+/** Optional Google Books API key, for lookups and searches (SPEC 9.1). Kept like the token. */
+const GOOGLE_KEY = 'tsundoku.googleBooksKey';
+
+export function loadGoogleBooksKey(storage: KeyValueStorage): string {
+  return storage.getItem(GOOGLE_KEY) ?? '';
+}
+
+export function saveGoogleBooksKey(storage: KeyValueStorage, key: string): void {
+  if (key) storage.setItem(GOOGLE_KEY, key);
+  else storage.removeItem(GOOGLE_KEY);
+}

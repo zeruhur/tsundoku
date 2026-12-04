@@ -11,7 +11,7 @@ export interface Snapshot {
   tsundoku: string;
   recipes: string | null;
   moods: string | null;
-  /** Blob sha of tsundoku.txt, kept for writing (milestone 12). */
+  /** Blob sha of tsundoku.txt. */
   sha?: string;
 }
 
@@ -31,6 +31,11 @@ export async function loadFromGitHub(cfg: RepoConfig, token: string, fetch: Http
   };
   await store.set('files', SNAPSHOT_KEY, snap);
   return snap;
+}
+
+/** Keeps a snapshot, for example after a write changed `tsundoku.txt`. */
+export async function saveSnapshot(store: KvStore, snap: Snapshot): Promise<void> {
+  await store.set('files', SNAPSHOT_KEY, snap);
 }
 
 /** The last snapshot read from GitHub, if any. */

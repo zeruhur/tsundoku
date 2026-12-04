@@ -29,12 +29,12 @@ Version 0.1, in progress.
 | Thematic lists | done |
 | Statistics and year in review | done |
 | Goodreads import | done |
-| Import from ebook folders (EPUB, PDF, Kindle) and any CSV, `format:` token | done, to be checked on real folders |
+| Import from ebook folders (EPUB, PDF, MOBI), the Kindle for PC catalog and any CSV, `format:` token | done |
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
 | Web app (PWA), read-only | done |
-| Web app, writing, barcode scanning | planned |
+| Web app, writing, barcode scanning | done, being tried on real data |
 
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 

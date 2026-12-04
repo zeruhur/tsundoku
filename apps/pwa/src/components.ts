@@ -58,8 +58,32 @@ export function bookRow(app: AppContext, book: Book, ...extra: Child[]): HTMLEle
 }
 
 /** A tile for grids: cover, title, author. */
-export function bookTile(app: AppContext, book: Book): HTMLElement {
-  return h('a', { class: 'book-tile', href: bookHref(book.id) }, coverImg(app, book, 'medium'), h('div', { class: 'book-title' }, book.title), h('div', { class: 'book-meta' }, book.author.join(' & ')));
+export function bookTile(app: AppContext, book: Book, extra?: string): HTMLElement {
+  return h('a', { class: 'book-tile', href: bookHref(book.id) }, coverImg(app, book, 'medium'), h('div', { class: 'book-title' }, book.title), h('div', { class: 'book-meta' }, book.author.join(' & ')), extra ? h('div', { class: 'book-meta' }, extra) : null);
+}
+
+/** A tile that selects the book instead of opening it (batch edits). */
+export function selectTile(app: AppContext, book: Book, selected: boolean, onToggle: (on: boolean) => void, extra?: string): HTMLElement {
+  const el: HTMLButtonElement = h(
+    'button',
+    {
+      type: 'button',
+      class: `book-tile selectable${selected ? ' selected' : ''}`,
+      'aria-pressed': selected ? 'true' : 'false',
+      onclick: () => {
+        const on = el.getAttribute('aria-pressed') !== 'true';
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+        el.classList.toggle('selected', on);
+        onToggle(on);
+      },
+    },
+    h('span', { class: 'tick', 'aria-hidden': 'true' }, '✓'),
+    coverImg(app, book, 'medium'),
+    h('div', { class: 'book-title' }, book.title),
+    h('div', { class: 'book-meta' }, book.author.join(' & ')),
+    extra ? h('div', { class: 'book-meta' }, extra) : null,
+  );
+  return el;
 }
 
 export function empty(text: string): HTMLElement {

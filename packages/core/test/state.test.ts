@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findBook, formatDiagnostic, isReread, lastRating, load, parse, derive, type Book, type State } from '../src/index.js';
+import { findBook, formatDiagnostic, isReread, lastRating, load, parse, derive, daysToFinish, type Book, type State } from '../src/index.js';
 import { readExample, SPEC_EXAMPLE } from './helpers.js';
 
 const BOOK = '+ 2026-01-01 [abc] Author | Title | 100p';
@@ -137,13 +137,16 @@ describe('transition table (SPEC 3.3)', () => {
     expect(book(run(['- 2026-02-01 abc'])).state).toBe('removed');
     expect(book(run(['- 2026-11-01 abc pause:3m', '- 2026-11-15 abc'])).state).toBe('removed');
   });
-  it('- from reading, read or removed is E_INVALID_TRANSITION', () => {
-    for (const pre of [['> 2026-02-01 abc'], ['= 2026-02-01 abc'], ['- 2026-02-01 abc']]) {
+  it('- from read or removed, and removal from reading, is E_INVALID_TRANSITION', () => {
+    for (const pre of [['= 2026-02-01 abc'], ['- 2026-02-01 abc']]) {
       for (const line of ['- 2026-03-01 abc', '- 2026-03-01 abc pause:1m']) {
         const s = run([...pre, line]);
         expect(codes(s)).toEqual(['E_INVALID_TRANSITION']);
       }
     }
+    expect(codes(run(['> 2026-02-01 abc', '- 2026-03-01 abc']))).toEqual(['E_INVALID_TRANSITION']);
+    // Also while a paused reading is still open.
+    expect(codes(run(['> 2026-02-01 abc', '- 2026-03-01 abc pause:1m', '- 2026-03-05 abc']))).toEqual(['E_INVALID_TRANSITION']);
   });
   it('^ puts read and removed books back', () => {
     expect(book(run(['= 2026-02-01 abc', '^ 2026-03-01 abc'])).state).toBe('available');
@@ -229,5 +232,68 @@ describe('diagnostics (SPEC 3.5)', () => {
       [3, 'E_DATE'],
     ]);
     expect(book(s).readings).toEqual([{ start: '2026-03-01', end: null, outcome: 'open' }]);
+  });
+});
+
+describe('pause while reading (SPEC 3.3)', () => {
+  const pre = ['> 2026-03-01 abc', '- 2026-03-10 abc pause:1m'];
+
+  it('keeps the reading open and pauses the book until the end date', () => {
+    const b = book(run(pre, '2026-03-20'));
+    expect(b.state).toBe('paused');
+    expect(b.pausedUntil).toBe('2026-04-10');
+    expect(b.readings).toEqual([{ start: '2026-03-01', end: null, outcome: 'open', pauses: [{ from: '2026-03-10', until: '2026-04-10' }] }]);
+  });
+
+  it('goes back to reading, not to the pile, when the pause ends', () => {
+    const b = book(run(pre, '2026-04-10'));
+    expect(b.state).toBe('reading');
+    expect(b.pausedUntil).toBeUndefined();
+    expect(b.readings[0]!.outcome).toBe('open');
+  });
+
+  it('can be resumed early with >, without a new reading', () => {
+    const s = run([...pre, '> 2026-03-20 abc'], '2026-03-25');
+    expect(codes(s)).toEqual([]);
+    const b = book(s);
+    expect(b.state).toBe('reading');
+    expect(b.readings).toEqual([{ start: '2026-03-01', end: null, outcome: 'open', pauses: [{ from: '2026-03-10', until: '2026-03-20' }] }]);
+  });
+
+  it('can be finished or abandoned while paused', () => {
+    const f = book(run([...pre, '= 2026-03-15 abc *4']));
+    expect(f.state).toBe('read');
+    expect(f.readings).toEqual([{ start: '2026-03-01', end: '2026-03-15', outcome: 'finished', rating: 4, pauses: [{ from: '2026-03-10', until: '2026-03-15' }] }]);
+    const x = book(run([...pre, 'x 2026-03-15 abc']));
+    expect(x.state).toBe('available');
+    expect(x.pausedUntil).toBeUndefined();
+    expect(x.readings[0]!.outcome).toBe('abandoned');
+  });
+
+  it('can be caught up while paused', () => {
+    const s = run(['@ 2026-02-01 abc wip', ...pre, '= 2026-03-15 abc caught-up']);
+    expect(codes(s)).toEqual([]);
+    expect(book(s).state).toBe('waiting');
+  });
+
+  it('a second pause replaces the end date and ends the first one', () => {
+    const b = book(run([...pre, '- 2026-03-20 abc pause:2w'], '2026-03-25'));
+    expect(b.pausedUntil).toBe('2026-04-03');
+    expect(b.readings[0]!.pauses).toEqual([
+      { from: '2026-03-10', until: '2026-03-20' },
+      { from: '2026-03-20', until: '2026-04-03' },
+    ]);
+  });
+
+  it('a pause from the pile still has no reading', () => {
+    const b = book(run(['- 2026-03-10 abc pause:1m'], '2026-04-10'));
+    expect(b.state).toBe('available');
+    expect(b.readings).toEqual([]);
+  });
+
+  it('paused days do not count in days to finish', () => {
+    const r = book(run([...pre, '> 2026-03-20 abc', '= 2026-03-31 abc'])).readings[0]!;
+    // 31 days from 03-01 to 03-31, less 10 paused.
+    expect(daysToFinish(r)).toBe(21);
   });
 });

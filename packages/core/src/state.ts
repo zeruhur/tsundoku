@@ -138,11 +138,18 @@ function setStatus(book: Book, status: Book['status']): void {
 }
 
 /** Ends a pause whose end date is on or before `date`. */
+/** Ends a pause whose end date is reached: back to `reading` when a reading is open (a pause while reading), else `available`. */
 function settlePause(book: Book, date: string): void {
   if (book.state === 'paused' && book.pausedUntil !== undefined && book.pausedUntil <= date) {
-    book.state = 'available';
+    book.state = openReading(book) ? 'reading' : 'available';
     delete book.pausedUntil;
   }
+}
+
+/** Ends the current pause of an open reading early, on `date` (resume, finish, abandon, or a new pause). */
+function cutPause(book: Book, date: string): void {
+  const p = openReading(book)?.pauses?.at(-1);
+  if (p && date < p.until) p.until = date < p.from ? p.from : date;
 }
 
 function openReading(book: Book) {
@@ -280,6 +287,14 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
           warn(e.line, 'W_ALREADY_READING', `"${book.id}" is already being read`);
           break;
         }
+        if (book.state === 'paused' && openReading(book)) {
+          // A reading paused while open is resumed, not started again.
+          cutPause(book, e.date);
+          book.state = 'reading';
+          delete book.pausedUntil;
+          addNote();
+          break;
+        }
         book.readings.push({ start: e.date, end: null, outcome: 'open', ...(e.note !== undefined ? { note: e.note } : {}) });
         book.state = 'reading';
         delete book.pausedUntil;
@@ -287,12 +302,13 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
         break;
       case '=': {
         if (e.caughtUp) {
-          const open = book.state === 'reading' ? openReading(book) : undefined;
+          const open = book.state === 'reading' || book.state === 'paused' ? openReading(book) : undefined;
           if (!open) {
             err(e.line, 'E_INVALID_TRANSITION', `cannot mark "${book.id}" caught-up while it is ${book.state}`);
             break;
           }
           if (!book.wip) warn(e.line, 'W_CAUGHT_UP_NOT_WIP', `"${book.id}" is marked caught-up but is not "wip"`);
+          cutPause(book, e.date);
           open.end = e.date;
           open.outcome = 'caught-up';
           if (e.rating !== undefined) open.rating = e.rating;
@@ -302,7 +318,8 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
           addNote();
           break;
         }
-        const open = book.state === 'reading' ? openReading(book) : undefined;
+        const open = book.state === 'reading' || book.state === 'paused' ? openReading(book) : undefined;
+        if (open) cutPause(book, e.date);
         const r = open ?? { start: null, end: null, outcome: 'open' as const };
         r.end = e.date;
         r.outcome = 'finished';
@@ -315,32 +332,43 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
         break;
       }
       case 'x': {
-        const open = book.state === 'reading' ? openReading(book) : undefined;
+        const open = book.state === 'reading' || book.state === 'paused' ? openReading(book) : undefined;
         if (!open) {
           warn(e.line, 'W_NO_OPEN_READING', `"${book.id}" has no open reading to abandon`);
           break;
         }
+        cutPause(book, e.date);
         open.end = e.date;
         open.outcome = 'abandoned';
         if (e.note !== undefined) open.note = e.note;
         book.state = 'available';
+        delete book.pausedUntil;
         addNote();
         break;
       }
-      case '-':
-        if (book.state !== 'available' && book.state !== 'paused' && book.state !== 'waiting') {
-          err(e.line, 'E_INVALID_TRANSITION', `cannot ${e.pause ? 'pause' : 'remove'} "${book.id}" while it is ${book.state}`);
+      case '-': {
+        // A pause is allowed while reading: the reading stays open (SPEC 3.3).
+        const open = openReading(book);
+        const allowed = e.pause ? book.state !== 'read' && book.state !== 'removed' : (book.state === 'available' || book.state === 'paused' || book.state === 'waiting') && !open;
+        if (!allowed) {
+          const why = !e.pause && open ? 'while a reading is open: finish or abandon it first' : `while it is ${book.state}`;
+          err(e.line, 'E_INVALID_TRANSITION', `cannot ${e.pause ? 'pause' : 'remove'} "${book.id}" ${why}`);
           break;
         }
         if (e.pause) {
           book.state = 'paused';
           book.pausedUntil = addDuration(e.date, e.pause);
+          if (open) {
+            cutPause(book, e.date);
+            (open.pauses ??= []).push({ from: e.date, until: book.pausedUntil });
+          }
         } else {
           book.state = 'removed';
           delete book.pausedUntil;
         }
         addNote();
         break;
+      }
       case '^':
         if (book.state !== 'read' && book.state !== 'removed') {
           warn(e.line, 'W_NOOP', `"${book.id}" is ${book.state}: nothing to put back`);

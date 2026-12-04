@@ -143,7 +143,7 @@ Removals: `-#tag`, `-~dense`, `-cover`, `-format`, `-series`, `-url`, `-wip`. `-
 | `tsdku finish ID [--rating N] [--note TEXT]` | `= DATE ID *N \| note` | you finish it; rating from 1 to 5, up to two decimals |
 | `tsdku finish ID --caught-up` | `= DATE ID caught-up` | you reached the last published chapter of a work in progress |
 | `tsdku abandon ID [--note TEXT]` | `x DATE ID \| note` | you give up; the book goes back to the pile |
-| `tsdku pause ID DURATION` | `- DATE ID pause:DURATION` | not now: out of the pile for `10d`, `2w`, `3m`, `1y`, then back by itself |
+| `tsdku pause ID DURATION` | `- DATE ID pause:DURATION` | not now: out of the pile for `10d`, `2w`, `3m`, `1y`, then back by itself. On a book you are reading, the reading stays open and the book is being read again at the end; `start` resumes it earlier |
 | `tsdku remove ID` | `- DATE ID` | out of the pile until you bring it back |
 | `tsdku back ID` | `^ DATE ID` | back to the pile: a finished book you want to reread, or a removed one |
 

@@ -97,10 +97,11 @@ export function ratingBucket(r: number): string {
   return String(Math.floor(r * 2) / 2);
 }
 
-/** `end - start + 1` days; null without a start date. */
+/** `end - start + 1` days, less the days of pauses taken while reading; null without a start date. */
 export function daysToFinish(r: Reading): number | null {
   if (r.start === null || r.end === null) return null;
-  return diffDays(r.start, r.end) + 1;
+  const paused = (r.pauses ?? []).reduce((n, p) => n + diffDays(p.from, p.until), 0);
+  return Math.max(1, diffDays(r.start, r.end) + 1 - paused);
 }
 
 /** First finished reading of a book, by end date (the earliest line wins a tie, as readings keep replay order). */
