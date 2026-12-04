@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import {
   CSV_FIELDS,
   FORMATS,
   importCsv,
   importGoodreads,
+  importKindleCatalog,
   SHELF_ACTIONS,
   type CsvField,
   type Diagnostic,
@@ -103,8 +104,59 @@ export async function runCsvImport(ctx: Ctx, file: string, hooks: ImportHooks): 
   return presentImport(ctx, result, hooks);
 }
 
-/** Preview, summary and confirmation, shared by the Goodreads and CSV imports. */
-async function presentImport(ctx: Ctx, result: ImportResult, hooks: ImportHooks): Promise<number> {
+const KINDLE_CATALOG = 'KindleSyncMetadataCache.xml';
+
+/**
+ * Where Kindle for PC keeps the catalog on Windows: the classic installer
+ * under `Amazon\Kindle\Cache`, the Microsoft Store app under
+ * `Packages\AMZNKindle.*\LocalState\Classic\Data\Cache`. The first that
+ * exists, or the classic path when none does.
+ */
+export function defaultKindleCatalog(env: Record<string, string | undefined> = {}): string | undefined {
+  const local = env['LOCALAPPDATA'];
+  if (!local) return undefined;
+  const classic = join(local, 'Amazon', 'Kindle', 'Cache', KINDLE_CATALOG);
+  if (existsSync(classic)) return classic;
+  const packages = join(local, 'Packages');
+  let store: string[] = [];
+  try {
+    store = readdirSync(packages)
+      .filter((n) => /^AMZNKindle\./i.test(n))
+      .sort()
+      .map((n) => join(packages, n, 'LocalState', 'Classic', 'Data', 'Cache', KINDLE_CATALOG));
+  } catch {
+    store = [];
+  }
+  return store.find((p) => existsSync(p)) ?? classic;
+}
+
+/** UTF-8, or UTF-16 with a byte order mark. */
+function readText(path: string): string {
+  const b = readFileSync(path);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  return new TextDecoder('utf-8').decode(b).replace(/^﻿/, '');
+}
+
+/** `tsdku import kindle [FILE]` (SPEC 12.4): the library cached by Kindle for PC. */
+export async function runKindleImport(ctx: Ctx, file: string | undefined, hooks: ImportHooks): Promise<number> {
+  const path = file ?? defaultKindleCatalog(ctx.io.env);
+  if (!path) throw new CliError('give the path of KindleSyncMetadataCache.xml');
+  if (!existsSync(path)) {
+    throw new CliError(
+      file
+        ? `file not found: ${path}`
+        : `Kindle for PC catalog not found (looked in ${path} and in the Microsoft Store app folder): open Kindle for PC once, or copy ${KINDLE_CATALOG} from the computer that has it and give its path (tsdku import kindle FILE)`,
+    );
+  }
+  const status = statusOption(ctx);
+  const { state } = hooks.loadState();
+  const result = importKindleCatalog(readText(path), state, { importDate: ctx.date, ...(status ? { status } : {}) });
+  return presentImport(ctx, result, hooks, 'skipped');
+}
+
+/** Preview, summary and confirmation, shared by the Goodreads, CSV and Kindle imports. */
+async function presentImport(ctx: Ctx, result: ImportResult, hooks: ImportHooks, skippedLabel = 'skipped shelves'): Promise<number> {
   const s = result.summary;
   const dryRun = Boolean(ctx.values['dry-run']);
 
@@ -126,7 +178,7 @@ async function presentImport(ctx: Ctx, result: ImportResult, hooks: ImportHooks)
   }
   hooks.out(`rows: ${s.rows}, added: ${s.added}, merged: ${s.merged}, skipped: ${s.skipped}, doubtful: ${s.doubtful.length}, lines: ${s.lines}`);
   const byShelf = Object.entries(s.skippedByShelf);
-  if (byShelf.length > 0) hooks.out(`skipped shelves: ${byShelf.map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  if (byShelf.length > 0) hooks.out(`${skippedLabel}: ${byShelf.map(([k, v]) => `${k} ${v}`).join(', ')}`);
   for (const d of s.doubtful) hooks.out(`doubtful, record ${d.row} (${d.title}): ${d.reason}`);
   for (const w of s.warnings) hooks.err(`warning: ${w}`);
 

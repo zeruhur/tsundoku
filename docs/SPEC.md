@@ -573,7 +573,7 @@ Commands for v0.1:
 | `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
 | `tsdku series`, `tsdku series show`, `tsdku series detect`, `finish --caught-up` | series and works in progress, see 10.6 |
 | `tsdku moods`, `tsdku moods book`, `tsdku moods try` | mood vocabulary and rules, see 11.7 |
-| `tsdku import folder PATH`, `tsdku import csv FILE` | ebook folders and generic CSV, see 12.2 and 12.3 |
+| `tsdku import folder PATH`, `tsdku import csv FILE`, `tsdku import kindle [FILE]` | ebook folders, generic CSV and the Kindle for PC catalog, see 12.2, 12.3 and 12.4 |
 
 Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (default `./recipes.txt`), `--as-of DATE`, `--json`. Write commands default the date to today. Commit and push are left to the user or a script.
 
@@ -933,7 +933,7 @@ Effect on derived data and statistics:
 ### 10.5 Goodreads import
 
 - A title that ends with `(Series Name, #N)` or `(Series Name #N)` gets a `series:` token. The series part is removed from the title. N keeps its decimals.
-- The series id is derived from the series name like a book id (2.2): ASCII lowercase, non `[a-z0-9]` characters as `-`, stopwords removed, joined with `-`, cut at a word boundary within 16 characters. A derived id already used in the file is reused, so new volumes join that series. Two different series names with the same derived id in one import get `-2`, `-3`.
+- The series id is derived from the series name like a book id (2.2): ASCII lowercase, non `[a-z0-9]` characters as `-`, stopwords removed, joined with `-`, cut at a word boundary within 16 characters. A derived id already used in the file is reused, so new volumes join that series. Two different series names with the same derived id in one import get `-2`, `-3`. Names are compared without case, accents, punctuation, apostrophe style and a leading article, so `The Sun Eater` and `Sun Eater`, or `Old Man's War` and `Old Man’s War`, are the same series.
 - Titles with `Vol. N`, `Vol N` or `Volume N` and no parentheses (common for light novels) are not tagged automatically. The summary lists them as doubtful, with the proposed series id and number. `--series-from-volume` applies those proposals.
 - Duplicate detection (6.5) already removes the series part before comparing titles; this does not change.
 
@@ -1080,7 +1080,8 @@ The mood factor, the prefer factor and the default pairs live in the config obje
 Two more ways to add books, both local, plus a token for the format of a copy.
 
 - **Ebook folder import** reads metadata from files where they are. Nothing is copied or moved, and no library is created: the folder stays the archive, `tsundoku.txt` only records the books.
-- **Generic CSV import** accepts a simple table produced by any tool, so the Kindle library or any other list can come in without a dedicated, fragile integration.
+- **Generic CSV import** accepts a simple table produced by any tool.
+- **Kindle catalog import** reads the library list that Kindle for PC caches locally (12.4). It was added on the owner's request: the Kindle library is the catalog of the account, not the downloaded files.
 
 ### 12.1 Format token
 
@@ -1108,7 +1109,7 @@ Supported files and what is read from each:
 | MOBI, AZW, AZW3 (`.mobi`, `.azw`, `.azw3`) | the MOBI and EXTH headers, which are not encrypted | title, author, ISBN, ASIN, language |
 | Any of the above | the file name, when metadata is missing | `Author - Title.ext`, also `Title - Author.ext` when the first part looks like a title |
 
-Kindle for PC: point the command at its content folder ("My Kindle Content"). A subfolder named like `B0XXXXXXXX_EBOK` gives the ASIN even when the header cannot be read. Newer Kindle files in the KFX format may not expose readable headers: they fall back to the folder name and the file name and are listed as doubtful. Verify the behavior on a real Kindle for PC folder before closing the milestone.
+Kindle for PC: point the command at its content folder ("My Kindle Content"). A subfolder named like `B0XXXXXXXX_EBOK` gives the ASIN even when the header cannot be read. Newer Kindle files in the KFX format may not expose readable headers: they fall back to the folder name and the file name and are listed as doubtful. To import the Kindle library rather than its downloaded files, use the catalog import (12.4).
 
 DRM is never touched: only unencrypted headers and metadata are read.
 
@@ -1156,11 +1157,28 @@ B000FBJCJQ,The Left Hand of Darkness,Ursula K. Le Guin,2021-03-14
 
 Duplicates, ids, preview and summary work as in the Goodreads import (6.5, 6.6), with ASIN as an extra duplicate key. Rows without title or author are skipped and listed.
 
-### 12.4 Where the code lives
+### 12.4 Kindle catalog import
+
+`tsdku import kindle [FILE]` reads the library catalog that Kindle for PC keeps: `KindleSyncMetadataCache.xml`, by default in `%LOCALAPPDATA%\Amazon\Kindle\Cache\` (installer from Amazon) or in `%LOCALAPPDATA%\Packages\AMZNKindle.*\LocalState\Classic\Data\Cache\` (Microsoft Store app), whichever exists. It lists every item of the Amazon account, downloaded or not, so it is the Kindle library itself rather than its files. On another computer, copy the file and give its path.
+
+| Catalog | Becomes |
+| --- | --- |
+| `<meta_data>` with `cde_contenttype` `EBOK` | one `+` line with `format:ebook` |
+| `ASIN` | `asin:`, also a duplicate key |
+| `title` | the title, without Amazon's `(English Edition)`, `(Edizione italiana)` and similar groups, edition notes (`(Illustrated)`, `(Expanded, Annotated)`, `(Italian Translation)`), groups that name a publisher, an imprint or a publisher's series (`(Fanucci Editore)`, `(eNewton Classici)`, `(Oscar scrittori moderni Vol. 752)`), and groups with a number of 100 or more (catalog numbers, not volumes); then `(Series Book N)`, `(Series, Libro N)`, `(Series - Libro N)`, `Title - Series vol. N` and the `(Series, #N)` rule of 10.5 give `series:` |
+| `authors/author` | the authors; `Last, First` is turned around |
+| `purchase_date` | the date of the `+` (YYYY-MM-DD) |
+| `origins/origin/type` `Purchase` (or no origin) | `owned` (or `--status`) |
+| other origins only (Kindle Unlimited, Prime Reading, loans) | `?`, listed as doubtful: the book is not owned |
+| `EBSP` samples, `PDOC` personal documents, other types, origin `KindleDictionary` | skipped and counted |
+
+The lines start with `; import kindle DATE`. Preview, confirmation, `--dry-run`, `--yes`, `--json`, duplicates and ids work as in the CSV import (12.3); a second import of the same catalog adds nothing.
+
+### 12.5 Where the code lives
 
 File parsing (ZIP, OPF, PDF trailer and page tree, MOBI and EXTH headers) goes in a new package `packages/ebooks` (`@zeruhur/tsundoku-ebooks`). It works on bytes (`Uint8Array`) and file names, with no `fs` and no network, so it can also run in the PWA later. The CLI reads the files and passes the bytes. Small, well-known dependencies are acceptable here (for example a ZIP reader); avoid a full PDF renderer.
 
-### 12.5 As implemented (milestone 12)
+### 12.6 As implemented (milestone 12)
 
 - `format:` is written after `due:` and before `isbn:` (7.2); `-format` after `-cover`. A `format:` value other than `paper`, `ebook`, `audio` is an unknown token.
 - Binding names: Kindle, ebook, e-book, Nook and EPUB names give `ebook` (checked first, so "Kindle Edition with Audio/Video" is an ebook); other names containing `audio` give `audio`; print names in English, Italian, French, German and Spanish give `paper`; anything else (`Box`, `Unknown Binding`) gives no format. The CSV `format` column also takes the bare values.
@@ -1176,7 +1194,7 @@ File parsing (ZIP, OPF, PDF trailer and page tree, MOBI and EXTH headers) goes i
 - `--map` takes inline JSON or the path of a JSON file; column names match exactly first, then without case. When two columns give one field, the first is used and a warning says so. The CSV import applies the `(Series, #N)` title rule of 10.5; a `Vol. N` title is only listed as doubtful.
 - Besides bytes, the readers accept a `ByteSource` (a size and a positioned read, provided by the caller): an EPUB is then read through its ZIP central directory and only the entries it needs (container, OPF, rights and encryption files, the spine only with `--count-words`), and a MOBI up to the end of record 0. PDFs are read whole. This keeps folders on cloud drives usable; the CLI also reads 8 files at a time. An EPUB without a central directory (cut short) is read from its local headers, with a note. File names follow the rules listed in `docs/CLI.md` (leading `(Series N)`, dropped year and tag groups, `_` for a colon or initials dots, Anna's Archive and z-library patterns, `Unknown` as no author). `import folder` shows a progress line on a terminal, and a file that cannot be read is listed as not readable with the reason instead of stopping the run.
 
-### 12.6 Out of scope
+### 12.7 Out of scope
 
 - Calibre libraries as a source (the folder import covers the files without creating a second archive).
 - Amazon's personal data export: to be specified only after a real export has been inspected.

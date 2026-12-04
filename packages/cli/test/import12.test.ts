@@ -188,6 +188,45 @@ describe('import csv (SPEC 12.3)', () => {
   });
 });
 
+describe('import kindle (SPEC 12.4)', () => {
+  const fixture = join(root, 'packages/core/test/fixtures/kindle-catalog.xml');
+
+  it('--dry-run previews the books and the skipped items; --yes writes them once', async () => {
+    copyFileSync(fixture, join(dir, 'catalog.xml'));
+    const before = file();
+    const dry = await run(['import', 'kindle', 'catalog.xml', '--dry-run']);
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain('+ 2021-03-14 [vale-glass] Mira Vale | The Glass Orchard | series:orchard-cycle/2 owned format:ebook asin:B0AAAAAAA1');
+    expect(dry.stdout).toContain('rows: 7, added: 4, merged: 0, skipped: 3, doubtful: 1, lines: 4');
+    expect(dry.stdout).toContain('skipped: samples 1, personal documents 1, dictionaries 1');
+    expect(dry.stdout).toContain('doubtful, record 3 (Quiet Water): origin KindleUnlimited: status ? (not bought)');
+    expect(file()).toBe(before);
+    expect((await run(['import', 'kindle', 'catalog.xml', '--yes'])).code).toBe(0);
+    expect(file()).toContain('; import kindle 2026-12-03');
+    expect((await run(['import', 'kindle', 'catalog.xml', '--yes'])).stdout).toContain('nothing to add');
+    expect((await run(['check'])).code).toBe(0);
+  });
+
+  it('without FILE reads the Kindle for PC cache under LOCALAPPDATA', async () => {
+    const local = join(dir, 'appdata');
+    mkdirSync(join(local, 'Amazon', 'Kindle', 'Cache'), { recursive: true });
+    const env = { LOCALAPPDATA: local };
+    const missing = await run(['import', 'kindle', '--dry-run'], { env });
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain('Kindle for PC catalog not found');
+    copyFileSync(fixture, join(local, 'Amazon', 'Kindle', 'Cache', 'KindleSyncMetadataCache.xml'));
+    expect((await run(['import', 'kindle', '--dry-run'], { env })).stdout).toContain('added: 4');
+  });
+
+  it('without FILE also finds the Microsoft Store app catalog', async () => {
+    const local = join(dir, 'appdata');
+    const cache = join(local, 'Packages', 'AMZNKindle.AmazonKindleReadingApp_abc123', 'LocalState', 'Classic', 'Data', 'Cache');
+    mkdirSync(cache, { recursive: true });
+    copyFileSync(fixture, join(cache, 'KindleSyncMetadataCache.xml'));
+    expect((await run(['import', 'kindle', '--dry-run'], { env: { LOCALAPPDATA: local } })).stdout).toContain('added: 4');
+  });
+});
+
 describe('format token in the CLI', () => {
   it('set and remove the format', async () => {
     expect((await run(['set', 'kokoro', 'format:paper'])).code).toBe(0);

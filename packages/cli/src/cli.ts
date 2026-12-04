@@ -43,7 +43,7 @@ import {
   type State,
 } from '@zeruhur/tsundoku-core';
 import { NetworkError, type FetchLike } from '@zeruhur/tsundoku-metadata';
-import { runCsvImport, runImport } from './import.js';
+import { runCsvImport, runImport, runKindleImport } from './import.js';
 import { runFolderImport } from './folder.js';
 import { CONFIG_KEYS, defaultConfigPath, describeSecret, readConfig, writeConfig } from './config.js';
 import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage, googleBooksKey } from './meta.js';
@@ -102,6 +102,7 @@ Commands:
   import csv FILE [--map JSON] [--format ebook] [--status owned] [--dry-run] [--yes]
   import folder PATH [--recursive] [--dry-run] [--yes] [--include-doubtful] [--count-words]
                      [--status owned] [--date-from-mtime] [--forget-skipped]
+  import kindle [FILE] [--dry-run] [--yes] [--status owned]
 
 Series:
   series                                 all series, with the next volume to read
@@ -351,8 +352,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
       case 'import': {
         const hooks = { out: (s: string) => out(ctx, s), err: (s: string) => err(ctx, s), loadState: () => loadState(ctx, false), append: (lines: string[]) => appendLines(ctx, lines) };
         const [source, target] = rest;
+        if (source === 'kindle') return await runKindleImport(ctx, target === undefined ? undefined : resolve(io.cwd, target), hooks);
         if (target === undefined || (source !== 'goodreads' && source !== 'csv' && source !== 'folder')) {
-          throw new CliError('usage: tsdku import goodreads FILE | import csv FILE | import folder PATH [--dry-run]', 2);
+          throw new CliError('usage: tsdku import goodreads FILE | import csv FILE | import folder PATH | import kindle [FILE] [--dry-run]', 2);
         }
         if (source === 'goodreads') return await runImport(ctx, resolve(io.cwd, target), hooks);
         if (source === 'csv') return await runCsvImport(ctx, resolve(io.cwd, target), hooks);

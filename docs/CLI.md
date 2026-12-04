@@ -622,7 +622,41 @@ Every book gets `format:ebook` and `owned`, and the import date as its date. Opt
 | `--include-doubtful` | write doubtful books too |
 | `--forget-skipped` | ask again about the files skipped before |
 
-**Kindle for PC**: point the command at its content folder ("My Kindle Content"). The `B0XXXXXXXX_EBOK` folders inside it are always read, also without `--recursive`, and their name gives the ASIN. Newer Kindle downloads in the KFX format have no headers to read: they are listed as not readable, with the ASIN, so you can add them by hand (`tsdku add "Author | Title" format:ebook owned asin:B0...`).
+**Kindle for PC**: point the command at its content folder ("My Kindle Content"). The `B0XXXXXXXX_EBOK` folders inside it are always read, also without `--recursive`, and their name gives the ASIN. Newer Kindle downloads in the KFX format have no headers to read: they are listed as not readable, with the ASIN, so you can add them by hand (`tsdku add "Author | Title" format:ebook owned asin:B0...`). To import your whole Kindle library, downloaded or not, use the catalog instead (next section).
+
+### From the Kindle library
+
+Kindle for PC keeps a list of every book in your Amazon account, downloaded or not, in `KindleSyncMetadataCache.xml`. `import kindle` reads it:
+
+```powershell
+tsdku import kindle --dry-run
+```
+
+Without a path it looks where Kindle for PC keeps it: `%LOCALAPPDATA%\Amazon\Kindle\Cache\` for the version installed from Amazon's site, or `%LOCALAPPDATA%\Packages\AMZNKindle.AmazonKindleReadingApp_...\LocalState\Classic\Data\Cache\` for the Microsoft Store app. Kindle for PC refreshes the file when it syncs, so open it once first. If Kindle for PC is on another computer, copy the file and give its path:
+
+```powershell
+tsdku import kindle "D:\KindleSyncMetadataCache.xml" --dry-run
+```
+
+```text
+Preview:
+  ; import kindle 2026-12-04
+  + 2021-03-14 [vale-glass] Mira Vale | The Glass Orchard | series:orchard-cycle/2 owned format:ebook asin:B0AAAAAAA1
+  + 2022-07-01 [hale-sale] Owen Hale & Tess Gray | Sale & ferro | owned format:ebook asin:B0AAAAAAA2
+  + 2025-01-05 [moss-quiet] R.T. Moss | Quiet Water | ? format:ebook asin:B0AAAAAAA3
+  + 2015-02-02 [guin-left] Ursula K. Le Guin | The Left Hand of Darkness | owned format:ebook asin:B000FBJCJQ
+
+rows: 6, added: 4, merged: 0, skipped: 2, doubtful: 1, lines: 4
+skipped: samples 1, personal documents 1
+doubtful, record 3 (Quiet Water): origin KindleUnlimited: status ? (not bought)
+```
+
+- Each book gets its purchase date, `format:ebook` and its ASIN.
+- Amazon's `(English Edition)` and `(Edizione italiana)` are removed from titles, and so are notes like `(Illustrated)`, publisher groups like `(Fanucci Editore)` or `(eNewton Classici)`, and publisher catalog numbers like `(La Gaja scienza Vol. 1052)` (any number of 100 or more).
+- `(Series Book 2)`, `(Series, Libro 2)` and `Title - Series vol. 2` become a `series:` token. The same series written in slightly different ways (`The Sun Eater`, `Sun Eater`) gets one id.
+- Books you bought are `owned` (`--status` changes that). Books you only have through Kindle Unlimited, Prime Reading or a loan get `?` and are listed as doubtful.
+- Samples, personal documents and Kindle dictionaries are skipped.
+- Books already in the file (same ASIN or ISBN, or same author and title) are not added again, so you can run the import again after buying more books.
 
 ## 12. Book metadata: lookup, add by ISBN, enrich
 
@@ -734,7 +768,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `moods`, `moods book ID`, `moods try` | [6](#moods) |
 | `list ...` | [8](#8-thematic-lists) |
 | `stats` | [9](#9-statistics) |
-| `import goodreads FILE`, `import csv FILE`, `import folder PATH` | [11](#11-importing-books) |
+| `import goodreads FILE`, `import csv FILE`, `import folder PATH`, `import kindle [FILE]` | [11](#11-importing-books) |
 | `lookup`, `add --isbn`, `add --search`, `enrich` | [12](#12-book-metadata-lookup-add-by-isbn-enrich) |
 | `config` | [13](#13-settings) |
 

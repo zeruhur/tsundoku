@@ -35,8 +35,23 @@ export function detectVolumeSeries(title: string): SeriesFromTitle | undefined {
 }
 
 /**
- * Assigns a series id to a series name (SPEC 10.5): the same name (case and
- * whitespace insensitive) always gets the same id within one assigner. A
+ * A series name compared loosely: without case, accents, punctuation,
+ * apostrophe style and a leading article, so that `The Sun Eater` and
+ * `Sun Eater`, or `Old Man's War` and `Old Man’s War`, are one series.
+ */
+export function seriesNameKey(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/^(?:the|a|an|il|lo|la|i|gli|le|l|un|una|der|die|das|el|los|las|les) /, '');
+}
+
+/**
+ * Assigns a series id to a series name (SPEC 10.5): the same name (compared
+ * with `seriesNameKey`) always gets the same id within one assigner. A
  * derived id that already exists in the file is reused, so that new volumes
  * join the series already there. Two different names that derive the same id
  * in one run get `-2`, `-3`.
@@ -47,7 +62,7 @@ export function createSeriesIdAssigner(existingIds: Iterable<string>): (name: st
   const given = new Map<string, string>();
   const cache = new Map<string, string>();
   return (name: string) => {
-    const key = name.trim().toLowerCase();
+    const key = seriesNameKey(name);
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
     const base = deriveSeriesId(name) ?? 'series';

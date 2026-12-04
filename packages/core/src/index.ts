@@ -24,6 +24,7 @@ export * from './import/common.js';
 export * from './import/goodreads.js';
 export * from './import/csvgeneric.js';
 export * from './import/local.js';
+export * from './import/kindle.js';
 export * from './languages.js';
 export * from './stats2.js';
 export * from './series.js';

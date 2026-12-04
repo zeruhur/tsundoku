@@ -58,7 +58,7 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats; SPEC 12) is implemented on branch `feat/ebooks-csv-formats` (2026-12-03); before closing it, the owner runs `import folder --dry-run` on a real Kindle for PC folder and on a real EPUB/PDF folder. Milestone 13 (PWA writing) starts when the owner says so.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats; SPEC 12) is implemented on branch `feat/ebooks-csv-formats` (2026-12-03); the ebook folder check on real folders is done (2026-12-04); `import kindle` (the Kindle for PC catalog, SPEC 12.4) was added on the owner's request, and before closing the milestone the owner runs `import kindle --dry-run` on a real catalog. Milestone 13 (PWA writing) starts when the owner says so.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -110,9 +110,9 @@ Work in this order. Each milestone ends with passing tests and a short note in `
    - `format:` token and `-format` in parser, writer and state; `format:` filter condition; Goodreads `Binding` mapping.
    - New package `packages/ebooks` (`@zeruhur/tsundoku-ebooks`): EPUB (OPF, series from EPUB 3 and Calibre metadata, optional word count), PDF (info dictionary, page count), MOBI/AZW/AZW3 (MOBI and EXTH headers), file name fallback. Bytes in, metadata out; no `fs`, no network.
    - ASIN as a duplicate key in every importer.
-   - CLI: `import folder` (confident and doubtful books, `--yes`, `--include-doubtful`, remembered skips), `import csv` with header aliases and `--map`.
+   - CLI: `import folder` (confident and doubtful books, `--yes`, `--include-doubtful`, remembered skips), `import csv` with header aliases and `--map`, `import kindle` for the Kindle for PC catalog (SPEC 12.4).
    - Update `docs/NOTATION.md` and `docs/CLI.md`.
-   - Done when: synthetic fixtures cover an EPUB 2 and an EPUB 3 with series, a PDF with and without metadata, a MOBI with EXTH, a file name fallback and a `B0XXXXXXXX_EBOK` folder; a second run on the same folder writes nothing; `import csv --format ebook` on the Kindle example in SPEC 12.3 writes the expected line. Before closing, the owner runs `import folder --dry-run` on a real Kindle for PC folder and on a real EPUB/PDF folder.
+   - Done when: synthetic fixtures cover an EPUB 2 and an EPUB 3 with series, a PDF with and without metadata, a MOBI with EXTH, a file name fallback and a `B0XXXXXXXX_EBOK` folder; a second run on the same folder writes nothing; `import csv --format ebook` on the Kindle example in SPEC 12.3 writes the expected line. Before closing, the owner runs `import folder --dry-run` on a real EPUB/PDF folder (done) and `import kindle --dry-run` on a real Kindle for PC catalog.
 13. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
 
 ## Test data and privacy

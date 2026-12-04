@@ -121,17 +121,46 @@ export function importCsv(csv: string, existing: State, opts: CsvImportOptions):
   }
   if (ignored.length > 0) summary.warnings.push(`columns not used: ${ignored.join(', ')}`);
 
+  const rowsIn: ImportRecord[] = records.map((r, idx) => ({
+    row: idx + 2,
+    cell: (f: CsvField) => {
+      const i = columns.get(f);
+      return i === undefined ? '' : (r[i] ?? '').trim();
+    },
+  }));
+  const out = planRecords(rowsIn, existing, opts, summary);
+  summary.lines = out.length;
+  const lines = out.length === 0 ? [] : [`; import csv ${opts.importDate}`, ...out.map(formatLine)];
+  return { lines, summary };
+}
+
+/** One record of a table-like source: its number (for messages) and its values by field. */
+export interface ImportRecord {
+  row: number;
+  cell: (f: CsvField) => string;
+  /** Notes to list as doubtful for this record. */
+  notes?: string[];
+}
+
+export interface RecordOptions {
+  format?: Format;
+  status?: ImportStatus;
+  /** A series written in the title in a source-specific way, tried before the `(Series, #N)` rule. */
+  titleSeries?: (title: string) => { base: string; name: string; number: number } | undefined;
+}
+
+/**
+ * Turns records into `+` events, as `import csv` does (SPEC 12.3): skips
+ * records without title or author, merges duplicates (ISBN, ASIN, author and
+ * title), reads the series from the title, derives unique ids. Fills `summary`.
+ */
+export function planRecords(records: ImportRecord[], existing: State, opts: RecordOptions, summary: ImportSummary): AddEvent[] {
   const seriesId = createSeriesIdAssigner(existing.books.map((b) => b.series?.id).filter((id): id is string => id !== undefined));
   const taken = new Set(existing.books.map((b) => b.id));
   const index = DuplicateIndex.of(existing, (b) => b.id);
   const out: AddEvent[] = [];
 
-  records.forEach((r, idx) => {
-    const row = idx + 2;
-    const cell = (f: CsvField) => {
-      const i = columns.get(f);
-      return i === undefined ? '' : (r[i] ?? '').trim();
-    };
+  records.forEach(({ row, cell, notes }) => {
     const title = clean(cell('title'));
     const authors = splitCsvAuthors(cell('author'));
     const doubt = (reason: string) => summary.doubtful.push({ row, title: title || '(no title)', reason });
@@ -169,8 +198,10 @@ export function importCsv(csv: string, existing: State, opts: CsvImportOptions):
     if (lang) tokens.push({ kind: 'language', value: lang });
     else if (langRaw !== '') doubt(`unknown language "${langRaw}": not imported`);
 
+    for (const n of notes ?? []) doubt(n);
+
     let bookTitle = title;
-    const paren = detectParenSeries(title);
+    const paren = opts.titleSeries?.(title) ?? detectParenSeries(title);
     if (paren) {
       bookTitle = paren.base;
       tokens.push({ kind: 'series', id: seriesId(paren.name), number: paren.number });
@@ -207,8 +238,5 @@ export function importCsv(csv: string, existing: State, opts: CsvImportOptions):
     index.add({ ...keys, titles: bookTitle === title ? [title] : [bookTitle, title] }, id);
     summary.added++;
   });
-
-  summary.lines = out.length;
-  const lines = out.length === 0 ? [] : [`; import csv ${opts.importDate}`, ...out.map(formatLine)];
-  return { lines, summary };
+  return out;
 }
