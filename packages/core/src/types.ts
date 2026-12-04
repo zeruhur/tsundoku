@@ -200,6 +200,8 @@ export interface Reading {
   outcome: 'open' | 'finished' | 'abandoned' | 'caught-up';
   rating?: number;
   note?: string;
+  /** Pauses taken while reading (SPEC 3.3): from the pause date to the day it ended (end date, resume or close). */
+  pauses?: { from: string; until: string }[];
 }
 
 export interface BookNote {

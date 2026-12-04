@@ -4,6 +4,7 @@ import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   CONFIG,
+  checkAppend,
   computePace,
   derive,
   durationInMonths,
@@ -13,7 +14,6 @@ import {
   formatDiagnostic,
   formatLine,
   generate,
-  hasErrors,
   isValidDate,
   listRecipe,
   parse,
@@ -155,8 +155,6 @@ export function todayLocal(d = new Date()): string {
 
 const REMOVAL_TOKEN_RE = /^-(#|~|(cover|format|series|url|wip)$)/;
 
-/** Lines that would be ignored with these warnings are refused instead of appended. */
-const REFUSED_WARNINGS = new Set(['W_ALREADY_READING', 'W_NO_OPEN_READING', 'W_NOOP', 'W_LIST_DUPLICATE', 'W_LIST_NOT_MEMBER', 'W_RESERVED_MOOD']);
 
 interface Ctx {
   io: Io;
@@ -515,23 +513,15 @@ function printQueue(ctx: Ctx, r: GenerateResult, seasonArg?: string): void {
 /** Validates new lines against the current file and appends them. Returns the events written. */
 export function appendLines(ctx: Ctx, lines: string[]): { warnings: Diagnostic[] } {
   const existing = existsSync(ctx.file) ? readText(ctx.file) : '';
-  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
-  const prefix = existing === '' || existing.endsWith('\n') ? '' : eol;
-  const firstNew = existing === '' ? 1 : existing.split(/\r?\n/).length + (prefix === '' ? 0 : 1);
-  const candidate = existing + prefix + lines.join(eol) + eol;
-  const moods = moodConfig(ctx);
-  const before = derive(parse(existing), ctx.asOf, moods).diagnostics;
-  const after = derive(parse(candidate), ctx.asOf, moods).diagnostics;
-  const isNew = (d: Diagnostic) => d.line >= firstNew;
-  const problems = after.filter((d) => isNew(d) && (d.level === 'error' || REFUSED_WARNINGS.has(d.code)));
-  if (problems.length > 0) {
-    const msg = problems.map((d) => `${d.code}: ${d.message}`).join('; ');
+  const check = checkAppend(existing, lines, ctx.asOf, moodConfig(ctx));
+  if (check.problems.length > 0) {
+    const msg = check.problems.map((d) => `${d.code}: ${d.message}`).join('; ');
     throw new CliError(`not written: ${msg}`);
   }
   // Errors elsewhere in the file are not ours to fix, but say so.
-  if (hasErrors(before) && !ctx.json) err(ctx, `warning: ${basename(ctx.file)} already has errors; run "tsdku check"`);
-  writeFileSync(ctx.file, candidate, 'utf8');
-  return { warnings: after.filter((d) => isNew(d) && d.level === 'warning') };
+  if (check.hadErrors && !ctx.json) err(ctx, `warning: ${basename(ctx.file)} already has errors; run "tsdku check"`);
+  writeFileSync(ctx.file, check.text, 'utf8');
+  return { warnings: check.warnings };
 }
 
 function writeEvent(ctx: Ctx, event: Event, extra: Record<string, unknown> = {}): number {
@@ -762,7 +752,7 @@ async function cmdConfig(ctx: Ctx, rest: string[]): Promise<number> {
 export function describeLastReading(b: Book): string {
   const r = b.readings[b.readings.length - 1];
   if (!r) return '-';
-  if (r.outcome === 'open') return `reading since ${r.start}`;
+  if (r.outcome === 'open') return `reading since ${r.start}${b.state === 'paused' && b.pausedUntil ? `, paused until ${b.pausedUntil}` : ''}`;
   if (r.outcome === 'abandoned') return `abandoned ${r.end}`;
   if (r.outcome === 'caught-up') return `caught up ${r.end}`;
   return `finished ${r.end ?? '?'}${r.rating !== undefined ? ` *${r.rating}` : ''}`;

@@ -1,4 +1,5 @@
 import {
+  appendText,
   derive,
   parse,
   parseMoods,
@@ -16,6 +17,10 @@ import type { Snapshot } from './data';
 export interface Model {
   snapshot: Snapshot;
   asOf: string;
+  /** `tsundoku.txt` as the screens see it: the snapshot plus the lines still waiting to be sent. */
+  text: string;
+  /** Lines waiting in the outbox. */
+  pending: string[];
   state: State;
   /** Every event of tsundoku.txt, for the Log. */
   events: Event[];
@@ -25,8 +30,9 @@ export interface Model {
   problems: { file: string; diagnostic: Diagnostic }[];
 }
 
-export function buildModel(snapshot: Snapshot, asOf: string): Model {
-  const parsed = parse(snapshot.tsundoku);
+export function buildModel(snapshot: Snapshot, asOf: string, pending: string[] = []): Model {
+  const text = appendText(snapshot.tsundoku, pending);
+  const parsed = parse(text);
   const moods = snapshot.moods !== null ? parseMoods(snapshot.moods) : undefined;
   const state = derive(parsed, asOf, moods?.config);
   const recipes = snapshot.recipes !== null ? parseRecipes(snapshot.recipes) : undefined;
@@ -35,7 +41,7 @@ export function buildModel(snapshot: Snapshot, asOf: string): Model {
     ...(recipes?.diagnostics ?? []).map((d) => ({ file: 'recipes.txt', diagnostic: d })),
     ...(moods ? [...moods.diagnostics, ...checkMoods(state, moods.config)] : []).map((d) => ({ file: 'moods.txt', diagnostic: d })),
   ];
-  const model: Model = { snapshot, asOf, state, events: parsed.events, problems };
+  const model: Model = { snapshot, asOf, text, pending, state, events: parsed.events, problems };
   if (recipes) model.recipes = recipes;
   if (moods) model.moods = moods;
   return model;

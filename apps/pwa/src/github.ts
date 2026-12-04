@@ -1,7 +1,7 @@
 /**
- * Read access to the data repository through the GitHub Contents API
- * (SPEC 7.4). The token is sent only to api.github.com, in a header, and is
- * never logged or put in a URL.
+ * Access to the data repository through the GitHub Contents API (SPEC 7.4).
+ * The token is sent only to api.github.com, in a header, and is never
+ * logged or put in a URL.
  */
 
 export interface RepoConfig {
@@ -16,11 +16,11 @@ export interface RepoConfig {
 export interface RepoFile {
   path: string;
   text: string;
-  /** Blob sha, needed to write the file back (milestone 12). */
+  /** Blob sha, needed to write the file back. */
   sha: string;
 }
 
-export type HttpFetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<{
+export type HttpFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
@@ -117,4 +117,37 @@ export async function readDataFiles(cfg: RepoConfig, token: string, fetch: HttpF
   ]);
   if (!tsundoku) throw new GitHubError(`${repoPath(cfg, 'tsundoku.txt')} not found in ${cfg.owner}/${cfg.repo}`, 404);
   return { tsundoku, recipes, moods };
+}
+
+/** Encodes text as UTF-8 and then base64, as the Contents API wants it. */
+export function encodeBase64Utf8(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** The file changed on GitHub since it was read: read it again and retry. */
+export class ConflictError extends GitHubError {
+  constructor(path: string, status: number) {
+    super(`${path} changed on GitHub while saving`, status);
+  }
+}
+
+/**
+ * Saves a file with the `sha` it was read with. GitHub answers 409, or 422
+ * on some `sha` mismatches, when the file changed in the meantime: that is a
+ * `ConflictError`. Returns the new blob sha.
+ */
+export async function writeRepoFile(cfg: RepoConfig, token: string, path: string, text: string, sha: string, message: string, fetch: HttpFetch): Promise<string> {
+  const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const body: Record<string, string> = { message, content: encodeBase64Utf8(text), sha };
+  if (cfg.branch.trim()) body['branch'] = cfg.branch.trim();
+  const res = await fetch(contentsUrl({ ...cfg, branch: '' }, path), { method: 'PUT', headers, body: JSON.stringify(body) });
+  if (res.status === 409 || res.status === 422) throw new ConflictError(path, res.status);
+  if (!res.ok) throw new GitHubError(`${path}: ${explain(res.status)}`, res.status);
+  const out = (await res.json()) as { content?: { sha?: string } };
+  if (typeof out.content?.sha !== 'string') throw new GitHubError(`${path}: unexpected answer from GitHub`, res.status);
+  return out.content.sha;
 }

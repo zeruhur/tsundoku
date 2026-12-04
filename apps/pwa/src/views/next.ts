@@ -2,6 +2,8 @@ import { findRecipe, findBook, generate, parseDuration, durationInMonths, parseF
 import { bookRow, empty } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
+import { bookLine } from '../actions';
+import { bookHref } from '../components';
 
 /** Choices kept while the app is open. */
 const ui = {
@@ -112,7 +114,17 @@ function renderResult(app: AppContext, out: HTMLElement, r: GenerateResult): voi
     const book = findBook(model.state, q.id);
     if (!book) continue;
     const factors = Object.entries(q.factors).map(([k, v]) => `${k} x${v}`).join(', ');
-    list.append(h('li', null, bookRow(app, book, h('div', { class: 'score' }, `score ${q.score}${q.reread ? ' · reread' : ''}`, factors ? h('span', { class: 'factors' }, ` (${factors})`) : null))));
+    const start = h('button', {
+      type: 'button',
+      class: 'button',
+      onclick: async () => {
+        const built = bookLine(book.id, model.asOf, { kind: 'start' });
+        const r = built.ok ? await app.write([built.line], `Start ${book.title}`) : built;
+        if (r.ok) location.hash = bookHref(book.id);
+        else start.title = r.error;
+      },
+    }, 'Start');
+    list.append(h('li', null, h('div', { class: 'member' }, bookRow(app, book, h('div', { class: 'score' }, `score ${q.score}${q.reread ? ' · reread' : ''}`, factors ? h('span', { class: 'factors' }, ` (${factors})`) : null)), start)));
   }
   out.append(list);
   for (const d of r.droppedRules) out.append(h('p', { class: 'muted' }, `Rule dropped at position ${d.position}: ${d.rule}`));

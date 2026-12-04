@@ -1,7 +1,7 @@
 import { formatDiagnostic } from '@zeruhur/tsundoku-core';
 import type { AppContext } from '../context';
 import { h } from '../dom';
-import { loadRepoConfig, loadToken, parseRepoInput, saveRepoConfig, saveToken } from '../settings';
+import { loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
 
 export function settingsView(app: AppContext): HTMLElement {
   const cfg = loadRepoConfig(app.storage);
@@ -13,6 +13,8 @@ export function settingsView(app: AppContext): HTMLElement {
   const folder = h('input', { id: 'folder', type: 'text', value: cfg?.folder ?? '', placeholder: 'repository root', autocapitalize: 'off', spellcheck: 'false' });
   // The token is never shown back: an empty field keeps the saved one.
   const token = h('input', { id: 'token', type: 'password', value: '', placeholder: hasToken ? 'saved; leave empty to keep it' : 'github_pat_...', autocomplete: 'off', spellcheck: 'false' });
+  const hasKey = loadGoogleBooksKey(app.storage) !== '';
+  const googleKey = h('input', { id: 'google-key', type: 'password', value: '', placeholder: hasKey ? 'saved; leave empty to keep it' : 'optional', autocomplete: 'off', spellcheck: 'false' });
 
   const form = h(
     'form',
@@ -31,7 +33,9 @@ export function settingsView(app: AppContext): HTMLElement {
         }
         saveRepoConfig(app.storage, parsed);
         if (token.value) saveToken(app.storage, token.value.trim());
+        if (googleKey.value) saveGoogleBooksKey(app.storage, googleKey.value.trim());
         token.value = '';
+        googleKey.value = '';
         location.hash = '#/next';
         void app.reload();
       },
@@ -47,8 +51,11 @@ export function settingsView(app: AppContext): HTMLElement {
     h(
       'p',
       { class: 'hint' },
-      'A fine-grained personal access token limited to the data repository, with Contents permission (read-only is enough for now; writing will need read and write). It is kept only in this browser and sent only to api.github.com.',
+      'A fine-grained personal access token limited to the data repository, with Contents permission: read and write to save from the app, read-only to only look. It is kept only in this browser and sent only to api.github.com.',
     ),
+    h('label', { for: 'google-key' }, 'Google Books API key'),
+    googleKey,
+    h('p', { class: 'hint' }, 'Optional, for looking up books: without a key Google Books often refuses requests, and Open Library answers alone. Kept only in this browser.'),
     message,
     h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'button primary' }, 'Save and load')),
   );
@@ -73,6 +80,7 @@ export function settingsView(app: AppContext): HTMLElement {
     { class: 'view' },
     h('h1', null, 'Settings'),
     status,
+    outboxSection(app),
     problemList,
     form,
     h('h2', null, 'Other data'),
@@ -86,12 +94,52 @@ export function settingsView(app: AppContext): HTMLElement {
           type: 'button',
           class: 'button danger',
           onclick: () => {
+            if (app.outbox.items.length > 0 && !confirm(`${app.outbox.items.length} change${app.outbox.items.length === 1 ? ' is' : 's are'} not saved on GitHub yet and will be lost. Forget anyway?`)) return;
             saveToken(app.storage, '');
+            saveGoogleBooksKey(app.storage, '');
             void app.forgetData();
           },
         },
         'Forget the token and the saved files',
       ),
     ),
+  );
+}
+
+/** Writes waiting for GitHub, and the ones that need a decision. */
+function outboxSection(app: AppContext): HTMLElement | null {
+  const items = app.outbox.items;
+  if (items.length === 0) return null;
+  const blocked = app.outbox.blocked();
+  return h(
+    'section',
+    { class: 'section outbox' },
+    h('h2', null, 'Not saved on GitHub yet'),
+    h(
+      'p',
+      { class: 'muted' },
+      blocked
+        ? blocked.refused
+          ? "GitHub's copy of tsundoku.txt changed and makes this change invalid (for example the book was started with tsdku). Discard it, or retry after fixing the file."
+          : 'Saving failed. Check the repository and the token, then retry.'
+        : navigator.onLine
+          ? 'Being saved.'
+          : 'Offline: these changes are kept in this browser and saved when the connection returns.',
+    ),
+    h(
+      'ul',
+      { class: 'plain' },
+      items.map((i) =>
+        h(
+          'li',
+          null,
+          h('div', null, i.label, i.error !== undefined ? h('span', { class: 'badge warn' }, i.refused ? 'refused' : 'failed') : null),
+          h('div', { class: 'mono' }, i.lines.map((l) => h('div', null, l))),
+          i.error !== undefined ? h('div', { class: 'form-error' }, i.error) : null,
+          i.error !== undefined ? h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button', onclick: () => void app.discard(i.key) }, 'Discard')) : null,
+        ),
+      ),
+    ),
+    blocked || navigator.onLine ? h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button primary', onclick: () => void app.flush(true) }, 'Retry now')) : null,
   );
 }

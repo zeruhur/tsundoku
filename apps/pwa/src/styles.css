@@ -139,3 +139,46 @@ ol.rows.numbered { padding-left: 1.5rem; }
 .check { display: inline-flex; gap: 0.35rem; align-items: center; margin-bottom: 0.75rem; }
 .problems { margin: 0.75rem 0; }
 .welcome { max-width: 34rem; }
+
+/* Writing (milestone 13) */
+.settings-form select { font: inherit; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.settings-form details { margin-top: 0.5rem; }
+.settings-form details[open] { display: flex; flex-direction: column; gap: 0.35rem; }
+.actions { margin-top: 0.75rem; }
+.actions .buttons { margin: 0.25rem 0; }
+.action-form { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; }
+.member { display: flex; align-items: center; gap: 0.25rem; }
+.member > .book-row { flex: 1; min-width: 0; }
+.member > .button { flex: none; }
+.drag-handle { flex: none; width: 2rem; height: 2.75rem; border: none; background: none; color: var(--muted); cursor: grab; touch-action: none; font-size: 1.2rem; border-radius: 6px; }
+.drag-handle:focus-visible { outline: 2px solid var(--accent-2); }
+.sortable li.dragging { opacity: 0.85; background: var(--surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); border-radius: var(--radius); }
+.sortable li.dragging .drag-handle { cursor: grabbing; }
+.sticky-actions { position: sticky; top: 3.5rem; z-index: 1; background: var(--bg); padding: 0.5rem 0; }
+.new-list { margin: 1rem 0; }
+.new-list summary { cursor: pointer; color: var(--accent); }
+.candidate { width: 100%; font: inherit; text-align: left; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+.outbox { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.25rem 1rem; }
+.outbox li { margin-bottom: 0.5rem; }
+
+.scan-overlay { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; color: #fff; }
+.scan-frame { position: relative; width: min(100%, 36rem); }
+.scan-video { width: 100%; border-radius: var(--radius); background: #000; display: block; }
+.scan-aim { position: absolute; left: 8%; right: 8%; top: 30%; height: 40%; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 8px; pointer-events: none; }
+.scan-status { text-align: center; max-width: 30rem; }
+
+/* Library and batch edits */
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.batch-bar { position: sticky; top: 3.5rem; z-index: 1; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
+.batch-bar .controls { margin-bottom: 0.35rem; align-items: center; }
+.batch-bar .hint { margin: 0; }
+button.book-tile { font: inherit; text-align: left; background: none; border: 2px solid transparent; border-radius: var(--radius); padding: 0.25rem; cursor: pointer; position: relative; color: var(--text); }
+button.book-tile.selected { border-color: var(--accent-2); background: var(--surface); }
+.book-tile .tick { position: absolute; top: 0.5rem; right: 0.5rem; z-index: 1; width: 1.5rem; height: 1.5rem; border-radius: 999px; display: grid; place-items: center; font-size: 0.85rem; background: var(--surface); border: 1px solid var(--line); color: transparent; }
+.book-tile.selected .tick { background: var(--accent-2); border-color: var(--accent-2); color: var(--surface); }
+
+/* Import */
+.proposals { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.4rem; }
+.proposal { display: flex; gap: 0.5rem; align-items: flex-start; }
+.proposal code { display: block; white-space: pre-wrap; word-break: break-word; }
+pre.lines { white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; max-height: 20rem; overflow: auto; }

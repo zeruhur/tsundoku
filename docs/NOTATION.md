@@ -177,7 +177,7 @@ x DATE id [| reason]
 - DATE id [pause:DURATION] [| reason]
 ```
 
-With `pause:DURATION` the book is paused until `DATE + DURATION` and comes back to the pile on that date by itself, without a new line. Without a duration it is removed until a `^` line. The only token allowed on a `-` line is `pause:`.
+With `pause:DURATION` the book is paused until `DATE + DURATION` and comes back to the pile on that date by itself, without a new line. A book being read can be paused too: its reading stays open, and on the end date it is being read again (see Transitions). Without a duration it is removed until a `^` line. The only token allowed on a `-` line is `pause:`.
 
 ### `^` put back
 
@@ -297,8 +297,8 @@ If two `+` lines declare the same id, the first one in the file wins; ids writte
 
 | State | In the pile | Entered by |
 | --- | --- | --- |
-| `available` | yes | `+`, `^`, `x`, the end of a pause |
-| `reading` | no | `>` |
+| `available` | yes | `+`, `^`, `x`, the end of a pause from the pile |
+| `reading` | no | `>`, the end of a pause taken while reading |
 | `read` | no | `=` |
 | `paused` | no, until the end date | `-` with `pause:` |
 | `waiting` | no | `=` with `caught-up` |
@@ -310,16 +310,18 @@ If two `+` lines declare the same id, the first one in the file wins; ids writte
 | --- | --- | --- | --- |
 | `>` | any state except `reading` | opens a reading; from `read` it is a reread | warning, line ignored |
 | `=` | any state | closes the open reading as finished, or records a finished reading with unknown start | |
-| `=` with `caught-up` | `reading` | closes the open reading with outcome `caught-up`; `waiting` | error, line ignored |
-| `x` | `reading` | closes the open reading as abandoned; back to `available` | warning, line ignored |
-| `-` with `pause:` | `available`, `paused`, `waiting` | `paused` until date plus duration; a new pause replaces the end date | error, line ignored |
-| `-` without duration | `available`, `paused`, `waiting` | `removed` | error, line ignored |
+| `=` with `caught-up` | `reading`, or paused while reading | closes the open reading with outcome `caught-up`; `waiting` | error, line ignored |
+| `x` | `reading`, or paused while reading | closes the open reading as abandoned; back to `available` | warning, line ignored |
+| `-` with `pause:` | `available`, `paused`, `waiting`, `reading` | `paused` until date plus duration; a new pause replaces the end date; from `reading` the reading stays open | error, line ignored |
+| `-` without duration | `available`, `paused`, `waiting`, with no open reading | `removed` | error, line ignored |
 | `^` | `read`, `removed` | `available` | warning, line ignored |
 | `@` | any state | updates attributes; `-wip` on a `waiting` book makes it `available` | |
 
 Several books may be `reading` at the same time.
 
 A `>` on a `waiting` book is a continuation of the work, not a reread. A caught-up reading is not a finished reading: the first `=` without `caught-up` is the first finished reading of the book.
+
+A **pause while reading** keeps the reading open: when the pause ends the book is `reading` again; a `>` before then resumes the same reading (it is not a new one); `=` and `x` close it. The reading records its pauses, and paused days are not counted as reading time.
 
 A pause ends on its own: when an event is applied, a pause whose end date is on or before that event's date is over; at the end of the replay, a pause whose end date is on or before the **reference date** is over. The reference date is the day the state is computed for, normally today.
 
@@ -328,7 +330,7 @@ A pause ends on its own: when an event is applied, a pause whose end date is on 
 - author (one or more), title, date added (or unknown);
 - the attributes from the tokens: pages, words, language, year, series and volume, work in progress, status with loan source, acquisition route and due date, format, ISBN, ASIN, source URL, cover, tags, moods and suppressed moods, unknown tokens;
 - the state, and the pause end date when paused;
-- the **readings**, each with a start date (unknown for an `=` without `>`), an end date (none while open), an outcome (`open`, `finished`, `abandoned`, `caught-up`), the rating of the `=` line, and a note: the note of the closing line, or else the note of the `>` line;
+- the **readings**, each with a start date (unknown for an `=` without `>`), an end date (none while open), an outcome (`open`, `finished`, `abandoned`, `caught-up`), the rating of the `=` line, a note (the note of the closing line, or else the note of the `>` line), and the pauses taken while reading;
 - every note, with its date and line;
 - the lists it belongs to.
 

@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@zeruhur/tsundoku-core": "workspace:*",
-    "@zeruhur/tsundoku-metadata": "workspace:*"
+    "@zeruhur/tsundoku-ebooks": "workspace:*",
+    "@zeruhur/tsundoku-metadata": "workspace:*",
+    "@zxing/library": "^0.21.3"
   },
   "devDependencies": {
     "vite": "^5.4.0"

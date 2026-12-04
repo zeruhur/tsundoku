@@ -30,3 +30,4 @@ export * from './stats2.js';
 export * from './series.js';
 export * from './book.js';
 export * from './moods.js';
+export * from './append.js';
