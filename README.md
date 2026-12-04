@@ -77,3 +77,7 @@ Or import your Goodreads library: `tsdku import goodreads goodreads_library_expo
 | `apps/pwa` (private) | the web app, installable and offline |
 
 Development: `pnpm install`, `pnpm build`, `pnpm test`. TypeScript, Vitest, Node 20 or later.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
