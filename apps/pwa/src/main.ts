@@ -22,6 +22,7 @@ import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
 import { nextView } from './views/next';
 import { pileView } from './views/pile';
+import { privacyView } from './views/privacy';
 import { readingView } from './views/reading';
 import { settingsView } from './views/settings';
 import { statsView } from './views/stats';
@@ -309,6 +310,7 @@ async function boot(): Promise<void> {
 
   function screen(): HTMLElement {
     const r = route();
+    if (r.name === 'privacy') return privacyView();
     if (r.name === 'settings' || !app.model) {
       if (!app.model && r.name !== 'settings') {
         return h(
@@ -340,6 +342,7 @@ async function boot(): Promise<void> {
               : null,
             h('button', { type: 'button', class: 'button', onclick: () => app.loadDemo() }, 'Show the example data'),
           ),
+          h('p', { class: 'muted' }, h('a', { href: '#/privacy' }, 'Privacy')),
         );
       }
       return settingsView(app);

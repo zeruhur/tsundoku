@@ -210,6 +210,14 @@
 - The PWA's own version (`apps/pwa/package.json`, injected at build time), shown in Settings as "Tsundoku PWA vX.Y.Z".
 - Tests: `localfile.test.ts` (permission checks and reads and writes on a fake file handle, the snapshot and handle-persistence helpers), and a test for the generated token URL.
 
+### PWA: ready for a public deployment, GDPR (owner's request)
+
+- Tightened the Content Security Policy's `connect-src` from every https host to the four the app actually calls: `api.github.com`, `openlibrary.org`, `covers.openlibrary.org`, `www.googleapis.com`. A manual `cover:` URL, or a cover host that refuses CORS, still works as a plain `<img>`, unaffected since `img-src` stays open.
+- `SECURITY_HEADERS` (`apps/pwa/src/sw-source.ts`): the CSP plus `frame-ancestors 'none'` and the usual hardening headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), which only work as response headers. Written into a generated `_headers` file for Netlify at build time; `apps/pwa/vercel.json` carries the same headers plus the build command and output directory for Vercel, checked against `SECURITY_HEADERS` by a test so the two hosts cannot drift apart.
+- A Privacy screen (`#/privacy`, reachable with no data loaded, linked from the welcome screen and Settings): what stays only on the visitor's device, the third parties their browser talks to directly (GitHub, Open Library, Google Books, with links to each one's own policy), and what the hosting provider's own server logs can see. States plainly that there is no tracking and no cookie banner, since the only browser storage used is strictly necessary for features the visitor asked for. The disclosed hosts are checked against the CSP's `connect-src` by a test.
+- `docs/PWA.md`, "Deploying it for the public": Netlify and Vercel setup (base/root directory, build command, output directory), and what is left for whoever deploys it: their own contact address, accepting the host's GDPR data processing addendum, and not adding analytics (which would undo the point of a tight `connect-src`).
+- Tests: `deploy.test.ts` (the tightened CSP, `SECURITY_HEADERS`, the generated `_headers` file, and `vercel.json` kept in sync with `SECURITY_HEADERS` and with the Privacy screen's disclosed hosts).
+
 ### Documentation and status
 
 - `docs/NOTATION.md`: the `tsundoku.txt` notation on its own (line structure, fields, events, tokens, lists, replay, diagnostics, canonical form, grammar, a verified complete example), for readers and for anyone writing a tool.

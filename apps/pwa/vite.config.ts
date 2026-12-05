@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-import { CSP, serviceWorkerSource } from './src/sw-source';
+import { CSP, netlifyHeadersFile, SECURITY_HEADERS, serviceWorkerSource } from './src/sw-source';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -21,6 +21,8 @@ function offline(): Plugin {
       for (const c of Object.values(bundle)) hash.update('code' in c ? c.code : typeof c.source === 'string' ? c.source : Buffer.from(c.source));
       const version = hash.digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(version, all) });
+      // Netlify reads this from the publish directory; Vercel reads headers from vercel.json instead (checked against SECURITY_HEADERS by a test).
+      this.emitFile({ type: 'asset', fileName: '_headers', source: netlifyHeadersFile(SECURITY_HEADERS) });
     },
   };
 }

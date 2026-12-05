@@ -36,17 +36,47 @@ self.addEventListener('fetch', (event) => {
 `;
 }
 
-/** Content Security Policy added to index.html at build time (not in dev, where Vite needs its websocket). */
+/**
+ * Content Security Policy added to index.html at build time (not in dev,
+ * where Vite needs its websocket). `connect-src` is limited to the hosts
+ * the app actually calls (SPEC 7.4): GitHub's Contents API, Open Library
+ * (lookups and covers) and Google Books. A manual `cover:` URL, or a cover
+ * host that refuses CORS, still works as a plain `<img>`, governed by
+ * `img-src`, which stays open to any https host for that reason.
+ */
 export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  // Covers may come from any https host (manual cover: URLs), or from cached blobs.
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https:",
+  "connect-src 'self' https://api.github.com https://openlibrary.org https://covers.openlibrary.org https://www.googleapis.com",
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",
 ].join('; ');
+
+/**
+ * Extra hardening for hosts that take custom response headers (Netlify,
+ * Vercel): the same policy plus `frame-ancestors`, which only works as a
+ * header, never in a `<meta>` tag, and the usual set of security headers.
+ * `vite.config.ts` writes this into `_headers` for Netlify at build time;
+ * `vercel.json` is checked against it by a test, since Vercel reads that
+ * file from the repository before any build runs.
+ */
+export const SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': `${CSP}; frame-ancestors 'none'`,
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=(), payment=(), usb=()',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+};
+
+/** Netlify reads a `_headers` file in the publish directory: a path, then one header per indented line. */
+export function netlifyHeadersFile(headers: Record<string, string>): string {
+  return `/*\n${Object.entries(headers)
+    .map(([k, v]) => `  ${k}: ${v}`)
+    .join('\n')}\n`;
+}

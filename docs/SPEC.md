@@ -644,6 +644,13 @@ Local file, easier onboarding, and version (owner's request, after evaluating al
 - The welcome screen offers GitHub, a local file (where supported) and the example data as three equal starting points; none of them needs an account.
 - The PWA's own version (`apps/pwa/package.json`), shown in Settings as "Tsundoku PWA vX.Y.Z", injected at build time.
 
+Public deployment and GDPR (owner's request, after evaluating Netlify and Vercel):
+
+- Content Security Policy (`apps/pwa/src/sw-source.ts`, `CSP`), added to the built `index.html` as a `<meta>` tag: `connect-src` is limited to the hosts the app actually calls, `api.github.com`, `openlibrary.org`, `covers.openlibrary.org` and `www.googleapis.com`, instead of every https host. A manual `cover:` URL, or a cover host that refuses CORS, still shows as a plain `<img>`, governed by the separate, still open `img-src`.
+- `SECURITY_HEADERS`: the same policy plus `frame-ancestors 'none'` (which only works as a response header, never in a `<meta>` tag), `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and `Strict-Transport-Security`. Written into a Netlify `_headers` file at build time (`vite.config.ts`); checked by a test against `apps/pwa/vercel.json`, which Vercel reads from the repository before any build runs and so cannot be generated the same way.
+- A Privacy screen (`#/privacy`, no data needed to reach it, linked from the welcome screen and Settings): what stays only in the visitor's own browser, which third parties their browser talks to directly (with the same host list as `connect-src`, checked against it by a test so the two cannot drift apart), and what the hosting provider can see on its own (ordinary request logs). No cookie banner: the only browser storage is strictly necessary for features the visitor asked for, and nothing is tracked.
+- `docs/PWA.md`, "Deploying it for the public": Netlify and Vercel setup, and what is left for whoever deploys it (their own contact address for privacy questions, their own data processing agreement with the host, no analytics).
+
 ### 7.5 Git and conflicts
 
 - Local clones use `.gitattributes` with `tsundoku.txt merge=union`, so parallel appends never conflict.

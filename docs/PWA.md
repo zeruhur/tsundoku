@@ -16,7 +16,23 @@ pnpm --filter @zeruhur/tsundoku-pwa preview
 
 Open the address it prints (by default `http://localhost:4173`). For development with hot reload, use `pnpm --filter @zeruhur/tsundoku-pwa dev`; the service worker and the Content Security Policy are added only to the built app.
 
-The built files are in `apps/pwa/dist`. They are static: any host that serves files over HTTPS works (GitHub Pages, Netlify, a folder on your own server). The app uses relative paths, so it can live in a subfolder.
+The built files are in `apps/pwa/dist`. They are static: any host that serves files over HTTPS works (GitHub Pages, Netlify, a folder on your own server). The app uses relative paths, so it can live in a subfolder. Routing is by URL hash (`#/next`), so no rewrite rule is needed for a host to serve the app correctly on every path.
+
+## Deploying it for the public
+
+There is no server of its own (SPEC 7.4): each visitor's GitHub token, repository, Google Books key, and cached files stay in their own browser, never on the host. This makes the app a reasonable thing to put on a public URL, with a few things to set up first.
+
+**Netlify**: base directory the repository root, build command `pnpm install && pnpm build`, publish directory `apps/pwa/dist`. The build writes a `_headers` file into that directory with the security headers below; Netlify reads it from there automatically.
+
+**Vercel**: set the project's Root Directory to `apps/pwa`. `apps/pwa/vercel.json` is checked in with the build command, the output directory, and the same security headers; Vercel reads it from the repository.
+
+**Security headers**: both are generated from one policy (`apps/pwa/src/sw-source.ts`, `CSP` and `SECURITY_HEADERS`), kept in sync with `apps/pwa/vercel.json` by a test. `connect-src` is limited to the hosts the app actually calls (`api.github.com`, `openlibrary.org`, `covers.openlibrary.org`, `www.googleapis.com`): a compromised dependency could not exfiltrate a token to an arbitrary host. `frame-ancestors` and the other headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) only work as response headers, not in the `<meta>` tag the built `index.html` also carries, which is why Netlify and Vercel get them on top of that.
+
+**GDPR and privacy**: the in-app Privacy screen (`#/privacy`, linked from the welcome screen and from Settings) states what stays on the visitor's device, which third parties their browser talks to directly, and what the hosting provider can see (ordinary server logs: IP address and the files requested). Before publishing:
+
+- Accept Netlify's or Vercel's own GDPR data processing addendum, since their request logs are personal data you are responsible for as the one offering the service.
+- Add a way for visitors to reach you with privacy questions (an email address, a contact page): the app has no account system to attach one to, so this is on whoever deploys it.
+- Do not add analytics or tracking scripts: the Privacy page states there are none, and `connect-src` would have to be loosened to add any, undoing the point of tightening it.
 
 ## Connect your repository
 
@@ -50,6 +66,7 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Stats | The statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
 | Settings | GitHub repository and token, a local file, the Google Books key, changes not saved yet, problems found in the files, example data, forget, the app's version. |
+| Privacy | What is kept on this device, which services the browser talks to directly, and what the host of the page can see. Reachable with no data loaded. |
 
 The reference date is today, in your local time.
 

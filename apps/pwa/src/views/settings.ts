@@ -129,7 +129,7 @@ export function settingsView(app: AppContext): HTMLElement {
         'Forget the token, the local file and the saved files',
       ),
     ),
-    h('p', { class: 'muted' }, `Tsundoku PWA v${__APP_VERSION__}`),
+    h('p', { class: 'muted' }, `Tsundoku PWA v${__APP_VERSION__}`, ' · ', h('a', { href: '#/privacy' }, 'Privacy')),
   );
 }
 
