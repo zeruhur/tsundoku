@@ -24,6 +24,18 @@ export interface AppContext {
   loadDemo(): void;
   /** Forgets the cached files and shows the settings. */
   forgetData(): Promise<void>;
+  /** True when this browser supports a local file (the File System Access API). */
+  localFileSupported: boolean;
+  /** 'none': not connected; 'connected': ready; 'needs-permission': picked before, but this browser needs to ask again. */
+  localFileStatus: 'none' | 'connected' | 'needs-permission';
+  /** The connected file's name, for Settings. */
+  localFileName?: string;
+  /** Opens the picker and reads the file (`open`), or creates a new empty one (`new`). */
+  connectLocalFile(mode: 'open' | 'new'): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Asks the browser for permission again on the file picked before (needs a user gesture). */
+  reconnectLocalFile(): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Disconnects the local file; the file on disk is not touched. */
+  disconnectLocalFile(): Promise<void>;
   /** Renders the current screen again. */
   refresh(): void;
   /**

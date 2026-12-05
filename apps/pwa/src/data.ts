@@ -3,7 +3,7 @@ import { readDataFiles, type HttpFetch, type RepoConfig } from './github';
 
 /** The data files as last read, with where they came from. */
 export interface Snapshot {
-  origin: 'github' | 'demo';
+  origin: 'github' | 'demo' | 'local';
   /** "owner/repo" for GitHub snapshots. */
   repo?: string;
   /** ISO timestamp of the read. */
@@ -49,4 +49,24 @@ export async function forgetSnapshot(store: KvStore): Promise<void> {
 
 export function demoSnapshot(files: { tsundoku: string; recipes: string; moods: string }, now = new Date()): Snapshot {
   return { origin: 'demo', fetchedAt: now.toISOString(), ...files };
+}
+
+/** A snapshot read from a file on this device (no GitHub, no account). Recipes and moods are not read from a local file yet. */
+export function localSnapshot(tsundoku: string, now = new Date()): Snapshot {
+  return { origin: 'local', fetchedAt: now.toISOString(), tsundoku, recipes: null, moods: null };
+}
+
+const LOCAL_HANDLE_KEY = 'localFileHandle';
+
+/** Remembers the file handle across reloads, so the app does not ask the user to pick it again (SPEC 7.4). */
+export async function saveLocalFileHandle(store: KvStore, handle: FileSystemFileHandle): Promise<void> {
+  await store.set('files', LOCAL_HANDLE_KEY, handle);
+}
+
+export async function loadLocalFileHandle(store: KvStore): Promise<FileSystemFileHandle | undefined> {
+  return store.get<FileSystemFileHandle>('files', LOCAL_HANDLE_KEY);
+}
+
+export async function clearLocalFileHandle(store: KvStore): Promise<void> {
+  await store.delete('files', LOCAL_HANDLE_KEY);
 }

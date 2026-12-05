@@ -44,6 +44,23 @@ export function parseRepoInput(input: string, branch = '', folder = ''): RepoCon
   return { owner: m[1]!, repo: m[2]!, branch: branch.trim(), folder: folder.trim() };
 }
 
+/**
+ * A link to GitHub's own "new fine-grained token" page, with the name,
+ * owner and Contents permission pre-filled, so the user only has to pick the
+ * repository and press Generate. GitHub does not support pre-selecting the
+ * repository itself through the URL.
+ */
+export function githubTokenCreateUrl(owner: string): string {
+  const params = new URLSearchParams({
+    name: 'Tsundoku PWA',
+    description: 'Read and write tsundoku.txt for the Tsundoku app',
+    target_name: owner,
+    contents: 'write',
+    expires_in: '365',
+  });
+  return `https://github.com/settings/personal-access-tokens/new?${params.toString()}`;
+}
+
 /** Optional Google Books API key, for lookups and searches (SPEC 9.1). Kept like the token. */
 const GOOGLE_KEY = 'tsundoku.googleBooksKey';
 

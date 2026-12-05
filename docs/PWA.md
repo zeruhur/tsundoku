@@ -1,8 +1,10 @@
 # Tsundoku web app (PWA)
 
-The web app shows your pile, your reading log and your reading lists from the `tsundoku.txt` in your GitHub data repository, and writes to it: add books (by hand, by ISBN, by search or with the camera), start, finish, abandon, pause, and edit your lists. It runs in the browser, can be installed on a phone or a desktop, and works offline with the last copy it read.
+The web app shows your pile, your reading log and your reading lists from a `tsundoku.txt`, and writes to it: add books (by hand, by ISBN, by search or with the camera), start, finish, abandon, pause, and edit your lists. It runs in the browser, can be installed on a phone or a desktop, and works offline with the last copy it read.
 
-The app and `tsdku` (see [CLI.md](CLI.md)) write to the same file. Pull before using the CLI after writing from the app, and push after using the CLI.
+No account is required to try it: open the example data, or open a file already on your device. GitHub is one way to keep the file synced across devices, not the only way in.
+
+The app and `tsdku` (see [CLI.md](CLI.md)) write to the same file. Pull before using the CLI after writing from the app, and push after using the CLI. This applies when the file lives in a GitHub repository; a local file is only on the device you picked it on.
 
 ## Run it
 
@@ -18,18 +20,21 @@ The built files are in `apps/pwa/dist`. They are static: any host that serves fi
 
 ## Connect your repository
 
-1. On GitHub, create a fine-grained personal access token: Settings, Developer settings, Personal access tokens, Fine-grained tokens. Under "Repository access" choose only your data repository; under "Repository permissions" give **Contents: Read and write**. With Read-only the app shows everything but cannot save.
-2. In the app, open Settings (the gear in the header) and fill in:
-   - **Repository**: `owner/name`, or the repository URL.
-   - **Branch**: empty for the default branch.
-   - **Folder**: the folder that holds `tsundoku.txt`, empty for the root.
-   - **Token**: paste the token. It is never shown again.
-   - **Google Books API key**: optional, for looking up books. Without it Google Books often refuses requests and Open Library answers alone.
-3. Save. The app reads `tsundoku.txt`, and `recipes.txt` and `moods.txt` when they are in the same folder.
+1. In the app, open Settings (the gear in the header) and write the **Data repository** (`owner/name`, or the repository URL), the **Branch** (empty for the default) and the **Folder** (empty for the root).
+2. Press **Create the token on GitHub**: it opens GitHub's own "new fine-grained token" page with the name and **Contents: Read and write** already filled in. Under "Repository access" choose only your data repository, then press **Generate token** at the bottom of that page. (With a read-only token the app shows everything but cannot save.) If you would rather create the token yourself: Settings, Developer settings, Personal access tokens, Fine-grained tokens.
+3. Paste the token in the app and press **Save and load**. The app reads `tsundoku.txt`, and `recipes.txt` and `moods.txt` when they are in the same folder.
 
 The token stays in this browser's storage and is sent only to `api.github.com`. "Forget" in Settings removes the token and the saved files.
 
-To look around without a repository, choose "Show the example data" on the first screen or in Settings. Changes to the example data stay in this browser.
+## Local file, no account
+
+As an alternative to GitHub, in Chrome or Edge: in Settings, under "Local file", press **Open a file on this device** to pick an existing `tsundoku.txt`, or **Start a new, empty file** if you do not have one yet. The app reads and writes that file directly, with no account, no network and no commits; `recipes.txt` and `moods.txt` are not read from a local file yet. The browser may ask for permission again after it restarts: Settings then shows **Reconnect**. Connecting a GitHub repository disconnects a local file, and the other way around, since the app reads from one source at a time.
+
+To look around without any of this, choose "Show the example data" on the first screen or in Settings. Changes to the example data stay in this browser.
+
+## Searching for books
+
+Looking up a book by ISBN, or by title and author, works out of the box through Open Library and Google Books: no key needed, and this is independent of whether you use GitHub or a local file. In Settings, under "Searching for books", an optional Google Books API key only helps with heavy use, when Google Books starts refusing requests.
 
 ## Screens
 
@@ -44,7 +49,7 @@ To look around without a repository, choose "Show the example data" on the first
 | Log | Every line of the file as an event, newest first, with search. |
 | Stats | The statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
-| Settings | Repository and token, changes not saved yet, problems found in the files, example data, forget. |
+| Settings | GitHub repository and token, a local file, the Google Books key, changes not saved yet, problems found in the files, example data, forget, the app's version. |
 
 The reference date is today, in your local time.
 
@@ -52,7 +57,7 @@ Problems in the files (the same diagnostics as `tsdku check`) are listed in Sett
 
 ## Writing
 
-Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would write, and one commit in your data repository ("Start The Glass Orchard (Tsundoku app)").
+Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would write. With a GitHub repository, each change is one commit ("Start The Glass Orchard (Tsundoku app)"); with a local file, the app writes the file directly, with no commit.
 
 | Where | What you can do | Line |
 | --- | --- | --- |
@@ -97,16 +102,18 @@ The files are read in the browser and never uploaded. All the books go in one co
 
 ### How saving works
 
-The app checks each change against the file, so a change that the file would ignore (starting a book you are already reading) is refused with the reason, as in `tsdku`. Then it saves: it reads `tsundoku.txt` from GitHub, appends the line and saves it. If the file changed on GitHub in the meantime, it reads it again and retries.
+The app checks each change against the file, so a change that the file would ignore (starting a book you are already reading) is refused with the reason, as in `tsdku`.
 
-Changes are saved in order, and the header shows how many are waiting ("2 to save", "saving..."). If GitHub's copy makes a change invalid, for example because you started the same book with `tsdku` and pushed, the header shows "not saved": open Settings to discard the change or retry it.
+With a GitHub repository: it reads `tsundoku.txt` from GitHub, appends the line and saves it. If the file changed on GitHub in the meantime, it reads it again and retries. Changes are saved in order, and the header shows how many are waiting ("2 to save", "saving..."). If GitHub's copy makes a change invalid, for example because you started the same book with `tsdku` and pushed, the header shows "not saved": open Settings to discard the change or retry it.
+
+With a local file: the app writes it right away, since there is no connection to wait for. If the browser needs permission again (after it restarts, for example), the write is refused until you press Reconnect in Settings.
 
 ## Offline
 
 - The app itself is kept by a service worker, so it opens without a connection.
-- The last copy of your files is kept in the browser. On start the app shows it at once, then reads GitHub again. Offline, or when GitHub cannot be reached, it keeps the copy and says so; the header shows when the copy was read.
+- With a GitHub repository, the last copy of your files is kept in the browser. On start the app shows it at once, then reads GitHub again. Offline, or when GitHub cannot be reached, it keeps the copy and says so; the header shows when the copy was read. A local file needs no connection at all.
 - Covers already seen are kept too.
-- Changes made offline are kept in the browser, shown at once, and saved when the connection returns. Looking up books needs a connection; adding by hand does not.
+- With a GitHub repository, changes made offline are kept in the browser, shown at once, and saved when the connection returns. Looking up books needs a connection either way; adding by hand does not.
 
 ## Covers
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryStore } from '../src/db';
 import { cachedSnapshot, forgetSnapshot, loadFromGitHub } from '../src/data';
 import { contentsUrl, decodeBase64Utf8, GitHubError, readDataFiles, readRepoFile, repoPath, type HttpFetch, type RepoConfig } from '../src/github';
-import { loadRepoConfig, loadToken, parseRepoInput, saveRepoConfig, saveToken, type KeyValueStorage } from '../src/settings';
+import { githubTokenCreateUrl, loadRepoConfig, loadToken, parseRepoInput, saveRepoConfig, saveToken, type KeyValueStorage } from '../src/settings';
 
 const cfg: RepoConfig = { owner: 'someone', repo: 'tsundoku-data', branch: '', folder: '' };
 
@@ -191,5 +191,15 @@ describe('settings', () => {
     expect(loadRepoConfig(s)).toBeNull();
     s.setItem('tsundoku.repo', JSON.stringify({ owner: 'x' }));
     expect(loadRepoConfig(s)).toBeNull();
+  });
+});
+
+describe('githubTokenCreateUrl', () => {
+  it('links to a fine-grained token pre-filled with the owner and write access to Contents', () => {
+    const url = new URL(githubTokenCreateUrl('someone'));
+    expect(url.origin + url.pathname).toBe('https://github.com/settings/personal-access-tokens/new');
+    expect(url.searchParams.get('target_name')).toBe('someone');
+    expect(url.searchParams.get('contents')).toBe('write');
+    expect(url.searchParams.get('name')).toBeTruthy();
   });
 });

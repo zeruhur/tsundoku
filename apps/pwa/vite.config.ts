@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { CSP, serviceWorkerSource } from './src/sw-source';
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 /** Emits sw.js with every built file, and adds the CSP to index.html. */
 function offline(): Plugin {
@@ -25,6 +28,7 @@ function offline(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [offline()],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { target: 'es2022', sourcemap: false },
   server: { fs: { allow: ['../..'] } },
 });

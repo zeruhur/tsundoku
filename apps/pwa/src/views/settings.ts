@@ -1,7 +1,7 @@
 import { formatDiagnostic } from '@zeruhur/tsundoku-core';
 import type { AppContext } from '../context';
 import { h } from '../dom';
-import { loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
+import { githubTokenCreateUrl, loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
 
 export function settingsView(app: AppContext): HTMLElement {
   const cfg = loadRepoConfig(app.storage);
@@ -13,8 +13,6 @@ export function settingsView(app: AppContext): HTMLElement {
   const folder = h('input', { id: 'folder', type: 'text', value: cfg?.folder ?? '', placeholder: 'repository root', autocapitalize: 'off', spellcheck: 'false' });
   // The token is never shown back: an empty field keeps the saved one.
   const token = h('input', { id: 'token', type: 'password', value: '', placeholder: hasToken ? 'saved; leave empty to keep it' : 'github_pat_...', autocomplete: 'off', spellcheck: 'false' });
-  const hasKey = loadGoogleBooksKey(app.storage) !== '';
-  const googleKey = h('input', { id: 'google-key', type: 'password', value: '', placeholder: hasKey ? 'saved; leave empty to keep it' : 'optional', autocomplete: 'off', spellcheck: 'false' });
 
   const form = h(
     'form',
@@ -33,13 +31,13 @@ export function settingsView(app: AppContext): HTMLElement {
         }
         saveRepoConfig(app.storage, parsed);
         if (token.value) saveToken(app.storage, token.value.trim());
-        if (googleKey.value) saveGoogleBooksKey(app.storage, googleKey.value.trim());
         token.value = '';
-        googleKey.value = '';
         location.hash = '#/next';
-        void app.reload();
+        // A local file and a GitHub repository are not used at the same time: switching to GitHub disconnects it.
+        void (app.localFileStatus === 'none' ? Promise.resolve() : app.disconnectLocalFile()).then(() => app.reload());
       },
     },
+    h('h2', null, 'GitHub repository'),
     h('label', { for: 'repo' }, 'Data repository'),
     repo,
     h('label', { for: 'branch' }, 'Branch'),
@@ -49,20 +47,46 @@ export function settingsView(app: AppContext): HTMLElement {
     h('label', { for: 'token' }, 'GitHub token'),
     token,
     h(
+      'div',
+      { class: 'buttons' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'button',
+          onclick: () => {
+            const parsed = parseRepoInput(repo.value, branch.value, folder.value);
+            if (!parsed) {
+              message.textContent = 'Write the repository first (owner/name), then press this.';
+              return;
+            }
+            message.textContent = '';
+            window.open(githubTokenCreateUrl(parsed.owner), '_blank', 'noopener,noreferrer');
+          },
+        },
+        'Create the token on GitHub',
+      ),
+    ),
+    h(
       'p',
       { class: 'hint' },
-      'A fine-grained personal access token limited to the data repository, with Contents permission: read and write to save from the app, read-only to only look. It is kept only in this browser and sent only to api.github.com.',
+      '"Create the token on GitHub" opens a fine-grained token already named and set to read and write Contents: under Repository access, choose only this repository, then press Generate token at the bottom and paste it here. With a read-only token the app shows everything but cannot save. The token is kept only in this browser and sent only to api.github.com.',
     ),
-    h('label', { for: 'google-key' }, 'Google Books API key'),
-    googleKey,
-    h('p', { class: 'hint' }, 'Optional, for looking up books: without a key Google Books often refuses requests, and Open Library answers alone. Kept only in this browser.'),
     message,
     h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'button primary' }, 'Save and load')),
   );
 
   const snap = app.model?.snapshot;
   const status = snap
-    ? h('p', null, snap.origin === 'demo' ? 'Showing the example data bundled with the app.' : `Loaded from ${snap.repo} on ${new Date(snap.fetchedAt).toLocaleString()}.`)
+    ? h(
+        'p',
+        null,
+        snap.origin === 'demo'
+          ? 'Showing the example data bundled with the app.'
+          : snap.origin === 'local'
+            ? `Reading ${app.localFileName ?? 'a file'} on this device, last read ${new Date(snap.fetchedAt).toLocaleString()}.`
+            : `Loaded from ${snap.repo} on ${new Date(snap.fetchedAt).toLocaleString()}.`,
+      )
     : h('p', null, 'No data loaded yet.');
 
   const problems = app.model?.problems ?? [];
@@ -82,7 +106,9 @@ export function settingsView(app: AppContext): HTMLElement {
     status,
     outboxSection(app),
     problemList,
+    localFileSection(app),
     form,
+    googleBooksSection(app),
     h('h2', null, 'Other data'),
     h(
       'div',
@@ -100,9 +126,113 @@ export function settingsView(app: AppContext): HTMLElement {
             void app.forgetData();
           },
         },
-        'Forget the token and the saved files',
+        'Forget the token, the local file and the saved files',
       ),
     ),
+    h('p', { class: 'muted' }, `Tsundoku PWA v${__APP_VERSION__}`),
+  );
+}
+
+/** No GitHub, no account: a tsundoku.txt file on this device (SPEC 7.4). */
+function localFileSection(app: AppContext): HTMLElement {
+  if (!app.localFileSupported) {
+    return h(
+      'section',
+      { class: 'section' },
+      h('h2', null, 'Local file'),
+      h('p', { class: 'hint' }, 'Not available in this browser. Open this app in Chrome or Edge to read and write a tsundoku.txt file on this device, without GitHub.'),
+    );
+  }
+  const message = h('p', { class: 'form-error', role: 'alert' });
+  const pick = (mode: 'open' | 'new') =>
+    void app.connectLocalFile(mode).then((r) => {
+      if (!r.ok) {
+        message.textContent = r.error;
+        app.refresh();
+      }
+    });
+  if (app.localFileStatus === 'connected') {
+    return h(
+      'section',
+      { class: 'section' },
+      h('h2', null, 'Local file'),
+      h('p', null, `Reading ${app.localFileName ?? 'a file'} on this device. No GitHub account is involved.`),
+      h(
+        'div',
+        { class: 'buttons' },
+        h('button', { type: 'button', class: 'button', onclick: () => pick('open') }, 'Use a different file'),
+        h('button', { type: 'button', class: 'button', onclick: () => void app.disconnectLocalFile() }, 'Disconnect this file'),
+      ),
+      message,
+    );
+  }
+  if (app.localFileStatus === 'needs-permission') {
+    return h(
+      'section',
+      { class: 'section' },
+      h('h2', null, 'Local file'),
+      h('p', { class: 'hint' }, `This browser needs your permission again for ${app.localFileName ?? 'the file you picked before'}.`),
+      h(
+        'div',
+        { class: 'buttons' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'button primary',
+            onclick: () =>
+              void app.reconnectLocalFile().then((r) => {
+                if (!r.ok) {
+                  message.textContent = r.error;
+                  app.refresh();
+                }
+              }),
+          },
+          'Reconnect',
+        ),
+      ),
+      message,
+    );
+  }
+  return h(
+    'section',
+    { class: 'section' },
+    h('h2', null, 'Local file'),
+    h('p', { class: 'hint' }, 'An alternative to GitHub: read and write tsundoku.txt on this device, with no account and no sign-in. Works only in Chrome and Edge for now.'),
+    h(
+      'div',
+      { class: 'buttons' },
+      h('button', { type: 'button', class: 'button', onclick: () => pick('open') }, 'Open a file on this device'),
+      h('button', { type: 'button', class: 'button', onclick: () => pick('new') }, 'Start a new, empty file'),
+    ),
+    message,
+  );
+}
+
+/** Independent of GitHub and the local file: used only for looking up and searching books (SPEC 9.1). */
+function googleBooksSection(app: AppContext): HTMLElement {
+  const hasKey = loadGoogleBooksKey(app.storage) !== '';
+  const key = h('input', { id: 'google-key', type: 'password', value: '', placeholder: hasKey ? 'saved; leave empty to keep it' : 'optional', autocomplete: 'off', spellcheck: 'false' });
+  return h(
+    'form',
+    {
+      class: 'settings-form',
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        if (key.value) saveGoogleBooksKey(app.storage, key.value.trim());
+        key.value = '';
+        app.refresh();
+      },
+    },
+    h('h2', null, 'Searching for books'),
+    h(
+      'p',
+      { class: 'hint' },
+      'Looking up a book by ISBN, or by title and author, already works through Open Library and Google Books: no key needed. A Google Books API key is optional, and only helps with heavy use, when Google Books starts refusing requests.',
+    ),
+    h('label', { for: 'google-key' }, 'Google Books API key (optional)'),
+    key,
+    h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'button' }, 'Save')),
   );
 }
 

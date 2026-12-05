@@ -200,6 +200,16 @@
 - Import screen (owner's request), linked from Add: the Kindle for PC catalog and ebook files (a folder, or files on a phone) read in the browser with the same core code as `tsdku import kindle` and `tsdku import folder`; a preview with a checkbox per book (doubtful ones unchecked) and one commit. The ebook readers load on demand in their own chunk (about 11 KB gzip). Skipped files are not remembered, unlike the CLI.
 - Interpretations: see SPEC 7.4, "Writing (milestone 13)".
 
+### PWA: local file, easier onboarding, version (owner's request)
+
+- Evaluated alternatives to GitHub for the PWA (OAuth instead of a token, Google Drive and Dropbox as further storage backends) and to the Google Books key friction; see SPEC 7.4 for what was done and why the rest was set aside for now.
+- A file on this device, as a no-login alternative to GitHub (`apps/pwa/src/localfile.ts`, File System Access API, Chrome and Edge): "Open a file on this device" or "Start a new, empty file" in Settings, or from the welcome screen. The handle is kept in IndexedDB; writes go straight to the file, with no queue. The browser's permission can lapse after a restart; Settings then offers Reconnect. Recipes and moods are not read from a local file yet. Connecting a GitHub repository disconnects a local file, and the other way around.
+- "Create the token on GitHub" in Settings, a link built from GitHub's template-URL support for fine-grained tokens, with the name, the owner and Contents: Read and write already filled in; the user still picks the repository and presses Generate on GitHub's page.
+- The Google Books API key moved into its own section in Settings, independent of GitHub and the local file, with copy that states lookups and search already work without a key.
+- The welcome screen offers GitHub, a local file and the example data as three equal starting points.
+- The PWA's own version (`apps/pwa/package.json`, injected at build time), shown in Settings as "Tsundoku PWA vX.Y.Z".
+- Tests: `localfile.test.ts` (permission checks and reads and writes on a fake file handle, the snapshot and handle-persistence helpers), and a test for the generated token URL.
+
 ### Documentation and status
 
 - `docs/NOTATION.md`: the `tsundoku.txt` notation on its own (line structure, fields, events, tokens, lists, replay, diagnostics, canonical form, grammar, a verified complete example), for readers and for anyone writing a tool.

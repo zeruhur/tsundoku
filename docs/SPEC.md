@@ -607,7 +607,7 @@ Writing to the repository:
 
 Offline: new lines wait in a local queue (IndexedDB) and are sent when the connection returns. The last version of the file is cached, so `next` works offline.
 
-Authentication: a GitHub fine-grained personal access token, limited to one repository, with Contents read and write permission. Pasted once in the PWA and kept in browser storage. No intermediate server.
+Authentication: a GitHub fine-grained personal access token, limited to one repository, with Contents read and write permission. Pasted once in the PWA and kept in browser storage. No intermediate server. A file on this device is a no-login alternative to GitHub; see "Local file, easier onboarding, and version" below.
 
 Reading (milestone 11):
 
@@ -635,6 +635,14 @@ Writing (milestone 13), as implemented:
 - Library screen (added on the owner's request): every book in any state, by default those with at least one finished reading, last read first; shelves: all, read, `available`, `reading`, `paused`, `waiting`, `removed`; search, filter line and sort as the Pile, plus last read and best rated (the last rating).
 - Import screen (added on the owner's request), reached from Add: the Kindle for PC catalog (SPEC 12.4) and ebook files (SPEC 12.2), picked as a folder or as files. Files are read in the browser and never uploaded. The catalog is decoded as `tsdku import kindle` does (UTF-8, or UTF-16 with a byte order mark) and gives the same lines. Ebook files are read as `tsdku import folder` reads them: the start and the end of each file first, the whole file when the readers need more; the picked folder's own files and Kindle book folders, or every subfolder; options to count EPUB words and to date each book from its file. The preview lists new books checked and doubtful books unchecked, each with a checkbox; the books chosen are written in one commit, after a `; import kindle DATE` or `; import folder DATE` comment. Skipped files are not remembered: a book added is found as a duplicate next time.
 - Batch edit (added on the owner's request): in the Pile and the Library, a selection of books and a set of tokens give one `@` line per book, in one commit. Allowed: tags, moods, status, format, language, `wip`, and their removals; tokens with a value of one book (pages, words, year, ISBN, ASIN, series, cover, URL) and unknown tokens are refused. Tokens that would not change a book are left out of its line, and a book with nothing left gets no line.
+
+Local file, easier onboarding, and version (owner's request, after evaluating alternatives to GitHub and to the Google Books key):
+
+- A file on this device, as a no-login alternative to GitHub: the File System Access API (Chromium browsers only), with the handle kept in IndexedDB so the app does not ask again while permission is granted. "Open a file on this device" picks an existing file; "Start a new, empty file" creates one. Writing calls `checkAppend` and saves straight to the file, with no queue (there is no network to wait for). The browser asks for permission again after a restart (`queryPermission`, then `requestPermission` on a click); the app shows this as "needs permission" with a Reconnect button. Recipes and moods are not read from a local file yet, same as a GitHub folder without `recipes.txt` or `moods.txt`. Connecting a GitHub repository while a local file is connected disconnects the file, since the app reads from one source at a time.
+- Evaluated and not done, for now: a real GitHub OAuth flow (it needs either a server to hold a client secret, or a GitHub App with PKCE, which is substantial setup for a modest gain over a well-guided token) and Google Drive or Dropbox as further storage backends (each needs its own conflict and versioning handling: a milestone of its own, only worth it if asked for). Done instead: a "Create the token on GitHub" link in Settings, built from GitHub's own template-URL support for fine-grained tokens (`target_name`, `contents=write`, a name and a description already filled in); the user still has to pick the repository on GitHub's page and press Generate, since GitHub's template URLs do not support pre-selecting it.
+- The Google Books API key moved out of the GitHub form into its own section, independent of GitHub or a local file, with copy that states plainly that lookups and search already work without one (SPEC 9.1) and that the key only helps with heavy use.
+- The welcome screen offers GitHub, a local file (where supported) and the example data as three equal starting points; none of them needs an account.
+- The PWA's own version (`apps/pwa/package.json`), shown in Settings as "Tsundoku PWA vX.Y.Z", injected at build time.
 
 ### 7.5 Git and conflicts
 

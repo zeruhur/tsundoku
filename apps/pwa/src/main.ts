@@ -5,10 +5,11 @@ import type { AppContext } from './context';
 import { browserCoverDeps, CoverLoader } from './covers';
 import { checkAppend } from '@zeruhur/tsundoku-core';
 import { defaultProviders, throttle, withCache, type CachedResponse } from '@zeruhur/tsundoku-metadata';
-import { cachedSnapshot, demoSnapshot, forgetSnapshot, loadFromGitHub, saveSnapshot, type Snapshot } from './data';
+import { cachedSnapshot, clearLocalFileHandle, demoSnapshot, forgetSnapshot, loadFromGitHub, loadLocalFileHandle, localSnapshot, saveLocalFileHandle, saveSnapshot, type Snapshot } from './data';
 import { openStore } from './db';
 import { h } from './dom';
 import { GitHubError } from './github';
+import { hasPermission, isAbort, localFileSupported, pickExistingFile, pickNewFile, readLocalFile, requestPermission, writeLocalFile } from './localfile';
 import { buildModel, todayLocal } from './model';
 import { Outbox } from './outbox';
 import { loadGoogleBooksKey, loadRepoConfig, loadToken, type KeyValueStorage } from './settings';
@@ -66,6 +67,7 @@ async function boot(): Promise<void> {
   const outbox = await Outbox.open(store);
   let notice: { text: string; kind: 'info' | 'error' } | null = null;
   const lookupCache = new Map<string, CachedResponse>();
+  let localHandle = await loadLocalFileHandle(store);
 
   const setSnapshot = (snap: Snapshot) => {
     app.model = buildModel(snap, todayLocal(), snap.origin === 'github' ? outbox.lines() : []);
@@ -98,7 +100,28 @@ async function boot(): Promise<void> {
     store,
     outbox,
     loading: false,
+    localFileSupported: localFileSupported(),
+    localFileStatus: 'none',
     async reload() {
+      if (localHandle) {
+        app.loading = true;
+        notice = null;
+        render();
+        try {
+          if (!(await hasPermission(localHandle, 'read'))) {
+            app.localFileStatus = 'needs-permission';
+            notice = { text: 'This browser needs permission again for the local file. Open Settings and press Reconnect.', kind: 'info' };
+            return;
+          }
+          setSnapshot(localSnapshot(await readLocalFile(localHandle)));
+        } catch {
+          notice = { text: `Could not read the local file.${app.model ? ' Showing the last saved copy.' : ''}`, kind: 'error' };
+        } finally {
+          app.loading = false;
+          render();
+        }
+        return;
+      }
       const cfg = loadRepoConfig(storage);
       if (!cfg) {
         location.hash = '#/settings';
@@ -133,9 +156,52 @@ async function boot(): Promise<void> {
     async forgetData() {
       await forgetSnapshot(store);
       await outbox.clear();
+      await clearLocalFileHandle(store);
+      localHandle = undefined;
+      app.localFileStatus = 'none';
+      app.localFileName = undefined;
       app.model = null;
-      notice = { text: 'The token and the saved files are gone from this browser.', kind: 'info' };
+      notice = { text: 'The token, the local file and the saved files are gone from this browser.', kind: 'info' };
       location.hash = '#/settings';
+      render();
+    },
+    async connectLocalFile(mode) {
+      try {
+        const handle = mode === 'new' ? await pickNewFile() : await pickExistingFile();
+        localHandle = handle;
+        await saveLocalFileHandle(store, handle);
+        app.localFileStatus = 'connected';
+        app.localFileName = handle.name;
+        notice = null;
+        setSnapshot(localSnapshot(await readLocalFile(handle)));
+        render();
+        return { ok: true };
+      } catch (e) {
+        if (isAbort(e)) return { ok: true };
+        return { ok: false, error: `Could not open the file: ${(e as Error).message}` };
+      }
+    },
+    async reconnectLocalFile() {
+      if (!localHandle) return { ok: false, error: 'no file was picked before' };
+      try {
+        if (!(await requestPermission(localHandle, 'readwrite'))) return { ok: false, error: 'permission was not given' };
+        app.localFileStatus = 'connected';
+        await app.reload();
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: `Could not reconnect: ${(e as Error).message}` };
+      }
+    },
+    async disconnectLocalFile() {
+      await clearLocalFileHandle(store);
+      localHandle = undefined;
+      app.localFileStatus = 'none';
+      app.localFileName = undefined;
+      if (app.model?.snapshot.origin === 'local') {
+        await forgetSnapshot(store);
+        app.model = null;
+        location.hash = '#/settings';
+      }
       render();
     },
     refresh: () => render(),
@@ -147,6 +213,24 @@ async function boot(): Promise<void> {
       if (model.snapshot.origin === 'demo') {
         // The example data has no repository: the change stays in this browser.
         const snap: Snapshot = { ...model.snapshot, tsundoku: check.text };
+        await saveSnapshot(store, snap);
+        setSnapshot(snap);
+        render();
+        return { ok: true, warnings: check.warnings };
+      }
+      if (model.snapshot.origin === 'local') {
+        if (!localHandle) return { ok: false, error: 'the local file is not connected', codes: [] };
+        if (!(await hasPermission(localHandle, 'readwrite')) && !(await requestPermission(localHandle, 'readwrite'))) {
+          app.localFileStatus = 'needs-permission';
+          render();
+          return { ok: false, error: 'permission to write to the local file was not given', codes: [] };
+        }
+        try {
+          await writeLocalFile(localHandle, check.text);
+        } catch (e) {
+          return { ok: false, error: `could not write the file: ${(e as Error).message}`, codes: [] };
+        }
+        const snap: Snapshot = { ...model.snapshot, tsundoku: check.text, fetchedAt: new Date().toISOString() };
         await saveSnapshot(store, snap);
         setSnapshot(snap);
         render();
@@ -194,6 +278,7 @@ async function boot(): Promise<void> {
     let status = '';
     if (app.loading) status = 'loading...';
     else if (snap?.origin === 'demo') status = 'example data';
+    else if (snap?.origin === 'local') status = app.localFileStatus === 'needs-permission' ? 'local file: reconnect in Settings' : `on this device, read ${new Date(snap.fetchedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
     else if (snap) status = `${navigator.onLine ? '' : 'offline, '}read ${new Date(snap.fetchedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
     const errors = app.model?.problems.filter((p) => p.diagnostic.level === 'error').length ?? 0;
     const waiting = outbox.items.length;
@@ -216,7 +301,7 @@ async function boot(): Promise<void> {
         errors ? h('a', { href: '#/settings', class: 'badge warn', title: 'Problems in the data files' }, `${errors} error${errors === 1 ? '' : 's'}`) : null,
         queue,
         h('span', { class: 'muted' }, status),
-        loadRepoConfig(storage) && snap?.origin !== 'demo' ? h('button', { type: 'button', class: 'icon-button', title: 'Read the files again', 'aria-label': 'Reload', disabled: app.loading, onclick: () => void app.reload() }, '↻') : null,
+        (loadRepoConfig(storage) || snap?.origin === 'local') && snap?.origin !== 'demo' ? h('button', { type: 'button', class: 'icon-button', title: 'Read the file again', 'aria-label': 'Reload', disabled: app.loading, onclick: () => void app.reload() }, '↻') : null,
         h('a', { href: '#/settings', class: `icon-button${current === 'settings' ? ' active' : ''}`, title: 'Settings', 'aria-label': 'Settings' }, '⚙'),
       ),
     );
@@ -230,8 +315,31 @@ async function boot(): Promise<void> {
           'div',
           { class: 'view welcome' },
           h('h1', null, 'Tsundoku'),
-          h('p', null, 'Your reading pile and log, from tsundoku.txt in your GitHub data repository. Add books, start and finish them here or with tsdku: both write to the same file.'),
-          h('div', { class: 'buttons' }, h('a', { href: '#/settings', class: 'button primary' }, 'Connect a repository'), h('button', { type: 'button', class: 'button', onclick: () => app.loadDemo() }, 'Show the example data')),
+          h('p', null, 'Your reading pile and log, from a tsundoku.txt file. Add books, start and finish them here, in your GitHub data repository or on this device. No account is required to try it.'),
+          h(
+            'div',
+            { class: 'buttons' },
+            h('a', { href: '#/settings', class: 'button primary' }, 'Connect a GitHub repository'),
+            app.localFileSupported
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'button',
+                    onclick: () =>
+                      void app.connectLocalFile('open').then((r) => {
+                        if (r.ok) location.hash = '#/next';
+                        else {
+                          notice = { text: r.error, kind: 'error' };
+                          render();
+                        }
+                      }),
+                  },
+                  'Open a file on this device',
+                )
+              : null,
+            h('button', { type: 'button', class: 'button', onclick: () => app.loadDemo() }, 'Show the example data'),
+          ),
         );
       }
       return settingsView(app);
@@ -277,7 +385,7 @@ async function boot(): Promise<void> {
     render();
     window.scrollTo(0, 0);
   });
-  const canRead = () => Boolean(loadRepoConfig(storage) && loadToken(storage)) && app.model?.snapshot.origin !== 'demo';
+  const canRead = () => Boolean(loadRepoConfig(storage) && loadToken(storage)) && app.model?.snapshot.origin !== 'demo' && app.model?.snapshot.origin !== 'local';
   window.addEventListener('online', () => (canRead() ? void app.reload() : render()));
   // Back to the front (a phone may have lost the connection in the background): send what is waiting.
   document.addEventListener('visibilitychange', () => {
@@ -288,7 +396,12 @@ async function boot(): Promise<void> {
   const cached = await cachedSnapshot(store);
   if (cached) setSnapshot(cached);
   render();
-  if (canRead()) void app.reload();
+  if (localHandle) {
+    app.localFileName = localHandle.name;
+    app.localFileStatus = (await hasPermission(localHandle, 'read')) ? 'connected' : 'needs-permission';
+    render();
+    if (app.localFileStatus === 'connected') void app.reload();
+  } else if (canRead()) void app.reload();
 
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => undefined);
