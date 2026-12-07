@@ -624,7 +624,7 @@ Reading (milestone 11):
 - The last version of the three files is kept in IndexedDB with the time of the read and the `sha` of `tsundoku.txt`. On start the PWA shows that copy at once and reads GitHub again in the background; offline, or when GitHub cannot be reached, it keeps showing the copy and says so.
 - The reference date of every screen is today in local time.
 - Screens: Next (with recipe, mood, prefer and avoid, and the `season` mode), Pile (search, a filter line as in a recipe, sort), Reading, Lists and one list with progress, Log (every event, newest first), Stats (the statistics of 5.1, with bar charts), a page per book, Settings. Diagnostics of the three files are listed in Settings; errors show a badge in the header.
-- The app shell is kept offline by a service worker that caches only the app's own files. Requests to GitHub and to cover hosts never go through it.
+- The app shell is kept offline by a service worker that caches only the app's own files. Requests to GitHub and to cover hosts never go through it. The page itself comes from the network first (at most 4 seconds), then from the cache, so a new version shows as soon as it is published and the app still opens offline; the other files carry a hash in their name and are served from the cache. A new service worker installs past the browser's HTTP cache, takes over at once, and the open page reloads by itself, unless a form field has the focus: then a notice asks to reload. The app looks for a new version each time it comes back to the front.
 - An example mode shows `examples/` without a repository.
 
 Writing (milestone 13), as implemented:
