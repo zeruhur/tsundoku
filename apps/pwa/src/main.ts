@@ -13,6 +13,7 @@ import { hasPermission, isAbort, localFileSupported, pickExistingFile, pickNewFi
 import { buildModel, todayLocal } from './model';
 import { Outbox } from './outbox';
 import { loadGoogleBooksKey, loadRepoConfig, loadToken, type KeyValueStorage } from './settings';
+import { moreView, tabBar } from './views/more';
 import { addView } from './views/add';
 import { importView } from './views/import';
 import { libraryView } from './views/library';
@@ -438,6 +439,8 @@ async function boot(): Promise<void> {
         return statsView(app);
       case 'book':
         return bookView(app, r.arg ?? '');
+      case 'more':
+        return moreView();
       default:
         return nextView(app);
     }
@@ -451,7 +454,8 @@ async function boot(): Promise<void> {
 
   function render(): void {
     const main = h('main', { id: 'main' }, notice ? h('p', { class: `notice ${notice.kind}`, role: 'status' }, notice.text) : null, screen());
-    root.replaceChildren(header(), main);
+    // On narrow screens the tab bar at the bottom replaces the menu in the header.
+    root.replaceChildren(header(), main, ...(app.model ? [tabBar(route().name)] : []));
   }
 
   window.addEventListener('hashchange', () => {

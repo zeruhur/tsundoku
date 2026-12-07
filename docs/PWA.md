@@ -70,6 +70,8 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Settings | GitHub repository and token, a local file, the Google Books key, changes not saved yet, problems found in the files, export (JSON, CSV, Goodreads CSV), example data, forget, the app's version. |
 | Privacy | What is kept on this device, which services the browser talks to directly, and what the host of the page can see. Reachable with no data loaded. |
 
+On a phone (screens up to 640 px wide) the menu moves to a bar at the bottom of the screen, within thumb reach: **Next**, **Pile**, **Add**, **Reading** and **More**. More opens a page with Library, Lists, Log, Stats, Import, Settings and Privacy. The top bar keeps only the name, the status, Undo, reload and Settings. Buttons and fields are at least 44 px high. On a wider screen the menu stays at the top.
+
 The reference date is today, in your local time.
 
 Problems in the files (the same diagnostics as `tsdku check`) are listed in Settings. Errors also show a badge in the header.
