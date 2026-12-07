@@ -12,6 +12,14 @@ export const SOURCE_URL_RE = /^https?:\/\/[^\s/?#]+\S*$/;
 /** `series:ID/N`, decimals allowed for side volumes (SPEC 10.1). */
 export const SERIES_RE = /^([a-z0-9][a-z0-9-]{2,15})\/(\d+(?:\.\d{1,2})?)$/;
 
+/** A book id, as in SPEC 2.2. */
+const ID_RE = /^[a-z0-9][a-z0-9-]{2,15}$/;
+
+/** Formats sort as paper, ebook, audio (SPEC 13.3). */
+function formatRank(t: Token): number {
+  return t.kind === 'format' ? FORMATS.indexOf(t.value) : 0;
+}
+
 export type TokenResult = { ok: true; token: Token } | { ok: false; code: 'E_DATE'; message: string };
 
 /** Normalizes an ISBN-10 or ISBN-13: hyphens and spaces removed, `x` uppercased. Returns null if invalid. */
@@ -64,6 +72,10 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
     return ok({ kind: 'untag', value: raw.slice(2) });
   }
   if (raw === '-format') return context === '@' ? ok({ kind: 'unformat' }) : unknown;
+  if (raw.startsWith('-distinct:')) {
+    const id = raw.slice('-distinct:'.length);
+    return context === '@' && ID_RE.test(id) ? ok({ kind: 'undistinct', id }) : unknown;
+  }
   if (raw === '-cover') return context === '@' ? ok({ kind: 'uncover' }) : unknown;
   if (raw === '-series') return context === '@' ? ok({ kind: 'unseries' }) : unknown;
   if (raw === '-url') return context === '@' ? ok({ kind: 'unurl' }) : unknown;
@@ -106,6 +118,8 @@ export function classifyToken(raw: string, context: '+' | '@'): TokenResult {
       }
       case 'url':
         return SOURCE_URL_RE.test(value) ? ok({ kind: 'url', value }) : unknown;
+      case 'distinct':
+        return ID_RE.test(value) ? ok({ kind: 'distinct', id: value }) : unknown;
     }
   }
   return unknown;
@@ -138,6 +152,8 @@ const RANK: Record<Token['kind'], number> = {
   unseries: 11.6,
   unwip: 11.7,
   unurl: 11.8,
+  distinct: 7.75,
+  undistinct: 11.9,
   unknown: 12,
 };
 
@@ -145,7 +161,7 @@ const RANK: Record<Token['kind'], number> = {
 export function sortTokens(tokens: Token[]): Token[] {
   return tokens
     .map((t, i) => ({ t, i }))
-    .sort((a, b) => RANK[a.t.kind] - RANK[b.t.kind] || a.i - b.i)
+    .sort((a, b) => RANK[a.t.kind] - RANK[b.t.kind] || formatRank(a.t) - formatRank(b.t) || a.i - b.i)
     .map((x) => x.t);
 }
 
@@ -199,6 +215,10 @@ export function formatToken(t: Token): string {
       return 'wip';
     case 'unwip':
       return '-wip';
+    case 'distinct':
+      return `distinct:${t.id}`;
+    case 'undistinct':
+      return `-distinct:${t.id}`;
     case 'unknown':
       return t.raw;
   }

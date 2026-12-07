@@ -187,6 +187,30 @@ With `pause:DURATION` the book is paused until `DATE + DURATION` and comes back 
 
 Brings back a finished book (a reread you decided on) or a removed one.
 
+### `%` correct author and title
+
+```text
+% DATE id Author | Title [| note]
+% DATE id | Title
+% DATE id Author
+```
+
+Replaces the author (several separated by ` & `) and the title. An empty author or title keeps the current one; a note without a new title is written `% DATE id Author | | note`. The id never changes, also when it was derived from the old author and title. Applied in date order with the other events.
+
+### `<` merge two records
+
+```text
+< DATE keep drop [| note]
+```
+
+`drop` is the same work as `keep`: from then on there is one book, `keep`. A merge does not depend on its date or its position in the file, so the result is the same after lines are reordered by a git merge:
+
+- every line naming `drop`, before or after the merge, counts for `keep`, and new lines may still name `drop`;
+- the `+` line of `drop` fills the values `keep` lacks (pages, words, language, year, series, ISBN, ASIN, cover, URL, status when `keep` has `?`) and adds its tags, moods and formats; `keep`'s own values win; the date added is the earlier one;
+- two events that become identical (same operator and date, same rating, `caught-up` and pause) count once;
+- in lists, `drop` becomes `keep`, without duplicates;
+- chains are allowed: `< D a b` and `< D b c` make one book `a`.
+
 ## 6. Attribute tokens
 
 Tokens appear in the third segment of `+` lines and after the id on `@` lines, separated by spaces, in any order. The kind of a token is recognized by its shape.
@@ -206,7 +230,8 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13; hyphens and spaces are ignored, `x` becomes `X` |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, kept as written |
 | Source URL | `url:https://archiveofourown.org/works/123` | link to the work on the web; `http` or `https` |
-| Format | `format:ebook` | format of your copy: `paper`, `ebook` or `audio` |
+| Format | `format:ebook` | format of your copy: `paper`, `ebook` or `audio`; several on one line form a set |
+| Distinct | `distinct:dune2` | this book and `dune2` are different works, even if they look alike |
 | Cover | `cover:https://example.org/c.jpg` | manual cover image; `https` only |
 | Tag | `#essay` | free tag: `#` followed by letters, digits, `_` or `-` in any script |
 | Mood | `~light`, `~cozy`, `~slow-burn` | how the book feels to read: `~` followed by lowercase letters (any script), digits and `-`, starting with a letter or digit |
@@ -217,6 +242,7 @@ Tokens appear in the third segment of `+` lines and after the id on `@` lines, s
 | Series removal | `-series` | only on `@` |
 | URL removal | `-url` | only on `@` |
 | WIP removal | `-wip` | only on `@`: the author completed the work |
+| Distinct removal | `-distinct:dune2` | only on `@` |
 
 **Status** has exactly one value: `owned`, `wanted`, `loan` (written `loan:SOURCE`) or `?` (unknown). A status token replaces the previous status. Leaving `wanted` clears `via:`; leaving `loan` clears the loan source and `due:`.
 
@@ -234,7 +260,9 @@ The format of `moods.txt` is in [SPEC.md, section 11](SPEC.md#11-moods).
 
 **Tags** accumulate: `@ ... #new` adds a tag, `@ ... -#old` removes one.
 
-**Format** has one value per book: a new `format:` token replaces the old one, `-format` removes it. Any other value after `format:` makes an unknown token.
+**Formats** are a set: the `format:` tokens of one line replace the previous set (`@ ... format:paper format:ebook` for a book owned in both), `-format` clears it. Written in the order `paper`, `ebook`, `audio`. Any other value after `format:` makes an unknown token.
+
+**Distinct** marks two books as different works, so that tools looking for duplicates leave them apart. It holds both ways, written on either book. An unknown id after `distinct:` is kept and ignored.
 
 **Series**: a book belongs to at most one series; a new `series:` token replaces the old one. Series ids live in their own namespace, separate from book ids and list ids. Two books with the same series id and number produce a warning on the second `+` or `@`; both are kept. A malformed `series:` token is an unknown token.
 
@@ -354,6 +382,7 @@ A reader never stops at a bad line: it reports a diagnostic with the line number
 | `E_INVALID_TRANSITION` | error | `-` on a book that is `reading`, `read` or `removed`; `=` with `caught-up` on a book that is not `reading` |
 | `E_UNKNOWN_LIST` | error | list event for a list with no create line |
 | `E_DUPLICATE_LIST` | error | second create line with the same list id |
+| `E_MERGE_SELF` | error | `<` of a book into itself, also through earlier merges (a cycle) |
 | `W_ALREADY_READING` | warning | `>` on a book already being read; ignored |
 | `W_NO_OPEN_READING` | warning | `x` without an open reading; ignored |
 | `W_NOOP` | warning | `^` on a book that is not `read` or `removed`; `x` on an archived list or `^` on an open list; ignored |
@@ -364,6 +393,7 @@ A reader never stops at a bad line: it reports a diagnostic with the line number
 | `W_LIST_ARCHIVED` | warning | member operation on an archived list; applied |
 | `W_SERIES_DUPLICATE` | warning | a second book with the same series id and number; applied |
 | `W_CAUGHT_UP_NOT_WIP` | warning | `caught-up` on a book without `wip`; applied |
+| `W_MERGE_REPEATED` | warning | `<` whose `drop` was already merged into a book; ignored |
 | `W_RESERVED_MOOD` | warning | `~short`, `~long`, `~familiar` or `~new` (and their removals): derived terms, not moods; the token is ignored |
 
 Diagnostics are reported as:
@@ -380,6 +410,7 @@ Hand-written lines may use any of the forms above. Tools that write lines use on
 
 - `+ DATE [id] Author | Title | tokens | note`, with the id always written, and tokens in this order: pages, words, language, year, `series:`, `wip`, status (or `loan:`), `via:`, `due:`, `format:`, `isbn:`, `asin:`, `url:`, `cover:`, tags, moods, then removals (`-#`, `-~`, `-cover`, `-format`, `-series`, `-wip`, `-url`) and unknown tokens. Empty trailing segments are omitted; an empty token segment before a note is written `| |`.
 - `OP DATE id tokens | note` for the other book events; ratings without trailing zeros (`*4`, `*3.5`).
+- `% DATE id Author | Title | note`, leaving out what does not change, and `< DATE keep drop | note`.
 - `& DATE [list-id] Title | note` and `& DATE list-id SUBOP ids | note` for lists.
 
 Reading a canonical line and writing it again gives the same line.
@@ -392,7 +423,7 @@ An informal grammar. `SP` is one or more spaces, `SEP` is the segment separator 
 file        = { line NEWLINE } [ line ]
 line        = blank | comment | event
 comment     = ";" { any }
-event       = add | update | start | finish | abandon | remove | back | list
+event       = add | update | start | finish | abandon | remove | back | correct | merge | list
 
 add         = "+" [ SP date ] [ SP "[" id "]" ] SP authors SEP title [ SEP [ tokens ] [ SEP note ] ]
 update      = "@" SP date SP id SP tokens [ SEP note ]
@@ -401,6 +432,8 @@ finish      = "=" SP date SP id [ SP "caught-up" ] [ SP rating ] [ SEP note ]
 abandon     = "x" SP date SP id [ SEP note ]
 remove      = "-" SP date SP id [ SP "pause:" duration ] [ SEP note ]
 back        = "^" SP date SP id [ SEP note ]
+correct     = "%" SP date SP id [ SP authors ] [ SEP [ title ] [ SEP note ] ]
+merge       = "<" SP date SP id SP id [ SEP note ]
 
 list        = "&" SP date SP ( create | members | rename | status )
 create      = "[" id "]" SP text [ SEP note ]

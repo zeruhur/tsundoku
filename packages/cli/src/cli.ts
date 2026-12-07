@@ -13,6 +13,7 @@ import {
   findRecipe,
   formatDiagnostic,
   formatLine,
+  resolveId,
   generate,
   isValidDate,
   listRecipe,
@@ -49,6 +50,7 @@ import { CONFIG_KEYS, defaultConfigPath, describeSecret, readConfig, writeConfig
 import { cmdAddFromMetadata, cmdEnrich, cmdLookup, explainProviderMessage, googleBooksKey } from './meta.js';
 import { cmdSeries } from './series.js';
 import { cmdMoods } from './moods.js';
+import { cmdDistinct, cmdDupes, cmdMerge, cmdRename, cmdUndo } from './maintenance.js';
 
 export interface Io {
   stdout: (s: string) => void;
@@ -139,6 +141,13 @@ Thematic lists:
   list archive ID [--note TEXT]
   list reopen ID [--note TEXT]
 
+Data maintenance:
+  rename ID [--author TEXT] [--title TEXT]   correct author and title (writes "%")
+  dupes [--likely]                       groups of probable duplicates
+  merge KEEP DROP [--yes]                one book from two records (writes "<")
+  distinct A B                           two similar records are different works
+  undo [N] [--yes] [--force]             remove the last N lines (default 1)
+
 Global options:
   --file PATH      default ./tsundoku.txt
   --recipes PATH   default ./recipes.txt
@@ -153,7 +162,7 @@ export function todayLocal(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const REMOVAL_TOKEN_RE = /^-(#|~|(cover|format|series|url|wip)$)/;
+const REMOVAL_TOKEN_RE = /^-(#|~|distinct:|(cover|format|series|url|wip)$)/;
 
 
 interface Ctx {
@@ -191,7 +200,7 @@ export function loadMoods(ctx: Ctx): MoodsParseResult | undefined {
 }
 
 /** The mood configuration for derive: `moods.txt` when present, else the built-in pairs. */
-function moodConfig(ctx: Ctx): MoodConfig | undefined {
+export function moodConfig(ctx: Ctx): MoodConfig | undefined {
   return loadMoods(ctx)?.config;
 }
 
@@ -278,6 +287,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         'count-words': { type: 'boolean' },
         'date-from-mtime': { type: 'boolean' },
         'forget-skipped': { type: 'boolean' },
+        likely: { type: 'boolean' },
+        force: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -347,6 +358,16 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return cmdMoods(ctx, rest);
       case 'stats':
         return cmdStats(ctx);
+      case 'rename':
+        return cmdRename(ctx, rest);
+      case 'dupes':
+        return cmdDupes(ctx, rest);
+      case 'merge':
+        return await cmdMerge(ctx, rest);
+      case 'distinct':
+        return cmdDistinct(ctx, rest);
+      case 'undo':
+        return await cmdUndo(ctx, rest);
       case 'import': {
         const hooks = { out: (s: string) => out(ctx, s), err: (s: string) => err(ctx, s), loadState: () => loadState(ctx, false), append: (lines: string[]) => appendLines(ctx, lines) };
         const [source, target] = rest;
@@ -563,9 +584,11 @@ export function addBook(ctx: Ctx, author: string, title: string, tokens: string[
 }
 
 function cmdEvent(ctx: Ctx, command: string, rest: string[]): number {
-  const [id, ...args] = rest;
-  if (id === undefined) throw new CliError(`usage: tsdku ${command} ID`, 2);
+  const [given, ...args] = rest;
+  if (given === undefined) throw new CliError(`usage: tsdku ${command} ID`, 2);
   if (!existsSync(ctx.file)) throw new CliError(`file not found: ${ctx.file}`);
+  // A merged id is written as the book it was merged into (SPEC 13.2).
+  const id = resolveId(loadState(ctx, false).state, given);
   const note = ctx.values.note as string | undefined;
   if (note?.includes('\n')) throw new CliError('a note cannot contain line breaks', 2);
   const base = { line: 0, date: ctx.date, id, ...(note ? { note } : {}) };
@@ -854,7 +877,9 @@ function cmdList(ctx: Ctx, rest: string[]): number {
       const listId = needId();
       if (args.length === 0) throw new CliError(`usage: tsdku list ${sub} ID BOOK...`, 2);
       const op = sub === 'add' ? '+' : sub === 'remove' ? '-' : '=';
-      return writeListLine(ctx, `& ${ctx.date} ${listId} ${op} ${args.join(' ')}${noteSuffix}`);
+      const { state } = loadState(ctx, false);
+      const ids = [...new Set(args.map((a) => resolveId(state, a)))];
+      return writeListLine(ctx, `& ${ctx.date} ${listId} ${op} ${ids.join(' ')}${noteSuffix}`);
     }
     case 'rename': {
       const listId = needId();

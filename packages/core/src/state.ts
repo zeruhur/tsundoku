@@ -5,7 +5,8 @@ import { suggestId } from './ids.js';
 import { defaultMoodConfig, effectiveMoods } from './moods.js';
 import { isDerivedMoodTerm } from './tokens.js';
 import { oppositeMood } from './book.js';
-import type { AddEvent, Book, Diagnostic, Event, ListEvent, MoodConfig, ParseResult, ReadingList, State, Token } from './types.js';
+import { FORMATS } from './types.js';
+import type { AddEvent, Book, Diagnostic, Event, ListEvent, MergeEvent, MoodConfig, ParseResult, ReadingList, State, Token } from './types.js';
 
 function newBook(e: AddEvent): Book {
   return {
@@ -15,6 +16,9 @@ function newBook(e: AddEvent): Book {
     addedOn: e.date,
     status: 'unknown',
     wip: false,
+    formats: [],
+    aliases: [],
+    distinct: [],
     tags: [],
     moods: [],
     suppressedMoods: [],
@@ -34,6 +38,8 @@ function newBook(e: AddEvent): Book {
  */
 export function applyTokens(book: Book, tokens: Token[], pairs: MoodConfig['pairs'] = CONFIG.defaultMoodPairs): boolean {
   let setDue = false;
+  // The format tokens of one line form a set that replaces the previous one (SPEC 13.3).
+  let formatsReset = false;
   for (const t of tokens) {
     switch (t.kind) {
       case 'pages':
@@ -93,10 +99,21 @@ export function applyTokens(book: Book, tokens: Token[], pairs: MoodConfig['pair
         delete book.cover;
         break;
       case 'format':
-        book.format = t.value;
+        if (!formatsReset) {
+          book.formats = [];
+          formatsReset = true;
+        }
+        if (!book.formats.includes(t.value)) book.formats.push(t.value);
+        book.formats.sort((a, b) => FORMATS.indexOf(a) - FORMATS.indexOf(b));
         break;
       case 'unformat':
-        delete book.format;
+        book.formats = [];
+        break;
+      case 'distinct':
+        if (t.id !== book.id && !book.distinct.includes(t.id)) book.distinct.push(t.id);
+        break;
+      case 'undistinct':
+        book.distinct = book.distinct.filter((x) => x !== t.id);
         break;
       case 'tag':
         if (!book.tags.includes(t.value)) book.tags.push(t.value);
@@ -202,21 +219,72 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
     }
   }
 
+  // Merges (SPEC 13.2): independent of date and position, applied in line order.
+  const parent = new Map<string, string>();
+  const root = (id: string): string => {
+    let x = id;
+    const seen = new Set<string>();
+    while (parent.has(x) && !seen.has(x)) {
+      seen.add(x);
+      x = parent.get(x)!;
+    }
+    return x;
+  };
+  const unknownAdded = (line: number, id: string) => {
+    const s = suggestId(id, byId.keys());
+    err(line, 'E_UNKNOWN_ID', `unknown id "${id}"${s ? ` (did you mean "${s}"?)` : ''}`, s);
+  };
+  const merges = parsed.events.filter((e): e is MergeEvent => e.op === '<').sort((a, b) => a.line - b.line);
+  const mergeNotes: MergeEvent[] = [];
+  for (const m of merges) {
+    if (!byId.has(m.id) || !byId.has(m.drop)) {
+      for (const id of [m.id, m.drop]) if (!byId.has(id)) unknownAdded(m.line, id);
+      continue;
+    }
+    if (parent.has(m.drop)) {
+      warn(m.line, 'W_MERGE_REPEATED', `"${m.drop}" was already merged into "${parent.get(m.drop)}"`);
+      continue;
+    }
+    if (root(m.id) === root(m.drop)) {
+      err(m.line, 'E_MERGE_SELF', `"${m.drop}" and "${m.id}" are already the same book`);
+      continue;
+    }
+    parent.set(m.drop, m.id);
+    mergeNotes.push(m);
+  }
+
   const books = new Map<string, Book>();
   const valid = [...byId.values()].sort((a, b) => a.line - b.line);
   const dueLine = new Map<string, number>();
   for (const e of valid) {
+    if (parent.has(e.id)) continue;
     const b = newBook(e);
     if (applyTokens(b, e.tokens, moods.pairs)) dueLine.set(b.id, e.line);
     checkSeriesDuplicate(b, e.line);
     if (e.note !== undefined) b.notes.push({ date: e.date, line: e.line, text: e.note });
     books.set(b.id, b);
   }
+  // The `+` line of a merged record fills what its book lacks (SPEC 13.2).
+  for (const e of valid) {
+    if (!parent.has(e.id)) continue;
+    const target = books.get(root(e.id))!;
+    const src = newBook(e);
+    applyTokens(src, e.tokens, moods.pairs);
+    if (e.note !== undefined) src.notes.push({ date: e.date, line: e.line, text: e.note });
+    fillFrom(target, src, moods.pairs);
+    target.aliases.push(e.id);
+    checkSeriesDuplicate(target, e.line);
+  }
+  for (const m of mergeNotes) {
+    if (m.note !== undefined) books.get(root(m.id))!.notes.push({ date: m.date, line: m.line, text: m.note });
+  }
+  for (const b of books.values()) {
+    b.aliases.sort();
+    const group = new Set([b.id, ...b.aliases]);
+    b.distinct = [...new Set(b.distinct.map(root))].filter((id) => !group.has(id));
+  }
 
-  const unknownBook = (line: number, id: string) => {
-    const s = suggestId(id, books.keys());
-    err(line, 'E_UNKNOWN_ID', `unknown id "${id}"${s ? ` (did you mean "${s}"?)` : ''}`, s);
-  };
+  const unknownBook = unknownAdded;
 
   // Thematic lists (SPEC 8): the first create line of each id, in file order.
   const lists = new Map<string, ReadingList>();
@@ -234,6 +302,8 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
 
   // 2. Other events, in date then line order.
   const others: Event[] = [];
+  const aliased = new Map<number, string>();
+  const aliasedInList = new Set<string>();
   for (const e of parsed.events) {
     if (e.op === '+') continue;
     if (e.op === '&') {
@@ -244,28 +314,54 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
         continue;
       }
       if (e.sub === '+' || e.sub === '-' || e.sub === '=') {
-        const missing = e.ids.filter((id) => !books.has(id));
+        const missing = e.ids.filter((id) => !byId.has(id));
         if (missing.length > 0) {
           for (const id of missing) unknownBook(e.line, id);
+          continue;
+        }
+        // Merged ids name their book (SPEC 13.2), once.
+        if (e.ids.some((id) => parent.has(id))) {
+          const ids = [...new Set(e.ids.map(root))];
+          for (const id of e.ids) if (parent.has(id)) aliasedInList.add(`${e.line}|${root(id)}`);
+          others.push({ ...e, ids });
           continue;
         }
       }
       others.push(e);
       continue;
     }
-    if (!books.has(e.id)) {
+    if (e.op === '<') continue;
+    if (!byId.has(e.id)) {
       unknownBook(e.line, e.id);
+      continue;
+    }
+    if (parent.has(e.id)) {
+      // An event of a merged record counts for its book; identical events count once (SPEC 13.2).
+      aliased.set(e.line, e.id);
+      others.push({ ...e, id: root(e.id) });
       continue;
     }
     others.push(e);
   }
   others.sort((a, b) => compareDates(a.date, b.date) || a.line - b.line);
 
+  const seen = new Map<string, string>();
+  // List members added through a merged id: a later `+` of the same book is not a duplicate.
+  const mergedMember = new Set<string>();
   for (const e of others) {
-    if (e.op === '+') continue;
+    if (e.op === '+' || e.op === '<') continue;
     if (e.op === '&') {
-      applyListEvent(lists.get(e.list)!, e, warn);
+      const viaMerge = (id: string) => aliasedInList.has(`${e.line}|${id}`);
+      applyListEvent(lists.get(e.list)!, e, warn, (id) => viaMerge(id) || mergedMember.has(`${e.list}|${id}`));
+      if (e.sub === '+') for (const id of e.ids) if (viaMerge(id)) mergedMember.add(`${e.list}|${id}`);
       continue;
+    }
+    if (e.op !== '@' && e.op !== '%') {
+      const key = eventKey(e);
+      const original = aliased.get(e.line) ?? e.id;
+      const first = seen.get(key);
+      if (first !== undefined && first !== original) continue;
+      if (first === undefined) seen.set(key, original);
     }
     const book = books.get(e.id)!;
     settlePause(book, e.date);
@@ -273,6 +369,12 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
       if (e.note !== undefined) book.notes.push({ date: e.date, line: e.line, text: e.note });
     };
     switch (e.op) {
+      case '%':
+        // SPEC 13.1: the id never changes.
+        if (e.authors) book.author = e.authors;
+        if (e.title !== undefined) book.title = e.title;
+        addNote();
+        break;
       case '@': {
         const hadWip = book.wip;
         if (applyTokens(book, e.tokens, moods.pairs)) dueLine.set(book.id, e.line);
@@ -400,8 +502,48 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
   return { asOf, moods, books: result, lists: listResult, diagnostics };
 }
 
+/** Identity of a reading event, to count once the same event recorded on two merged records (SPEC 13.2). */
+function eventKey(e: Event): string {
+  if (e.op === '&' || e.op === '+') return '';
+  const extra = e.op === '=' ? `${e.rating ?? ''}|${e.caughtUp ? 'c' : ''}` : e.op === '-' ? JSON.stringify(e.pause ?? null) : '';
+  return `${e.op}|${e.date}|${e.id}|${extra}`;
+}
+
+/** Fills `target` with what `src` has and `target` lacks: the `+` line of a merged record (SPEC 13.2). */
+function fillFrom(target: Book, src: Book, pairs: MoodConfig['pairs']): void {
+  if (target.pages === undefined && src.pages !== undefined) target.pages = src.pages;
+  if (target.words === undefined && src.words !== undefined) target.words = src.words;
+  if (target.language === undefined && src.language !== undefined) target.language = src.language;
+  if (target.year === undefined && src.year !== undefined) target.year = src.year;
+  if (target.series === undefined && src.series !== undefined) target.series = src.series;
+  if (target.isbn === undefined && src.isbn !== undefined) target.isbn = src.isbn;
+  if (target.asin === undefined && src.asin !== undefined) target.asin = src.asin;
+  if (target.cover === undefined && src.cover !== undefined) target.cover = src.cover;
+  if (target.url === undefined && src.url !== undefined) target.url = src.url;
+  if (!target.wip && src.wip) target.wip = true;
+  if (target.status === 'unknown' && src.status !== 'unknown') {
+    target.status = src.status;
+    if (src.via !== undefined) target.via = src.via;
+    if (src.loanSource !== undefined) target.loanSource = src.loanSource;
+    if (src.due !== undefined) target.due = src.due;
+  }
+  if (src.addedOn !== null && (target.addedOn === null || src.addedOn < target.addedOn)) target.addedOn = src.addedOn;
+  for (const t of src.tags) if (!target.tags.includes(t)) target.tags.push(t);
+  for (const m of src.moods) {
+    const opposite = oppositeMood(pairs, m);
+    if (!target.moods.includes(m) && (opposite === undefined || !target.moods.includes(opposite))) target.moods.push(m);
+  }
+  for (const m of src.suppressedMoods) if (!target.suppressedMoods.includes(m) && !target.moods.includes(m)) target.suppressedMoods.push(m);
+  for (const f of src.formats) if (!target.formats.includes(f)) target.formats.push(f);
+  target.formats.sort((a, b) => FORMATS.indexOf(a) - FORMATS.indexOf(b));
+  for (const d of src.distinct) if (!target.distinct.includes(d)) target.distinct.push(d);
+  for (const u of src.unknownTokens) if (!target.unknownTokens.includes(u)) target.unknownTokens.push(u);
+  target.notes.push(...src.notes);
+  target.notes.sort((a, b) => a.line - b.line);
+}
+
 /** Applies one list event (SPEC 8.2). Member ops on an archived list are applied with a warning. */
-function applyListEvent(l: ReadingList, e: ListEvent, warn: (line: number, code: Diagnostic['code'], message: string) => void): void {
+function applyListEvent(l: ReadingList, e: ListEvent, warn: (line: number, code: Diagnostic['code'], message: string) => void, fromMerge: (id: string) => boolean = () => false): void {
   if ((e.sub === '+' || e.sub === '-' || e.sub === '=') && l.status === 'archived') {
     warn(e.line, 'W_LIST_ARCHIVED', `list "${l.id}" is archived`);
   }
@@ -410,8 +552,9 @@ function applyListEvent(l: ReadingList, e: ListEvent, warn: (line: number, code:
       return;
     case '+':
       for (const id of e.ids) {
-        if (l.members.includes(id)) warn(e.line, 'W_LIST_DUPLICATE', `"${id}" is already in list "${l.id}"`);
-        else l.members.push(id);
+        if (l.members.includes(id)) {
+          if (!fromMerge(id)) warn(e.line, 'W_LIST_DUPLICATE', `"${id}" is already in list "${l.id}"`);
+        } else l.members.push(id);
       }
       return;
     case '-':
@@ -488,8 +631,14 @@ export function findList(state: State, id: string): ReadingList | undefined {
 // Computed helpers (SPEC 3.4) live in book.ts, so that recipes can use them.
 export { abandonedCount, effectiveLength, finishedCount, finishedReadings, isReread, lastFinished, lastRating } from './book.js';
 
+/** The book with this id, or the book it was merged into (SPEC 13.2). */
 export function findBook(state: State, id: string): Book | undefined {
-  return state.books.find((b) => b.id === id);
+  return state.books.find((b) => b.id === id) ?? state.books.find((b) => b.aliases.includes(id));
+}
+
+/** The id to write for `id`: itself, or the book it was merged into (SPEC 13.2). */
+export function resolveId(state: State, id: string): string {
+  return findBook(state, id)?.id ?? id;
 }
 
 /** Formats a diagnostic as in SPEC 3.5: `line 42: error E_UNKNOWN_ID: ...`. */

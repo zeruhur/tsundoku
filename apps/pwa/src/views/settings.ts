@@ -81,6 +81,7 @@ export function settingsView(app: AppContext): HTMLElement {
     h('h1', null, 'Settings'),
     status,
     outboxSection(app),
+    historySection(app),
     problemList,
     form,
     h('h2', null, 'Other data'),
@@ -141,5 +142,45 @@ function outboxSection(app: AppContext): HTMLElement | null {
       ),
     ),
     blocked || navigator.onLine ? h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button primary', onclick: () => void app.flush(true) }, 'Retry now')) : null,
+  );
+}
+
+/** The last writes done in this browser; the most recent can be undone (SPEC 13.6). */
+function historySection(app: AppContext): HTMLElement | null {
+  const items = [...app.history.items].reverse();
+  if (items.length === 0) return null;
+  const message = h('p', { class: 'form-error', role: 'alert' });
+  return h(
+    'section',
+    { class: 'section' },
+    h('h2', null, 'Last changes from this browser'),
+    h('p', { class: 'muted' }, 'Only the most recent change can be undone, and only while its lines are still the last lines of tsundoku.txt.'),
+    h(
+      'ul',
+      { class: 'plain' },
+      items.map((i, n) =>
+        h(
+          'li',
+          null,
+          h('div', null, i.label, h('span', { class: 'muted' }, ` ${new Date(i.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}${i.saved ? '' : ', not saved yet'}`)),
+          h('div', { class: 'mono' }, i.lines.map((l) => h('div', null, l))),
+          n === 0
+            ? h(
+                'div',
+                { class: 'buttons' },
+                h('button', {
+                  type: 'button',
+                  class: 'button',
+                  onclick: async () => {
+                    const r = await app.undo();
+                    if (!r.ok) message.textContent = r.error;
+                  },
+                }, 'Undo'),
+              )
+            : null,
+        ),
+      ),
+    ),
+    message,
   );
 }

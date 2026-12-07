@@ -1,8 +1,8 @@
 import { explainMoods, findBook, finishedCount, isReread, type Book, type Reading } from '@zeruhur/tsundoku-core';
-import { coverImg, empty, lengthText, listHref, section, stateBadge, statusText } from '../components';
+import { bookHref, coverImg, empty, lengthText, listHref, section, stateBadge, statusText } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
-import { addToList, bookActions } from './book-actions';
+import { addToList, bookActions, duplicates } from './book-actions';
 
 function readingText(r: Reading, book: Book): string {
   const pauses = r.pauses?.length ? `, paused ${r.pauses.map((p) => `${p.from} to ${p.until}`).join(', ')}` : '';
@@ -27,7 +27,7 @@ function facts(book: Book): [string, string | HTMLElement][] {
   if (book.year !== undefined) out.push(['First published', String(book.year)]);
   if (book.series) out.push(['Series', `${book.series.id}, volume ${book.series.number}`]);
   out.push(['Status', statusText(book)]);
-  if (book.format) out.push(['Format', book.format]);
+  if (book.formats.length > 0) out.push(['Format', book.formats.join(', ')]);
   if (book.wip) out.push(['Work in progress', 'yes']);
   if (book.isbn) out.push(['ISBN', book.isbn]);
   if (book.asin) out.push(['ASIN', book.asin]);
@@ -40,6 +40,10 @@ function facts(book: Book): [string, string | HTMLElement][] {
 export function bookView(app: AppContext, id: string): HTMLElement {
   const state = app.model!.state;
   const book = findBook(state, id);
+  if (book && book.id !== id) {
+    // A merged id opens its book (SPEC 13.8).
+    location.replace(bookHref(book.id));
+  }
   if (!book) return h('div', { class: 'view' }, h('h1', null, 'Book not found'), empty(`There is no book "${id}".`));
 
   const credit = h('p', { class: 'credit' });
@@ -80,6 +84,10 @@ export function bookView(app: AppContext, id: string): HTMLElement {
         bookActions(app, book),
       ),
     ),
+    (() => {
+      const d = duplicates(app, state, book);
+      return d ? section('Possible duplicates', d) : null;
+    })(),
     section('Readings', readings),
     section(
       'Lists',
@@ -87,6 +95,6 @@ export function bookView(app: AppContext, id: string): HTMLElement {
       addToList(app, state, book),
     ),
     notes.length ? section('Notes', h('ul', { class: 'plain' }, notes.map((n) => h('li', null, `${n.date ?? ''} ${n.text}`.trim())))) : null,
-    h('p', { class: 'muted' }, `Id ${book.id}, line ${book.line} of tsundoku.txt`),
+    h('p', { class: 'muted' }, `Id ${book.id}, line ${book.line} of tsundoku.txt${book.aliases.length ? `; merged: ${book.aliases.join(', ')}` : ''}`),
   );
 }

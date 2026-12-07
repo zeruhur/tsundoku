@@ -4,7 +4,7 @@ import { classifyToken, isDerivedMoodTerm, sortTokens } from './tokens.js';
 import type { Diagnostic, Event, ParseResult, Token } from './types.js';
 
 export const RATING_RE = /^\*([1-4](\.\d{1,2})?|5(\.0{1,2})?)$/;
-const OPS = new Set(['+', '@', '>', '=', 'x', '-', '^', '&']);
+const OPS = new Set(['+', '@', '>', '=', 'x', '-', '^', '&', '%', '<']);
 const LIST_MEMBER_OPS = new Set(['+', '-', '=']);
 
 /**
@@ -46,7 +46,24 @@ export function parseLine(rawLine: string, line: number): LineOutcome {
   if (!isValidDate(date)) return fail('E_DATE', `invalid date "${date}"`);
   if (id === undefined) return fail('E_SYNTAX', `missing id after "${op} ${date}"`);
   if (!isValidId(id)) return fail('E_SYNTAX', `invalid id "${id}"`);
+  if (op === '%') {
+    // SPEC 13.1: `% DATE id Author | Title | note`; an empty author or title keeps the current one.
+    const authors = splitAuthors(rest.join(' '));
+    const title = segments[1] ?? '';
+    if (authors.length === 0 && title === '') return fail('E_SYNTAX', `"%" needs an author, a title or both ("% ${date} ${id} Author | Title")`);
+    const ev: Event = { op: '%', line, date, id };
+    if (authors.length > 0) ev.authors = authors;
+    if (title !== '') ev.title = title;
+    return { event: withNote(ev, joinNote(segments.slice(2))), diagnostics };
+  }
   const note = joinNote(segments.slice(1));
+  if (op === '<') {
+    // SPEC 13.2: `< DATE keep drop | note`.
+    if (rest.length !== 1) return fail('E_SYNTAX', `"<" needs two ids: "< ${date} keep drop"`);
+    const drop = rest[0]!;
+    if (!isValidId(drop)) return fail('E_SYNTAX', `invalid id "${drop}"`);
+    return { event: withNote({ op: '<', line, date, id, drop }, note), diagnostics };
+  }
 
   switch (op) {
     case '@': {

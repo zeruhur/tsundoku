@@ -15,7 +15,8 @@ import { loadGoogleBooksKey, loadRepoConfig, loadToken, type KeyValueStorage } f
 import { addView } from './views/add';
 import { importView } from './views/import';
 import { libraryView } from './views/library';
-import { appendToRepo } from './writer';
+import { appendToRepo, undoOnRepo, undoText, UndoRefusedError } from './writer';
+import { WriteHistory } from './history';
 import { bookView } from './views/book';
 import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
@@ -64,6 +65,10 @@ async function boot(): Promise<void> {
   const storage = browserStorage();
   const store = await openStore();
   const outbox = await Outbox.open(store);
+  const history = await WriteHistory.open(store);
+  /** Time of the last write: the header offers Undo for 10 seconds (SPEC 13.6). */
+  let lastWriteAt = 0;
+  const UNDO_WINDOW_MS = 10_000;
   let notice: { text: string; kind: 'info' | 'error' } | null = null;
   const lookupCache = new Map<string, CachedResponse>();
 
@@ -76,7 +81,7 @@ async function boot(): Promise<void> {
   const browserFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => fetch(url, { ...init, cache: 'no-store' });
 
   /** Sends one queued write and keeps the file as saved. */
-  const send = async (item: { lines: string[]; label: string }) => {
+  const send = async (item: { key: string; lines: string[]; label: string }) => {
     const cfg = loadRepoConfig(storage);
     if (!cfg) throw new GitHubError('no repository in the settings', 400);
     const saved = await appendToRepo(cfg, loadToken(storage), item.lines, {
@@ -89,6 +94,7 @@ async function boot(): Promise<void> {
     const snap: Snapshot = { origin: 'github', repo: `${cfg.owner}/${cfg.repo}`, fetchedAt: new Date().toISOString(), tsundoku: saved.text, recipes: base?.recipes ?? null, moods: base?.moods ?? null, sha: saved.sha };
     await saveSnapshot(store, snap);
     if (app.model) app.model = { ...app.model, snapshot: snap };
+    await history.markSaved(item.key);
   };
 
   const app: AppContext = {
@@ -97,6 +103,7 @@ async function boot(): Promise<void> {
     storage,
     store,
     outbox,
+    history,
     loading: false,
     async reload() {
       const cfg = loadRepoConfig(storage);
@@ -133,6 +140,7 @@ async function boot(): Promise<void> {
     async forgetData() {
       await forgetSnapshot(store);
       await outbox.clear();
+      await history.clear();
       app.model = null;
       notice = { text: 'The token and the saved files are gone from this browser.', kind: 'info' };
       location.hash = '#/settings';
@@ -148,15 +156,58 @@ async function boot(): Promise<void> {
         // The example data has no repository: the change stays in this browser.
         const snap: Snapshot = { ...model.snapshot, tsundoku: check.text };
         await saveSnapshot(store, snap);
+        await history.record({ key: `demo-${Date.now()}`, lines, label, createdAt: new Date().toISOString() }, true);
+        noteWrite();
         setSnapshot(snap);
         render();
         return { ok: true, warnings: check.warnings };
       }
-      await outbox.add(lines, label);
+      const item = await outbox.add(lines, label);
+      await history.record(item);
+      noteWrite();
       rebuild();
       render();
       void app.flush();
       return { ok: true, warnings: check.warnings };
+    },
+    async undo() {
+      const last = history.last();
+      const model = app.model;
+      if (!last || !model) return { ok: false, error: 'nothing to undo', codes: [] };
+      lastWriteAt = 0;
+      try {
+        if (outbox.items.some((i) => i.key === last.key)) {
+          if (outbox.sending && outbox.items[0]?.key === last.key) return { ok: false, error: 'being saved right now: try again in a moment', codes: [] };
+          await outbox.discard(last.key);
+        } else if (model.snapshot.origin === 'demo') {
+          const snap: Snapshot = { ...model.snapshot, tsundoku: undoText(model.snapshot.tsundoku, last.lines, todayLocal(), model.moods?.config) };
+          await saveSnapshot(store, snap);
+          model.snapshot = snap;
+        } else {
+          const cfg = loadRepoConfig(storage);
+          if (!cfg) return { ok: false, error: 'no repository in the settings', codes: [] };
+          if (!navigator.onLine) return { ok: false, error: 'offline: a saved change can be undone only online', codes: [] };
+          const saved = await undoOnRepo(cfg, loadToken(storage), last.lines, {
+            fetch: browserFetch,
+            asOf: todayLocal(),
+            ...(model.moods ? { moods: model.moods.config } : {}),
+            message: `Undo: ${last.label} (Tsundoku app)`,
+          });
+          const snap: Snapshot = { ...model.snapshot, origin: 'github', fetchedAt: new Date().toISOString(), tsundoku: saved.text, sha: saved.sha };
+          await saveSnapshot(store, snap);
+          model.snapshot = snap;
+        }
+        await history.remove(last.key);
+        rebuild();
+        notice = { text: `Undone: ${last.label}.`, kind: 'info' };
+        render();
+        return { ok: true, warnings: [] };
+      } catch (e) {
+        const error = e instanceof UndoRefusedError || e instanceof GitHubError ? e.message : 'GitHub could not be reached.';
+        notice = { text: `Not undone: ${error}`, kind: 'error' };
+        render();
+        return { ok: false, error, codes: [] };
+      }
     },
     async discard(key) {
       await outbox.discard(key);
@@ -188,6 +239,11 @@ async function boot(): Promise<void> {
     },
   };
 
+  function noteWrite(): void {
+    lastWriteAt = Date.now();
+    setTimeout(() => renderHeader(), UNDO_WINDOW_MS + 50);
+  }
+
   function header(): HTMLElement {
     const current = route().name;
     const snap = app.model?.snapshot;
@@ -215,6 +271,9 @@ async function boot(): Promise<void> {
         { class: 'status' },
         errors ? h('a', { href: '#/settings', class: 'badge warn', title: 'Problems in the data files' }, `${errors} error${errors === 1 ? '' : 's'}`) : null,
         queue,
+        Date.now() - lastWriteAt < UNDO_WINDOW_MS && history.last()
+          ? h('button', { type: 'button', class: 'button small', title: `Undo: ${history.last()!.label}`, onclick: () => void app.undo() }, 'Undo')
+          : null,
         h('span', { class: 'muted' }, status),
         loadRepoConfig(storage) && snap?.origin !== 'demo' ? h('button', { type: 'button', class: 'icon-button', title: 'Read the files again', 'aria-label': 'Reload', disabled: app.loading, onclick: () => void app.reload() }, '↻') : null,
         h('a', { href: '#/settings', class: `icon-button${current === 'settings' ? ' active' : ''}`, title: 'Settings', 'aria-label': 'Settings' }, '⚙'),
