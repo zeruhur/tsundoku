@@ -43,7 +43,10 @@ export type DiagnosticCode =
   | 'E_MOODS_CONDITION'
   | 'E_DUPLICATE_PRESET'
   | 'W_IMPLIED_CONFLICT'
-  | 'W_PRESET_SHADOWS_MOOD';
+  | 'W_PRESET_SHADOWS_MOOD'
+  // data maintenance (SPEC 13)
+  | 'E_MERGE_SELF'
+  | 'W_MERGE_REPEATED';
 
 export interface Diagnostic {
   line: number;
@@ -75,6 +78,8 @@ export type Token =
   | { kind: 'uncover' }
   | { kind: 'format'; value: Format }
   | { kind: 'unformat' }
+  | { kind: 'distinct'; id: string }
+  | { kind: 'undistinct'; id: string }
   | { kind: 'tag'; value: string }
   | { kind: 'mood'; value: string }
   | { kind: 'untag'; value: string }
@@ -88,7 +93,7 @@ export type Token =
   | { kind: 'unwip' }
   | { kind: 'unknown'; raw: string };
 
-export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&';
+export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&' | '%' | '<';
 
 interface EventBase {
   /** 1-based line number in the source text. 0 for events built in code. */
@@ -148,6 +153,23 @@ export interface BackEvent extends EventBase {
   id: string;
 }
 
+/** `% DATE id Author | Title | note` (SPEC 13.1): an absent value keeps the current one. */
+export interface CorrectEvent extends EventBase {
+  op: '%';
+  date: string;
+  id: string;
+  authors?: string[];
+  title?: string;
+}
+
+/** `< DATE keep drop | note` (SPEC 13.2): `id` is the book that stays. */
+export interface MergeEvent extends EventBase {
+  op: '<';
+  date: string;
+  id: string;
+  drop: string;
+}
+
 /** `& DATE [list-id] Title | note` */
 export interface ListCreateEvent extends EventBase {
   op: '&';
@@ -184,8 +206,8 @@ export interface ListStatusEvent extends EventBase {
 }
 
 export type ListEvent = ListCreateEvent | ListMembersEvent | ListRenameEvent | ListStatusEvent;
-export type BookEvent = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent;
-export type Event = BookEvent | ListEvent;
+export type BookEvent = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent | CorrectEvent;
+export type Event = BookEvent | ListEvent | MergeEvent;
 
 export interface ParseResult {
   events: Event[];
@@ -226,8 +248,12 @@ export interface Book {
   due?: string;
   isbn?: string;
   asin?: string;
-  /** Format of the copy (`format:` token, SPEC 12.1). */
-  format?: Format;
+  /** Formats of the copies owned (`format:` tokens, SPEC 12.1, 13.3), in the order paper, ebook, audio. */
+  formats: Format[];
+  /** Ids merged into this book with `<` (SPEC 13.2). */
+  aliases: string[];
+  /** Books marked as different works with `distinct:` (SPEC 13.4). */
+  distinct: string[];
   /** Manual cover URL (`cover:` token, SPEC 9.5). */
   cover?: string;
   /** Series membership (`series:ID/N` token, SPEC 10.1). */

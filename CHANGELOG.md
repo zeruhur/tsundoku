@@ -200,6 +200,23 @@
 - Import screen (owner's request), linked from Add: the Kindle for PC catalog and ebook files (a folder, or files on a phone) read in the browser with the same core code as `tsdku import kindle` and `tsdku import folder`; a preview with a checkbox per book (doubtful ones unchecked) and one commit. The ebook readers load on demand in their own chunk (about 11 KB gzip). Skipped files are not remembered, unlike the CLI.
 - Interpretations: see SPEC 7.4, "Writing (milestone 13)".
 
+### Milestone 14: data maintenance
+
+- Core: `%` corrects author and title (an empty one keeps the current value; the id never changes) and `<` merges two records of the same work (SPEC 13.1, 13.2). A merge is applied before replay and does not depend on its date or position: every line of the merged id counts for the kept book, its `+` line fills what the kept book lacks and adds tags, moods and formats, identical events of the two records count once, list members are replaced without warnings, chains are followed. New diagnostics `E_MERGE_SELF` (self or cycle) and `W_MERGE_REPEATED`. `Book.aliases`; `findBook` and the new `resolveId` follow merged ids.
+- Core: `Book.formats` (a set) replaces `Book.format`: the `format:` tokens of one line replace the set, `-format` clears it, canonical order paper, ebook, audio (SPEC 13.3). The `format:` filter matches any format in the set.
+- Core: `distinct:ID` and `-distinct:ID` (SPEC 13.4), `Book.distinct`.
+- Core: `findDuplicates` and `duplicatesOf` (SPEC 13.5): pairs by ISBN, ASIN, normalized author and title (exact) and similar titles by authors with the same surname (likely: same main title before a subtitle, or similarity 0.85 or more; titles with different numbers and different volumes of one series are never similar), joined into groups, pairs marked `distinct` left out.
+- Core: `checkUndo` and `endsWithLines` (SPEC 13.6).
+- CLI: `rename`, `dupes [--likely]`, `merge KEEP DROP [--yes]` with a preview of what the dropped record brings, `distinct A B`, `undo [N] [--yes] [--force]`. `start`, `finish`, `set` and the other book commands, and `list add|remove|order`, write the kept id for a merged id.
+- Web app: Edit author and title on the book page; Possible duplicates with Merge into this book and Not the same book; a merged id opens its book; Undo in the header for 10 seconds after each change and in Settings (last 20 changes kept in IndexedDB): a queued change is dropped, a saved one is removed with one commit only while its lines are still the last lines of the file on GitHub. `distinct:` is refused in batch edits, like other per-book tokens.
+- Docs: `NOTATION.md` (`%`, `<`, formats as a set, `distinct:`, diagnostics, grammar, canonical form), `CLI.md` (new section 14), `PWA.md` (correcting mistakes).
+- Interpretations: the note of a merge line is kept as a note of the kept book; a list `+` of a book that is already a member through a merged id is skipped without warning; in the web app, undoing the example data works on the copy in the browser.
+
+### Milestone 15: CI and hosting
+
+- `.github/workflows/ci.yml`: install with the lockfile, typecheck, build and test on every push and pull request (Node 22, pnpm from `packageManager`).
+- `.github/workflows/pages.yml`: build and test, then publish `apps/pwa/dist` to GitHub Pages on every push to `main` (and by hand). Pages must be enabled once with "GitHub Actions" as the source.
+
 ### Documentation and status
 
 - `docs/NOTATION.md`: the `tsundoku.txt` notation on its own (line structure, fields, events, tokens, lists, replay, diagnostics, canonical form, grammar, a verified complete example), for readers and for anyone writing a tool.

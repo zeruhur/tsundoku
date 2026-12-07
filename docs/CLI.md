@@ -19,8 +19,9 @@ Everything `tsdku` does is either read the file or append one line to it. You ca
 11. [Importing books](#11-importing-books)
 12. [Book metadata: lookup, add by ISBN, enrich](#12-book-metadata-lookup-add-by-isbn-enrich)
 13. [Settings](#13-settings)
-14. [Reference](#14-reference)
-15. [Troubleshooting](#15-troubleshooting)
+14. [Correcting and cleaning up](#14-correcting-and-cleaning-up)
+15. [Reference](#15-reference)
+16. [Troubleshooting](#16-troubleshooting)
 
 ## 1. Install
 
@@ -754,7 +755,59 @@ To get a Google Books key: in the Google Cloud console, create a project, enable
 
 The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 
-## 14. Reference
+## 14. Correcting and cleaning up
+
+Books come from many places (Goodreads, Kindle, ebook folders, the phone), so the file collects typos and duplicates. These commands fix them with new lines: nothing written earlier is changed, except by `undo`, which removes the last lines.
+
+### rename
+
+```powershell
+tsdku rename calvino-citta --title "Le città invisibili"
+tsdku rename calvino-citta --author "Italo Calvino" --note "typo in the import"
+```
+
+Writes `% DATE id Author | Title`. Give `--author`, `--title` or both; what you leave out stays as it is. The id does not change.
+
+### dupes
+
+```powershell
+tsdku dupes
+tsdku dupes --likely
+tsdku dupes --json
+```
+
+Lists groups of books that are probably the same work, with the reason: same ISBN, same ASIN, same author and title (exact), or a similar title by an author with the same surname (likely, for example `Dune` and `Dune: Deluxe Edition`). Titles with different numbers (`Vol. 1`, `Vol. 2`) are never similar. Each group ends with the commands to merge it or to mark it as different works. `--likely` shows only the groups with similar titles.
+
+### merge
+
+```powershell
+tsdku merge dune dune-k
+```
+
+Shows both books and what the second brings (format, ASIN, tags, readings, lists), asks, then writes `< DATE dune dune-k`. From then on there is one book, `dune`: the readings of both count once, the lists hold `dune`, and `dune-k` still works in commands (they write `dune`). `--yes` skips the question. Which one to keep: the record with the better author and title; the other fills what it lacks.
+
+A paperback and its ebook are the same work: merge them, and the book gets both formats.
+
+### distinct
+
+```powershell
+tsdku distinct dune dune-messiah
+```
+
+Writes `@ DATE dune distinct:dune-messiah`: the two are different works, and `dupes` stops pairing them. `tsdku set dune -distinct:dune-messiah` takes it back.
+
+### undo
+
+```powershell
+tsdku undo
+tsdku undo 3
+```
+
+Shows the last line (or the last N lines that are not blank, comments included), asks, and removes them. To undo an import, count its lines and the `; import` line above them. `undo` refuses when the rest of the file would have errors it did not have (for example an earlier line naming a book added in a removed line); `--force` removes the lines anyway. `--yes` skips the question.
+
+`tsdku` never commits: commit after `undo` as after any other change. A line already pushed is still in the history of your data repository.
+
+## 15. Reference
 
 ### Commands
 
@@ -771,6 +824,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `import goodreads FILE`, `import csv FILE`, `import folder PATH`, `import kindle [FILE]` | [11](#11-importing-books) |
 | `lookup`, `add --isbn`, `add --search`, `enrich` | [12](#12-book-metadata-lookup-add-by-isbn-enrich) |
 | `config` | [13](#13-settings) |
+| `rename`, `dupes`, `merge`, `distinct`, `undo` | [14](#14-correcting-and-cleaning-up) |
 
 `tsdku --help` prints the full syntax.
 
@@ -804,7 +858,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `TSDKU_CONFIG` | path of the config file |
 | `TSDKU_CACHE_DIR` | folder of the metadata cache |
 
-## 15. Troubleshooting
+## 16. Troubleshooting
 
 **`tsdku` is not recognized.** Run `pnpm setup` once and open a new terminal (restart VS Code if you use its terminal), then `pnpm add -g "link:..."` again. Meanwhile, `node path\to\tsundoku\packages\cli\dist\index.js` works.
 

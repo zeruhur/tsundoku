@@ -36,10 +36,11 @@ describe('format token (SPEC 12.1)', () => {
     ]);
   });
 
-  it('one value per book: a new one replaces the old, -format removes it', () => {
+  it('the format tokens of a line form a set that replaces the old one, -format clears it (SPEC 13.3)', () => {
     const text = '+ 2026-01-01 [glass] Mira Vale | The Glass Orchard | format:ebook\n@ 2026-02-01 glass format:paper\n';
-    expect(load(text, ASOF).books[0]!.format).toBe('paper');
-    expect(load(`${text}@ 2026-03-01 glass -format\n`, ASOF).books[0]!.format).toBeUndefined();
+    expect(load(text, ASOF).books[0]!.formats).toEqual(['paper']);
+    expect(load(`${text}@ 2026-02-15 glass format:ebook format:paper\n`, ASOF).books[0]!.formats).toEqual(['paper', 'ebook']);
+    expect(load(`${text}@ 2026-03-01 glass -format\n`, ASOF).books[0]!.formats).toEqual([]);
   });
 
   it('is written after due and before isbn, and round-trips', () => {

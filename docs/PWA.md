@@ -16,6 +16,8 @@ Open the address it prints (by default `http://localhost:4173`). For development
 
 The built files are in `apps/pwa/dist`. They are static: any host that serves files over HTTPS works (GitHub Pages, Netlify, a folder on your own server). The app uses relative paths, so it can live in a subfolder.
 
+The repository publishes the app on GitHub Pages at every push to `main` (`.github/workflows/pages.yml`), once Pages is enabled with "GitHub Actions" as its source in the repository settings: https://zeruhur.github.io/tsundoku/.
+
 ## Connect your repository
 
 1. On GitHub, create a fine-grained personal access token: Settings, Developer settings, Personal access tokens, Fine-grained tokens. Under "Repository access" choose only your data repository; under "Repository permissions" give **Contents: Read and write**. With Read-only the app shows everything but cannot save.
@@ -65,6 +67,8 @@ Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would
 | Book | Pause for 2 weeks to 1 year; Remove from the pile | `- ... pause:N`, `-` |
 | Book | Back to the pile | `^` |
 | Book | Edit tokens (`~light -#essay 320p`) | `@` |
+| Book | Edit author and title | `%` |
+| Book | Possible duplicates: Merge into this book; Not the same book | `<`, `@ ... distinct:` |
 | Book | Add to a list | `& ... +` |
 | Pile, Library | Select several books, then apply tokens to all of them | one `@` per book |
 | Import | Kindle for PC catalog, a folder of ebook files | `+` per new book |
@@ -94,6 +98,12 @@ From Add, follow "import from Kindle for PC or ebook files". Choose the status t
 - **Ebook files**: choose a folder of EPUB, PDF, MOBI or AZW files, or the files themselves (on a phone, where a folder cannot be picked). The app reads title, author, language, ISBN, series and pages from each file, as `tsdku import folder` does. New books are checked; doubtful ones (title and author from the file name, or missing) are unchecked: check them before adding. Press "Add N books".
 
 The files are read in the browser and never uploaded. All the books go in one commit. Picking the same files again finds the books already added.
+
+### Correcting mistakes
+
+- **Undo**: after each change the header shows **Undo** for 10 seconds. Settings lists the last changes made from this browser, with Undo on the most recent. A change not yet sent is simply dropped. A change already saved is undone with one more commit, only if its lines are still the last lines of `tsundoku.txt` on GitHub: if something was written after it (from another device or `tsdku`), the app says so and does nothing.
+- **Edit author and title** on the book page fixes a typo without touching the rest; the id stays the same.
+- **Possible duplicates** on the book page lists books that look like the same work (same ISBN or ASIN, same author and title, or a similar title). **Merge into this book** makes them one book with the readings, formats and tags of both; **Not the same book** stops pairing them. A link to a merged book opens the book it was merged into.
 
 ### How saving works
 

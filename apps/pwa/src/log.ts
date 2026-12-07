@@ -1,4 +1,4 @@
-import { formatToken, type Event, type State } from '@zeruhur/tsundoku-core';
+import { findBook, formatToken, type Event, type State } from '@zeruhur/tsundoku-core';
 
 /** One row of the Log screen. */
 export interface LogEntry {
@@ -20,7 +20,7 @@ function duration(d: { n: number; unit: string }): string {
 
 /** Describes an event for the Log, newest first is up to the caller. */
 export function describeEvent(e: Event, state: State): LogEntry {
-  const bookTitle = (id: string) => state.books.find((b) => b.id === id)?.title ?? id;
+  const bookTitle = (id: string) => findBook(state, id)?.title ?? id;
   const listTitle = (id: string) => state.lists.find((l) => l.id === id)?.title ?? id;
   const base = { line: e.line, ...(e.note !== undefined ? { note: e.note } : {}) };
   if (e.op === '&') {
@@ -63,6 +63,10 @@ export function describeEvent(e: Event, state: State): LogEntry {
       return { ...base, date: e.date, target, title, action: e.pause ? `paused for ${duration(e.pause)}` : 'removed' };
     case '^':
       return { ...base, date: e.date, target, title, action: 'back in the pile' };
+    case '%':
+      return { ...base, date: e.date, target, title, action: `corrected to ${[e.authors?.join(' & '), e.title].filter(Boolean).join(' | ')}` };
+    case '<':
+      return { ...base, date: e.date, target, title, action: `merged ${e.drop} into this book` };
   }
 }
 

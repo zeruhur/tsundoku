@@ -35,6 +35,8 @@ Version 0.1, in progress.
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
 | Web app (PWA), read-only | done |
 | Web app, writing, barcode scanning | done, being tried on real data |
+| Corrections, merging duplicates, undo | done |
+| CI and web app on GitHub Pages | done |
 
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 

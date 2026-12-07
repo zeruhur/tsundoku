@@ -47,6 +47,8 @@ Every line is an event: an operator, a date, a book id, then fields. Segments ar
 | `-` | Remove from the pool, for a period or for good | `- DATE id [pause:DURATION] [\| reason]` |
 | `^` | Put a read or removed book back in the pool | `^ DATE id [\| reason]` |
 | `&` | Thematic list event (see section 8) | `& DATE list-id ...` |
+| `%` | Correct author and title (section 13.1) | `% DATE id Author \| Title [\| note]` |
+| `<` | Merge two records of the same work (section 13.2) | `< DATE keep drop [\| note]` |
 | `;` | Comment, ignored by the parser | `; text` |
 
 Blank lines are ignored. Leading and trailing whitespace is trimmed.
@@ -85,7 +87,8 @@ On `+` and `@` lines, tokens are separated by spaces, in any order. The token ty
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13, hyphens ignored, stored normalized |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, stored as is |
 | Cover | `cover:https://...` | Manual cover URL, `https` only (section 9.5) |
-| Format | `format:ebook` | `paper`, `ebook` or `audio` (section 12.1); removed with `-format` |
+| Format | `format:ebook` | `paper`, `ebook` or `audio` (section 12.1); several on one line form a set (13.3); removed with `-format` |
+| Distinct | `distinct:dune2` | Not the same work as that book (section 13.4); removed with `-distinct:ID` |
 | Tag | `#essay` | Free tag. Regex `^#[\p{L}\p{N}_-]+$` |
 | Mood | `~light`, `~cozy`, `~melancholic` | Free mood words (section 11) |
 | Tag removal | `-#essay` | Only on `@` |
@@ -1121,7 +1124,7 @@ Two more ways to add books, both local, plus a token for the format of a copy.
 
 | Token | Example | Meaning |
 | --- | --- | --- |
-| Format | `format:ebook` | Format of the copy: `paper`, `ebook` or `audio`. One value per book; a new one replaces the old |
+| Format | `format:ebook` | Format of the copy: `paper`, `ebook` or `audio`. The format tokens of one line form a set that replaces the old one (13.3) |
 | Format removal | `-format` | Only on `@` |
 
 Valid on `+` and `@`. New filter condition `format:ebook` (also usable in `prefer:` / `avoid:`, so `--prefer "format:ebook"` works when traveling). A book with no format is neutral, as with other missing data.
@@ -1236,14 +1239,115 @@ File parsing (ZIP, OPF, PDF trailer and page tree, MOBI and EXTH headers) goes i
 
 ---
 
-## 13. Out of scope for v0.1
+## 13. Data maintenance
+
+Data arrives from several sources (Goodreads, ebook folders, the Kindle catalog, CSV, the web app on a phone), so it needs ways to be corrected without hand-editing the file: correct a book's author and title, merge two records of the same work, say that two similar records are different works, undo the last write. The file stays append-only: corrections and merges are new lines, and only undo removes lines, and only the last ones.
+
+### 13.1 Correcting author and title
+
+```
+% DATE id Author | Title [| note]
+```
+
+- Replaces the author (several authors separated by ` & `, as on `+`) and the title of the book.
+- An empty author keeps the current author: `% 2026-12-07 citinv | Le città invisibili`. An empty title keeps the current title: `% 2026-12-07 citinv Italo Calvino`. Both empty: `E_SYNTAX`.
+- Applied in date order with the other events. The id never changes, also when it was derived from the old author and title.
+- Duplicate detection in importers and in `dupes` uses the current author and title.
+
+### 13.2 Merging two records
+
+```
+< DATE keep drop [| note]
+```
+
+`drop` and `keep` are the same work: from now on there is one book, `keep`.
+
+- A merge does not depend on its date or its position in the file: it applies to every line of `drop`, before and after it. This keeps the result the same after a git merge that reorders lines.
+- Every event of `drop` (`@`, `%`, `>`, `=`, `x`, `-`, `^`, list lines) counts as an event of `keep`, replayed with the others by `(date, line)`.
+- Attributes: `keep` starts from its own `+` line; then the `+` line of `drop` fills the values `keep` lacks (pages, words, language, year, series, ISBN, ASIN, cover, URL, status when `keep` has `?`), and adds its tags, moods and formats. Later `@` lines of either id apply in date order as usual. `addedOn` is the earlier of the two. Notes of both are kept.
+- Two events that become identical after the merge (same operator and date, and same rating, `caught-up` and pause) count once, so a reading recorded on both records is not doubled.
+- Lists: `drop` is replaced by `keep`, without duplicates and without warnings.
+- Chains are allowed: `< D a b` and `< D b c` make `c` and `b` part of `a`.
+- New lines may still name `drop`: they apply to `keep`. The CLI and the web app write `keep`.
+- The book keeps the list of merged ids in `Book.aliases`.
+
+Diagnostics:
+
+| Code | Level | Case | Effect |
+| --- | --- | --- | --- |
+| `E_UNKNOWN_ID` | error | `keep` or `drop` has no `+` | line ignored |
+| `E_MERGE_SELF` | error | `keep` and `drop` are the same book, also through earlier merges (a cycle) | line ignored |
+| `W_MERGE_REPEATED` | warning | `drop` was already merged into another book | line ignored |
+
+### 13.3 Several formats
+
+A book can be owned in more than one format (a paperback and its ebook).
+
+- The format tokens of one `+` or `@` line form a **set** that replaces the previous set: `@ 2026-12-07 dune format:paper format:ebook`. `-format` clears the set.
+- `Book.formats: Format[]` replaces `Book.format`, in the canonical order `paper`, `ebook`, `audio`.
+- The filter condition `format:ebook` matches a book whose set contains `ebook`; a book with an empty set is neutral, as before.
+- A merge (13.2) adds the formats of `drop` to `keep`.
+
+### 13.4 Different works with similar records
+
+```
+@ DATE id distinct:other
+```
+
+- New token `distinct:ID`, valid on `+` and `@`: the two books are different works, and `dupes` never pairs them. It is symmetric: written on one book, it holds for both.
+- `-distinct:ID` on `@` removes it.
+- An unknown id in `distinct:` is kept and ignored, with no diagnostic: it does no harm.
+
+### 13.5 Finding duplicates
+
+`findDuplicates(state)` in core returns groups of books that are probably the same work. Every pair has a reason:
+
+| Reason | Rule | Confidence |
+| --- | --- | --- |
+| `isbn` | same ISBN (ISBN-10 compared as ISBN-13; placeholder ISBNs ignored) | exact |
+| `asin` | same ASIN | exact |
+| `work` | same normalized author and title, as in 6.5 | exact |
+| `similar` | same normalized surname of the first author, and either the same main title (the title before a subtitle introduced by `:` or ` - `, without groups in brackets: `Dune` and `Dune: Deluxe Edition`) or a similarity of 0.85 or more (Levenshtein on normalized titles of at least 6 characters). Titles with different numbers in them (`Vol. 1` and `Vol. 2`), or different volumes of the same series, are never similar | likely |
+
+Pairs marked `distinct` are left out. Pairs are joined into groups (a book can be in only one group); a group's confidence is the lowest of its pairs. Groups are sorted with exact ones first, then by the id of their first book.
+
+### 13.6 Undo
+
+Undo removes the **last** lines of the file. It is the only operation that removes lines, and it never touches anything but the end of the file.
+
+- CLI: `tsdku undo [N] [--yes] [--force]` shows the last N lines that are not blank (default 1, comment lines included, so an import block with its `; import` header can be undone with the right N), asks for confirmation and removes them. It refuses when the remaining file would have errors it did not have before (for example an earlier line that names a book added in a removed line), unless `--force`.
+- Web app: after every write, an **Undo** button appears for 10 seconds; Settings shows the last writes with **Undo** on the most recent. A write still in the queue is simply removed from it. A write already saved is undone with one commit (`Undo: ...`) only if its lines are still the exact last lines of the file on GitHub; otherwise the app refuses and says that the file changed after that write. The app keeps the last 20 writes (lines and date) in IndexedDB.
+- `tsdku` never commits: after `undo`, commit as usual.
+
+### 13.7 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku rename ID [--author TEXT] [--title TEXT] [--note TEXT]` | append `%` (at least one of author and title) |
+| `tsdku dupes [--json] [--likely]` | groups of probable duplicates with reasons; `--likely` shows only `similar` pairs |
+| `tsdku merge KEEP DROP [--yes]` | shows both books and what `DROP` brings, then appends `<` |
+| `tsdku distinct A B` | appends `@ DATE A distinct:B` |
+| `tsdku undo [N] [--yes] [--force]` | 13.6 |
+
+Every write command resolves a merged id to its `keep` before writing.
+
+### 13.8 Web app
+
+- Book page: **Edit author and title** writes `%`.
+- Book page: **Possible duplicates**, from `findDuplicates`, with **Merge into this book** (writes `< DATE this other`) and **Not the same book** (writes `distinct:`).
+- A page for a merged id opens the `keep` book.
+- Undo as in 13.6.
+
+---
+
+## 14. Out of scope for v0.1
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 
-## 14. Open questions
+## 15. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
 - [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?

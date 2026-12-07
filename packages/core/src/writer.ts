@@ -35,6 +35,15 @@ export function formatLine(e: Event): string {
     }
   }
 
+  if (e.op === '%') {
+    // SPEC 13.1: an absent author is written as nothing before ` | `.
+    const head = ['%', e.date, e.id, ...(e.authors ? [e.authors.join(' & ')] : [])].join(' ');
+    if (e.title === undefined && (e.note === undefined || e.note === '')) return head;
+    const note = e.note !== undefined && e.note !== '' ? ` | ${e.note}` : '';
+    return `${head} |${e.title !== undefined ? ` ${e.title}` : ''}${note}`;
+  }
+  if (e.op === '<') return withNote(`< ${e.date} ${e.id} ${e.drop}`);
+
   const parts: string[] = [e.op, e.date, e.id];
   switch (e.op) {
     case '@':
