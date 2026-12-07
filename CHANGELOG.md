@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-07
+
+Notation change: two new operators, `/` and `!`. Version 0.1.0 reports these lines as `E_SYNTAX`.
+
+### Milestone 16: series names, goals, export, setup, releases
+
+- Notation and core: `/ DATE series-id Name` names a series; the last name in replay order wins; `W_UNKNOWN_SERIES` when no book belongs to the series (SPEC 14.1). `State.seriesNames`, `seriesName(state, id)`.
+- Imports (Goodreads, generic CSV, Kindle, folder) write one `/` line for each new series without a name, after the `; import` comment, with the first spelling met; a series that has a name is never renamed. `series detect` does the same. `createSeriesIdAssigner` keeps the names it saw (`.names`).
+- Notation and core: `! DATE YEAR N` and `! DATE YEAR Np` set the books and pages goals of a year; `0` removes (SPEC 14.2). `State.goals`, `goalProgress(state, year)`: done, expected on a steady pace, delta, ratio, needed per week. Finished readings count, rereads included, caught-up readings not; pages are effective pages.
+- Core: `exportJson`, `exportCsv`, `exportGoodreads` and `formatCsv` (SPEC 14.3). The Goodreads CSV reads back through the Goodreads import.
+- CLI: `series name ID "Name"`; series names in `series` and `series show`; `goal [YYYY [N | Np]]`; the goal of the year on the first lines of `stats` and in `stats --review`, and `goal` in `stats --json`; `export [--format json|csv|goodreads] [--out FILE]`; `init [DIR]`; `--version`.
+- Web app: the goal of the year in Stats, with progress bars, the pace and a form to set it; export buttons in Settings (JSON, CSV, Goodreads CSV); series names on the book page; `/` and `!` lines in the Log.
+- Releases: `.github/workflows/release.yml` creates the tag and the GitHub release from the matching section of this file, by hand or on a tag push. All packages share one version, now 0.2.0.
+- Scope: Kindle highlights and a desktop app are out of scope (SPEC 15); the open question on series names is closed.
+- Interpretations: a goal counts readings, as the Goodreads challenge does, not distinct books; the Goodreads export puts a book on `read` as soon as it has a finished reading, also when it is back in the pile, and rounds ratings to whole stars; removed books never finished are left out of it.
+
+## 0.1.0 - 2026-12-07
+
+First release: milestones 1 to 15, at commit `e161ede`.
 
 ### Milestone 1: parser and writer
 

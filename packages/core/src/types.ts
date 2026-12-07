@@ -46,7 +46,9 @@ export type DiagnosticCode =
   | 'W_PRESET_SHADOWS_MOOD'
   // data maintenance (SPEC 13)
   | 'E_MERGE_SELF'
-  | 'W_MERGE_REPEATED';
+  | 'W_MERGE_REPEATED'
+  // series names and reading goals (SPEC 14)
+  | 'W_UNKNOWN_SERIES';
 
 export interface Diagnostic {
   line: number;
@@ -93,7 +95,7 @@ export type Token =
   | { kind: 'unwip' }
   | { kind: 'unknown'; raw: string };
 
-export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&' | '%' | '<';
+export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&' | '%' | '<' | '/' | '!';
 
 interface EventBase {
   /** 1-based line number in the source text. 0 for events built in code. */
@@ -170,6 +172,23 @@ export interface MergeEvent extends EventBase {
   drop: string;
 }
 
+/** `/ DATE series-id Name | note` (SPEC 14.1): the display name of a series. */
+export interface SeriesNameEvent extends EventBase {
+  op: '/';
+  date: string;
+  series: string;
+  name: string;
+}
+
+/** `! DATE YEAR N` or `! DATE YEAR Np` (SPEC 14.2): a reading goal; 0 removes it. */
+export interface GoalEvent extends EventBase {
+  op: '!';
+  date: string;
+  year: number;
+  unit: 'books' | 'pages';
+  target: number;
+}
+
 /** `& DATE [list-id] Title | note` */
 export interface ListCreateEvent extends EventBase {
   op: '&';
@@ -207,7 +226,7 @@ export interface ListStatusEvent extends EventBase {
 
 export type ListEvent = ListCreateEvent | ListMembersEvent | ListRenameEvent | ListStatusEvent;
 export type BookEvent = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent | CorrectEvent;
-export type Event = BookEvent | ListEvent | MergeEvent;
+export type Event = BookEvent | ListEvent | MergeEvent | SeriesNameEvent | GoalEvent;
 
 export interface ParseResult {
   events: Event[];
@@ -325,6 +344,15 @@ export interface MoodConfig {
   presets: MoodPreset[];
 }
 
+/** Reading goals of one year (SPEC 14.2). */
+export interface Goal {
+  year: number;
+  /** Finished readings in the year. */
+  books?: number;
+  /** Effective pages of the finished readings in the year. */
+  pages?: number;
+}
+
 export interface State {
   asOf: string;
   /** The mood configuration the state was derived with. */
@@ -333,5 +361,9 @@ export interface State {
   books: Book[];
   /** Thematic lists in the order of their create lines. */
   lists: ReadingList[];
+  /** Display names of series, by series id (SPEC 14.1). */
+  seriesNames: Record<string, string>;
+  /** Reading goals, by year (SPEC 14.2). */
+  goals: Goal[];
   diagnostics: Diagnostic[];
 }

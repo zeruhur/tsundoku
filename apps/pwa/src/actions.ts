@@ -1,4 +1,4 @@
-import { classifyToken, formatLine, parseDuration, parseLine, RATING_RE, type Book, type Event, type Token } from '@zeruhur/tsundoku-core';
+import { classifyToken, formatLine, parseDuration, parseLine, RATING_RE, type Book, type Event, type Goal, type Token } from '@zeruhur/tsundoku-core';
 
 /**
  * Lines for every write of the app, built as the CLI builds them (SPEC 7.3,
@@ -272,4 +272,21 @@ export function batchSetLines(books: Book[], date: string, tokens: string): Batc
     lines.push(built.line);
   }
   return { ok: true, lines, unchanged };
+}
+
+/**
+ * `!` lines that turn the goal of `year` into the values given (SPEC 14.2):
+ * a field left empty removes that goal, an unchanged one writes nothing.
+ * Values are whole numbers from 0; 0 also removes.
+ */
+export function goalLines(year: number, date: string, current: Goal | undefined, books: string, pages: string): { ok: true; lines: string[] } | { ok: false; error: string } {
+  const lines: string[] = [];
+  for (const [unit, raw] of [['books', books], ['pages', pages]] as const) {
+    const s = raw.trim();
+    if (s !== '' && !/^\d+$/.test(s)) return { ok: false, error: `the ${unit} goal must be a whole number` };
+    const target = s === '' ? 0 : Number(s);
+    if (target === (current?.[unit] ?? 0)) continue;
+    lines.push(formatLine({ op: '!', line: 0, date, year, unit, target }));
+  }
+  return { ok: true, lines };
 }

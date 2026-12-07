@@ -1,4 +1,5 @@
 import { deriveSeriesId, uniqueId } from './ids.js';
+import type { Event, SeriesNameEvent, State } from './types.js';
 
 export interface SeriesFromTitle {
   /** Title with the series suffix removed. */
@@ -56,12 +57,19 @@ export function seriesNameKey(name: string): string {
  * join the series already there. Two different names that derive the same id
  * in one run get `-2`, `-3`.
  */
-export function createSeriesIdAssigner(existingIds: Iterable<string>): (name: string) => string {
+export interface SeriesIdAssigner {
+  (name: string): string;
+  /** Each id given by this assigner, with the first name it was given for. */
+  readonly names: ReadonlyMap<string, string>;
+}
+
+export function createSeriesIdAssigner(existingIds: Iterable<string>): SeriesIdAssigner {
   const existing = new Set(existingIds);
+  const names = new Map<string, string>();
   /** Ids given in this run, with the name they were given to. */
   const given = new Map<string, string>();
   const cache = new Map<string, string>();
-  return (name: string) => {
+  const assign = (name: string) => {
     const key = seriesNameKey(name);
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
@@ -69,6 +77,40 @@ export function createSeriesIdAssigner(existingIds: Iterable<string>): (name: st
     const id = uniqueId(base, (x) => given.has(x) || (x !== base && existing.has(x)));
     given.set(id, key);
     cache.set(key, id);
+    if (!names.has(id)) names.set(id, name.trim());
     return id;
   };
+  return Object.assign(assign, { names });
+}
+
+/** The display name of a series (SPEC 14.1): its `/` name, else its id. */
+export function seriesName(state: State, id: string): string {
+  return state.seriesNames[id] ?? id;
+}
+
+/**
+ * `/` lines for the series of the given ids that have no name yet (SPEC 14.1),
+ * with the names an importer found. Ids without a known name are skipped.
+ */
+export function seriesNameEvents(state: State, ids: Iterable<string>, names: ReadonlyMap<string, string>, date: string): SeriesNameEvent[] {
+  const out: SeriesNameEvent[] = [];
+  const done = new Set<string>();
+  for (const id of ids) {
+    if (done.has(id) || state.seriesNames[id] !== undefined) continue;
+    done.add(id);
+    const name = names.get(id);
+    if (name === undefined || name === '') continue;
+    out.push({ op: '/', line: 0, date, series: id, name: name.replace(/ \| /g, ' / ') });
+  }
+  return out;
+}
+
+/** Series ids used by `+` and `@` events, in order. */
+export function seriesIdsOf(events: readonly Event[]): string[] {
+  const ids: string[] = [];
+  for (const e of events) {
+    if (e.op !== '+' && e.op !== '@') continue;
+    for (const t of e.tokens) if (t.kind === 'series') ids.push(t.id);
+  }
+  return ids;
 }

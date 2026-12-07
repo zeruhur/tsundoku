@@ -2,7 +2,7 @@ import { parseCsvRecords } from '../csv.js';
 import { isValidDate } from '../dates.js';
 import { deriveId, deriveSeriesId, ID_MAX, uniqueId } from '../ids.js';
 import { RATING_RE } from '../parser.js';
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries } from '../series.js';
+import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, seriesIdsOf, seriesNameEvents } from '../series.js';
 import { finishedReadings } from '../state.js';
 import { isTag, normalizeIsbn } from '../tokens.js';
 import { DuplicateIndex, formatFromBinding, isbnTo13 } from './common.js';
@@ -333,7 +333,9 @@ export function importGoodreads(csv: string, existing: State, opts: GoodreadsOpt
     if (action === 'currently-reading') out.push({ op: '>', line: 0, date: opts.importDate, id });
   });
 
-  summary.lines = out.length;
-  const lines = out.length === 0 ? [] : [`; import goodreads ${opts.importDate}`, ...out.map(formatLine)];
+  // Names of the new series (SPEC 14.1), before the books that use them.
+  const named = seriesNameEvents(existing, seriesIdsOf(out), seriesId.names, opts.importDate);
+  summary.lines = named.length + out.length;
+  const lines = out.length === 0 ? [] : [`; import goodreads ${opts.importDate}`, ...named.map(formatLine), ...out.map(formatLine)];
   return { lines, summary };
 }

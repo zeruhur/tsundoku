@@ -49,6 +49,8 @@ Every line is an event: an operator, a date, a book id, then fields. Segments ar
 | `&` | Thematic list event (see section 8) | `& DATE list-id ...` |
 | `%` | Correct author and title (section 13.1) | `% DATE id Author \| Title [\| note]` |
 | `<` | Merge two records of the same work (section 13.2) | `< DATE keep drop [\| note]` |
+| `/` | Name a series (section 14.1) | `/ DATE series-id Name [\| note]` |
+| `!` | Set a reading goal (section 14.2) | `! DATE YEAR N[p] [\| note]` |
 | `;` | Comment, ignored by the parser | `; text` |
 
 Blank lines are ignored. Leading and trailing whitespace is trimmed.
@@ -245,6 +247,7 @@ The validator (`tsdku check`) reads the file and reports problems per line. It n
 | `W_LOAN_OVERDUE` | warning | `due:` date is before `asOf` and the book is not `read` | none |
 | `W_SERIES_DUPLICATE` | warning | two books with the same series id and number (10.1) | none |
 | `W_CAUGHT_UP_NOT_WIP` | warning | `caught-up` on a book without `wip` (10.3) | none |
+| `W_UNKNOWN_SERIES` | warning | `/` names a series that no book belongs to (14.1) | name kept |
 
 Message format, one per line:
 
@@ -593,6 +596,7 @@ Commands for v0.1:
 | `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
 | `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
 | `tsdku series`, `tsdku series show`, `tsdku series detect`, `finish --caught-up` | series and works in progress, see 10.6 |
+| `tsdku series name`, `tsdku goal`, `tsdku export`, `tsdku init`, `tsdku --version` | see 14 |
 | `tsdku moods`, `tsdku moods book`, `tsdku moods try` | mood vocabulary and rules, see 11.7 |
 | `tsdku import folder PATH`, `tsdku import csv FILE`, `tsdku import kindle [FILE]` | ebook folders, generic CSV and the Kindle for PC catalog, see 12.2, 12.3 and 12.4 |
 
@@ -988,7 +992,7 @@ Effect on derived data and statistics:
 
 ### 10.7 Out of scope
 
-- Display names for series: the series id is the only name for now (see open questions).
+- Display names for series: added later with the `/` line (14.1).
 - Chapter-level progress inside a reading.
 - Metadata lookup from fanfiction sites: AO3 and similar sites have no public API.
 
@@ -1340,15 +1344,111 @@ Every write command resolves a merged id to its `keep` before writing.
 
 ---
 
-## 14. Out of scope for v0.1
+## 14. Series names, goals, export and setup
+
+Added in version 0.2.0 of the notation and the tools. A file that uses `/` or `!` cannot be read by version 0.1.0, which reports those lines as `E_SYNTAX`.
+
+### 14.1 Series names
+
+A series id (`sao`) is short and stable; a display name (`Sword Art Online`) is for people. A `/` line gives a series its name:
+
+```
+/ 2026-12-07 sao Sword Art Online
+/ 2026-12-07 expanse The Expanse | from the Goodreads titles
+```
+
+- The series id follows the book id pattern. The name is the rest of the head segment: free text, without ` | `. The optional note follows ` | `.
+- Names are replayed with the other events, by `(date, line)`: the last one wins. To rename, append a new `/` line.
+- A `/` line for a series id that no book belongs to at the end of replay gives warning `W_UNKNOWN_SERIES`, with a "did you mean" suggestion. The name is kept, so a name written before the books is fine once they arrive.
+- Derived data: `State.seriesNames`, a map from series id to name. Wherever a series is shown (CLI `series`, `series show`, the book screen of the web app, exports), the name is used when there is one, else the id.
+- Importers write names. Goodreads, generic CSV, Kindle and folder imports already know the series name when they assign a series id (10.5, 12): they write one `/` line for each series of the import that has no name yet in the file, after the `; import` comment and before the books. The name is the first spelling met in the import (`The Expanse`, also when later rows say `Expanse`). A series that already has a name is never renamed by an import. `series detect` does the same for the series it creates.
+- CLI: `tsdku series name ID "Name"` appends a `/` line; refused when no book belongs to the series.
+
+### 14.2 Reading goals
+
+A goal is a number of books or of pages to finish in a calendar year:
+
+```
+! 2026-12-07 2027 52
+! 2026-12-07 2027 15000p
+! 2027-03-01 2027 40 | too ambitious
+! 2027-06-01 2027 0p | no pages goal after all
+```
+
+- Form: `! DATE YEAR TARGET [| note]`. YEAR has four digits. TARGET is a whole number: books, or pages with the suffix `p`. Anything else is `E_SYNTAX`.
+- A year has at most one books goal and one pages goal. Lines are replayed by `(date, line)`: a later line replaces the goal of the same kind; target `0` removes it.
+- Derived data: `State.goals`, a list of `{ year, books?, pages? }` sorted by year, without empty entries.
+
+Progress (`goalProgress(state, year)` in core), on the reference date `asOf`:
+
+| Value | Definition |
+| --- | --- |
+| books done | finished readings with an end date in the year, rereads included (as the Goodreads challenge counts them); caught-up readings (10.3) do not count |
+| pages done | the effective length (10.2) of the book of each of those readings |
+| elapsed days | from 1 January to `asOf` included, for the current year; all the days of a past year; 0 for a future year |
+| expected | `round(target * elapsed / days in the year)`: where a steady pace would be |
+| delta | `done - expected`: ahead of the pace when positive, behind when negative |
+| per week | `(target - done) / remaining weeks`, rounded up to 0.1 book or to a whole page; 0 when reached or when the year is over |
+
+Shown in:
+
+- `tsdku goal`: every goal with its progress. `tsdku goal YYYY`: one year. `tsdku goal YYYY N` or `YYYY Np`: append a `!` line; `0` removes.
+- `tsdku stats`: the goal of `--year`, or of the current year, on the first lines; `stats --json` gains a `goal` field (null without a goal). `stats --review YYYY` shows the goal of that year.
+- Web app, Stats screen: the goal of the selected year (of the current year for "All years"), with a progress bar per kind, the pace, and a form to set or change it.
+
+### 14.3 Export
+
+Three exports, all computed from the derived state; `tsundoku.txt` stays the source of truth and is never changed.
+
+| Format | Content |
+| --- | --- |
+| `json` | `{ format: "tsundoku-export", version: 1, asOf, books, lists, seriesNames, goals }`: every derived field of every book, with readings and notes. Diagnostics and the mood configuration are left out. `version` is raised when a field changes meaning or goes away |
+| `csv` | one row per book: id, title, author (` & ` between authors), state, status, pages, words, language, year, isbn, asin, formats, series, volume, series name, tags, moods, lists, added, times read, last read, rating. List values are separated by `, `. Column names match the header aliases of `import csv` where they exist |
+| `goodreads` | the columns of a Goodreads library export, which Goodreads and StoryGraph import |
+
+Goodreads mapping:
+
+- Exclusive shelf: `currently-reading` for books `reading`, `waiting`, or paused with an open reading; else `read` when the book has a finished reading (also when it is back in the pile for a reread); else `to-read`. Removed books never finished are left out and listed.
+- Title: with the series suffix `(Name, #N)` when the book has a series, so that importers recover the series.
+- My Rating: the last rating, rounded to whole stars (`4.5` gives `5`); `0` without a rating.
+- Author: the first author; `Author l-f` puts the last word first; `Additional Authors` holds the others.
+- ISBN and ISBN13 in the `="..."` form of the Goodreads export.
+- Date Read: the last finished reading; Date Added: `addedOn`; dates as `YYYY/MM/DD`. Read Count: finished readings. Bookshelves: the tags. Binding: `Paperback`, `Kindle Edition` or `Audiobook` from the formats. Owned Copies: 1 for status `owned`, else 0.
+- Lost on the way: notes, moods, lists, decimal ratings, the dates of earlier readings, pauses and abandons. The JSON export keeps them all.
+
+CSV is written as RFC 4180 with CRLF line ends.
+
+CLI: `tsdku export [--format json|csv|goodreads] [--out FILE]`, JSON to standard output by default. Web app: three buttons in Settings, which build the file in the browser and download it.
+
+### 14.4 Setup
+
+`tsdku init [DIR]` prepares a data folder (default: the current folder, created when missing):
+
+- `tsundoku.txt` with a commented header (a reminder of the operators and a link to the notation);
+- `recipes.txt` with two small recipes;
+- `moods.txt` with four pairs, commented examples of implications and one preset;
+- `.gitattributes` with `tsundoku.txt merge=union`.
+
+An existing file is never overwritten. An existing `.gitattributes` without the `merge=union` line gets it appended. The files it writes pass `tsdku check` with no diagnostics. `init` never runs git: it prints the next steps instead.
+
+### 14.5 Releases
+
+- Versions follow semantic versioning; while the major version is 0, a minor version may change the notation (as 0.2.0 does with `/` and `!`). All packages of the monorepo share one version.
+- `CHANGELOG.md` has one section per release, `## X.Y.Z - YYYY-MM-DD`, newest first, and an `## Unreleased` section on top while work is in progress.
+- The `Release` workflow creates the tag `vX.Y.Z` and the GitHub release, with the notes from the matching section of `CHANGELOG.md`. It runs by hand (version, and the commit to tag), or on the push of a tag.
+- `tsdku --version` prints the version of the CLI.
+
+---
+
+## 15. Out of scope
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
+- Kindle highlights and notes (`My Clippings.txt`): excluded from the project scope (2026-12-07).
+- A desktop app (for example with Tauri): excluded from the project scope (2026-12-07); the CLI and the web app are the two interfaces.
 
-## 15. Open questions
+## 16. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
-- [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?
-- [ ] Desktop app with Tauri, after milestone 12: wrap the same Vite app as a native window that reads and writes `tsundoku.txt` in a local clone, without GitHub. Costs: a Rust toolchain in the monorepo, signed builds per platform. The PWA stays the way to use Tsundoku on a phone.

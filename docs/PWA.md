@@ -44,9 +44,9 @@ To look around without a repository, choose "Show the example data" on the first
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
 | Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive. |
 | Log | Every line of the file as an event, newest first, with search. |
-| Stats | The statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review. |
+| Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
-| Settings | Repository and token, changes not saved yet, problems found in the files, example data, forget. |
+| Settings | Repository and token, changes not saved yet, problems found in the files, export (JSON, CSV, Goodreads CSV), example data, forget. |
 
 The reference date is today, in your local time.
 
@@ -71,7 +71,8 @@ Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would
 | Book | Possible duplicates: Merge into this book; Not the same book | `<`, `@ ... distinct:` |
 | Book | Add to a list | `& ... +` |
 | Pile, Library | Select several books, then apply tokens to all of them | one `@` per book |
-| Import | Kindle for PC catalog, a folder of ebook files | `+` per new book |
+| Import | Kindle for PC catalog, a folder of ebook files | `+` per new book, `/` per new series |
+| Stats | Set or change the goal of a year: books, pages, or both; an empty field removes it | `!` |
 | Lists | New list; make a list from the Pile filter | `& [id] Title`, `& ... +` |
 | List | Remove a book; drag to reorder, then "Save the order" | `& ... -`, `& ... =` |
 | List | Rename, archive, reopen | `& ... @`, `x`, `^` |
@@ -104,6 +105,10 @@ The files are read in the browser and never uploaded. All the books go in one co
 - **Undo**: after each change the header shows **Undo** for 10 seconds. Settings lists the last changes made from this browser, with Undo on the most recent. A change not yet sent is simply dropped. A change already saved is undone with one more commit, only if its lines are still the last lines of `tsundoku.txt` on GitHub: if something was written after it (from another device or `tsdku`), the app says so and does nothing.
 - **Edit author and title** on the book page fixes a typo without touching the rest; the id stays the same.
 - **Possible duplicates** on the book page lists books that look like the same work (same ISBN or ASIN, same author and title, or a similar title). **Merge into this book** makes them one book with the readings, formats and tags of both; **Not the same book** stops pairing them. A link to a merged book opens the book it was merged into.
+
+### Exporting
+
+Settings has three buttons: **JSON** (everything), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
 
 ### How saving works
 

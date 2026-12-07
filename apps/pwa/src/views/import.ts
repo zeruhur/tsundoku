@@ -194,7 +194,7 @@ function folderSection(app: AppContext): HTMLElement {
             { class: 'buttons' },
             h(
               'button',
-              { type: 'button', class: 'button primary', disabled: chosen.length === 0, onclick: () => void write(app, localImportLines(chosen, app.model!.asOf), `Import ${chosen.length} books from a folder`, chosen.length) },
+              { type: 'button', class: 'button primary', disabled: chosen.length === 0, onclick: () => void write(app, localImportLines(chosen, app.model!.asOf, app.model!.state), `Import ${chosen.length} books from a folder`, chosen.length) },
               `Add ${chosen.length} ${chosen.length === 1 ? 'book' : 'books'}`,
             ),
             h('button', { type: 'button', class: 'button', onclick: () => { ui.folder = null; app.refresh(); } }, 'Cancel'),

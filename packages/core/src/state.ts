@@ -6,7 +6,7 @@ import { defaultMoodConfig, effectiveMoods } from './moods.js';
 import { isDerivedMoodTerm } from './tokens.js';
 import { oppositeMood } from './book.js';
 import { FORMATS } from './types.js';
-import type { AddEvent, Book, Diagnostic, Event, ListEvent, MergeEvent, MoodConfig, ParseResult, ReadingList, State, Token } from './types.js';
+import type { AddEvent, Book, Diagnostic, Event, Goal, ListEvent, MergeEvent, MoodConfig, ParseResult, ReadingList, State, Token } from './types.js';
 
 function newBook(e: AddEvent): Book {
   return {
@@ -331,6 +331,10 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
       continue;
     }
     if (e.op === '<') continue;
+    if (e.op === '/' || e.op === '!') {
+      others.push(e);
+      continue;
+    }
     if (!byId.has(e.id)) {
       unknownBook(e.line, e.id);
       continue;
@@ -345,6 +349,10 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
   }
   others.sort((a, b) => compareDates(a.date, b.date) || a.line - b.line);
 
+  // Series names and goals (SPEC 14): the last line in replay order wins.
+  const seriesNames = new Map<string, { name: string; line: number }>();
+  const goals = new Map<number, Goal>();
+
   const seen = new Map<string, string>();
   // List members added through a merged id: a later `+` of the same book is not a duplicate.
   const mergedMember = new Set<string>();
@@ -354,6 +362,17 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
       const viaMerge = (id: string) => aliasedInList.has(`${e.line}|${id}`);
       applyListEvent(lists.get(e.list)!, e, warn, (id) => viaMerge(id) || mergedMember.has(`${e.list}|${id}`));
       if (e.sub === '+') for (const id of e.ids) if (viaMerge(id)) mergedMember.add(`${e.list}|${id}`);
+      continue;
+    }
+    if (e.op === '/') {
+      seriesNames.set(e.series, { name: e.name, line: e.line });
+      continue;
+    }
+    if (e.op === '!') {
+      const g = goals.get(e.year) ?? { year: e.year };
+      if (e.target === 0) delete g[e.unit];
+      else g[e.unit] = e.target;
+      goals.set(e.year, g);
       continue;
     }
     if (e.op !== '@' && e.op !== '%') {
@@ -498,13 +517,25 @@ export function derive(parsed: ParseResult, asOf: string, moods: MoodConfig = de
   // Effective moods (SPEC 11.3), once every attribute and list is known.
   for (const b of result) b.effectiveMoods = effectiveMoods(b, moods);
 
+  // A name for a series that no book belongs to is probably a typo (SPEC 14.1).
+  const usedSeries = new Set(result.map((b) => b.series?.id).filter((x): x is string => x !== undefined));
+  const names: Record<string, string> = {};
+  for (const [id, n] of [...seriesNames].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    names[id] = n.name;
+    if (!usedSeries.has(id)) {
+      const s = suggestId(id, usedSeries);
+      warn(n.line, 'W_UNKNOWN_SERIES', `no book belongs to series "${id}"${s ? ` (did you mean "${s}"?)` : ''}`);
+    }
+  }
+  const goalList = [...goals.values()].filter((g) => g.books !== undefined || g.pages !== undefined).sort((a, b) => a.year - b.year);
+
   diagnostics.sort((a, b) => a.line - b.line);
-  return { asOf, moods, books: result, lists: listResult, diagnostics };
+  return { asOf, moods, books: result, lists: listResult, seriesNames: names, goals: goalList, diagnostics };
 }
 
 /** Identity of a reading event, to count once the same event recorded on two merged records (SPEC 13.2). */
 function eventKey(e: Event): string {
-  if (e.op === '&' || e.op === '+') return '';
+  if (e.op === '&' || e.op === '+' || e.op === '/' || e.op === '!') return '';
   const extra = e.op === '=' ? `${e.rating ?? ''}|${e.caughtUp ? 'c' : ''}` : e.op === '-' ? JSON.stringify(e.pause ?? null) : '';
   return `${e.op}|${e.date}|${e.id}|${extra}`;
 }

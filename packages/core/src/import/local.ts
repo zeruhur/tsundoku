@@ -1,6 +1,6 @@
 import { deriveId, deriveSeriesId, uniqueId } from '../ids.js';
 import { normalizeLanguage } from '../languages.js';
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries } from '../series.js';
+import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, seriesNameEvents } from '../series.js';
 import { normalizeIsbn } from '../tokens.js';
 import type { AddEvent, State, Token } from '../types.js';
 import { formatLine } from '../writer.js';
@@ -38,7 +38,7 @@ export interface LocalImportOptions {
 }
 
 export type LocalProposal =
-  | { kind: 'new'; source: string; confident: boolean; reasons: string[]; event: AddEvent; line: string }
+  | { kind: 'new'; source: string; confident: boolean; reasons: string[]; event: AddEvent; line: string; seriesName?: string }
   /** Already in the file, or the same book as an earlier file of this run. */
   | { kind: 'duplicate'; source: string; id: string; earlierSource?: string }
   /** Nothing usable to write (no title or no author). */
@@ -113,12 +113,27 @@ export function planLocalImport(books: LocalBook[], existing: State, opts: Local
     taken.add(id);
     const event: AddEvent = { op: '+', line: 0, date: b.date ?? opts.importDate, id, authors, title: bookTitle, tokens };
     index.add({ ...keys, titles: bookTitle === title ? [title] : [bookTitle, title] }, { id, source: b.source });
-    out.push({ kind: 'new', source: b.source, confident, reasons, event, line: formatLine(event) });
+    const series = tokens.find((t) => t.kind === 'series');
+    const seriesName = series?.kind === 'series' ? seriesId.names.get(series.id) : undefined;
+    out.push({ kind: 'new', source: b.source, confident, reasons, event, line: formatLine(event), ...(seriesName !== undefined ? { seriesName } : {}) });
   }
   return out;
 }
 
-/** The lines to append for the accepted proposals, with the `; import folder DATE` comment. */
-export function localImportLines(accepted: { line: string }[], importDate: string): string[] {
-  return accepted.length === 0 ? [] : [`; import folder ${importDate}`, ...accepted.map((p) => p.line)];
+/**
+ * The lines to append for the accepted proposals, with the `; import folder DATE`
+ * comment. With `existing`, a `/` line names each new series (SPEC 14.1).
+ */
+export function localImportLines(accepted: { line: string; event?: AddEvent; seriesName?: string }[], importDate: string, existing?: State): string[] {
+  if (accepted.length === 0) return [];
+  const names = new Map<string, string>();
+  const ids: string[] = [];
+  for (const p of accepted) {
+    const t = p.event?.tokens.find((x) => x.kind === 'series');
+    if (t?.kind !== 'series' || p.seriesName === undefined) continue;
+    ids.push(t.id);
+    if (!names.has(t.id)) names.set(t.id, p.seriesName);
+  }
+  const named = existing ? seriesNameEvents(existing, ids, names, importDate).map(formatLine) : [];
+  return [`; import folder ${importDate}`, ...named, ...accepted.map((p) => p.line)];
 }
