@@ -1,7 +1,7 @@
 import { parseCsv } from '../csv.js';
 import { deriveId, deriveSeriesId, ID_MAX, uniqueId } from '../ids.js';
 import { normalizeLanguage } from '../languages.js';
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, seriesIdsOf, seriesNameEvents } from '../series.js';
+import { createSeriesIdAssigner, existingSeries, detectParenSeries, detectVolumeSeries, seriesIdsOf, seriesNameEvents } from '../series.js';
 import { isTag } from '../tokens.js';
 import type { AddEvent, Format, State, Token } from '../types.js';
 import { formatLine } from '../writer.js';
@@ -158,7 +158,7 @@ export interface RecordOptions {
  * title), reads the series from the title, derives unique ids. Fills `summary`.
  */
 export function planRecords(records: ImportRecord[], existing: State, opts: RecordOptions, summary: ImportSummary, seriesNames?: Map<string, string>): AddEvent[] {
-  const seriesId = createSeriesIdAssigner(existing.books.map((b) => b.series?.id).filter((id): id is string => id !== undefined));
+  const seriesId = createSeriesIdAssigner(existingSeries(existing));
   const taken = new Set(existing.books.map((b) => b.id));
   const index = DuplicateIndex.of(existing, (b) => b.id);
   const out: AddEvent[] = [];
@@ -207,7 +207,7 @@ export function planRecords(records: ImportRecord[], existing: State, opts: Reco
     const paren = opts.titleSeries?.(title) ?? detectParenSeries(title);
     if (paren) {
       bookTitle = paren.base;
-      tokens.push({ kind: 'series', id: seriesId(paren.name), number: paren.number });
+      tokens.push({ kind: 'series', id: seriesId(paren.name, authors), number: paren.number });
     } else {
       const vol = detectVolumeSeries(title);
       if (vol) doubt(`title suggests series "${deriveSeriesId(vol.name) ?? vol.name}" volume ${vol.number}; set it with series:ID/N`);

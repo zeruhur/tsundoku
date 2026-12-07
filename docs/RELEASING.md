@@ -21,7 +21,18 @@ The web app (`apps/pwa`) is private: it is published on GitHub Pages, not on npm
 4. Merge into `main`.
 5. On GitHub: Actions, **Release**, Run workflow, with the version. The workflow creates the tag and the GitHub release with the notes from the changelog, then publishes the four packages to npm from the tagged commit, with provenance.
 
+6. Approve the packages on npm (see below), when npm stages them.
+
 A version already on npm is skipped, and an existing GitHub release is not created again, so a failed run can simply be run again.
+
+## Approving staged packages
+
+npm may not publish a version right away: with staged publishing it puts the package in a queue, and a maintainer approves it with two-factor authentication before anyone can install it. This applies to the script on your computer and to the Release workflow alike. Until then `npm view @zeruhur/tsundoku version` still shows the previous version.
+
+- On npmjs.com: the **Staged Packages** tab, **Approve** on each package.
+- Or from the terminal: `npm stage list` shows each staged package with its id (a UUID); `npm stage approve <id>` publishes it and asks for the 2FA code. The command wants the id, not the package name.
+
+Approve in dependency order: `tsundoku-core`, `tsundoku-ebooks`, `tsundoku-metadata`, then `tsundoku`. Do not run the script again while packages are waiting: npm refuses a version that is already staged. To drop a staged version, `npm stage reject <id>`.
 
 ## First publication (once)
 
@@ -39,7 +50,7 @@ npm login
 node scripts/publish.mjs
 ```
 
-The script builds, tests, and publishes `core`, `ebooks`, `metadata` and the CLI in this order. npm asks for the one-time code of your authenticator. If the run stops halfway, run it again: the packages already published are skipped.
+The script builds, tests, and sends `core`, `ebooks`, `metadata` and the CLI to npm in this order. npm asks for the one-time code of your authenticator; publishing needs two-factor authentication on the account, for writes too (`npm profile get` must show `auth-and-writes`). If the run stops halfway, run it again: the packages already published are skipped. If npm staged the packages, approve them as described above.
 
 Check: `npm view @zeruhur/tsundoku version` prints the version, and `npm install -g @zeruhur/tsundoku` then `tsdku --version` works.
 

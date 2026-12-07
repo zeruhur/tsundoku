@@ -1,4 +1,4 @@
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, formatLine, isValidId, seriesNameEvents, type Book, type State } from '@zeruhur/tsundoku-core';
+import { createSeriesIdAssigner, existingSeries, detectParenSeries, detectVolumeSeries, formatLine, isValidId, seriesNameEvents, type Book, type State } from '@zeruhur/tsundoku-core';
 import { appendLines, CliError, describeLastReading, loadState, out, type Ctx } from './cli.js';
 
 interface SeriesRow {
@@ -42,20 +42,25 @@ interface Proposal {
   line: string;
   /** `/` line naming a new series (SPEC 14.1), written before the first volume. */
   nameLine?: string;
+  /** Volumes already in the file when the book joins an existing series. */
+  joins?: number;
 }
 
 /** `@` lines with `series:` tokens for books without a series, from their titles (SPEC 10.6). */
 function detect(state: State, ctx: Ctx, fromVolume: boolean): Proposal[] {
-  const assign = createSeriesIdAssigner(state.books.map((b) => b.series?.id).filter((x): x is string => x !== undefined));
+  const assign = createSeriesIdAssigner(existingSeries(state));
+  const before = new Map<string, number>();
+  for (const b of state.books) if (b.series) before.set(b.series.id, (before.get(b.series.id) ?? 0) + 1);
   const out: Proposal[] = [];
   for (const b of state.books) {
     if (b.series) continue;
     const found = detectParenSeries(b.title) ?? (fromVolume ? detectVolumeSeries(b.title) : undefined);
     if (!found) continue;
-    const series = assign(found.name);
+    const series = assign(found.name, b.author);
     const line = formatLine({ op: '@', line: 0, date: ctx.date, id: b.id, tokens: [{ kind: 'series', id: series, number: found.number }] });
     const [named] = seriesNameEvents(state, [series], assign.names, ctx.date);
-    out.push({ id: b.id, title: b.title, series, number: found.number, source: found.source, line, ...(named ? { nameLine: formatLine(named) } : {}) });
+    const joins = before.get(series);
+    out.push({ id: b.id, title: b.title, series, number: found.number, source: found.source, line, ...(named ? { nameLine: formatLine(named) } : {}), ...(joins !== undefined ? { joins } : {}) });
   }
   return out;
 }
@@ -108,7 +113,9 @@ export async function cmdSeries(ctx: Ctx, rest: string[]): Promise<number> {
     let skipAll = false;
     for (const p of proposals) {
       if (!ctx.json) {
-        out(ctx, `${p.id} (${p.title}): series ${p.series} volume ${p.number}${p.source === 'volume' ? ' (Vol. N form)' : ''}`);
+        const name = state.seriesNames[p.series];
+        const joins = p.joins !== undefined ? `, joins existing series ${p.series}${name !== undefined ? ` (${name})` : ''}, ${p.joins} volume${p.joins === 1 ? '' : 's'}` : '';
+        out(ctx, `${p.id} (${p.title}): series ${p.series} volume ${p.number}${p.source === 'volume' ? ' (Vol. N form)' : ''}${joins}`);
         if (p.nameLine !== undefined && !namesWritten.has(p.series)) out(ctx, `  ${p.nameLine}`);
         out(ctx, `  ${p.line}`);
       }

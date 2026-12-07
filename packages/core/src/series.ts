@@ -50,31 +50,88 @@ export function seriesNameKey(name: string): string {
     .replace(/^(?:the|a|an|il|lo|la|i|gli|le|l|un|una|der|die|das|el|los|las|les) /, '');
 }
 
+/** An author compared loosely: letters and digits only, so `George R.R. Martin` and `George R. R. Martin` match. */
+export function authorKey(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** A series already in the file: its id, its `/` name if any, and the authors of its books. */
+export interface ExistingSeries {
+  id: string;
+  name?: string;
+  authors: string[];
+}
+
+/** The series of a state, for `createSeriesIdAssigner`. */
+export function existingSeries(state: State): ExistingSeries[] {
+  const byId = new Map<string, ExistingSeries>();
+  for (const b of state.books) {
+    if (!b.series) continue;
+    let s = byId.get(b.series.id);
+    if (!s) {
+      const name = state.seriesNames[b.series.id];
+      s = { id: b.series.id, ...(name !== undefined ? { name } : {}), authors: [] };
+      byId.set(s.id, s);
+    }
+    s.authors.push(...b.author);
+  }
+  // A name for a series without books still reserves its id.
+  for (const [id, name] of Object.entries(state.seriesNames)) if (!byId.has(id)) byId.set(id, { id, name, authors: [] });
+  return [...byId.values()];
+}
+
 /**
- * Assigns a series id to a series name (SPEC 10.5): the same name (compared
- * with `seriesNameKey`) always gets the same id within one assigner. A
- * derived id that already exists in the file is reused, so that new volumes
- * join the series already there. Two different names that derive the same id
- * in one run get `-2`, `-3`.
+ * Assigns a series id to a series name (SPEC 10.5). The same name (compared
+ * with `seriesNameKey`) always gets the same id within one assigner. A new
+ * volume joins a series already in the file only when it is safe:
+ *
+ * 1. a series whose `/` name matches the name joins, whatever its id;
+ * 2. a series with the derived id and a `/` name joins only if that name matches;
+ * 3. a series with the derived id and no name joins only if it shares an author
+ *    with the book (`authors`, compared with `authorKey`);
+ * 4. otherwise the name gets a new id: `-2`, `-3` after the derived one.
+ *
+ * Two different names that derive the same id in one run also get `-2`, `-3`.
+ * Bare ids (strings) are treated as series with no name and no known author:
+ * they are never joined.
  */
 export interface SeriesIdAssigner {
-  (name: string): string;
+  (name: string, authors?: readonly string[]): string;
   /** Each id given by this assigner, with the first name it was given for. */
   readonly names: ReadonlyMap<string, string>;
 }
 
-export function createSeriesIdAssigner(existingIds: Iterable<string>): SeriesIdAssigner {
-  const existing = new Set(existingIds);
+export function createSeriesIdAssigner(existingSeriesList: Iterable<string | ExistingSeries>): SeriesIdAssigner {
+  const existing = new Map<string, ExistingSeries>();
+  const byName = new Map<string, string>();
+  for (const e of existingSeriesList) {
+    const s = typeof e === 'string' ? { id: e, authors: [] } : e;
+    existing.set(s.id, s);
+    if (s.name !== undefined && !byName.has(seriesNameKey(s.name))) byName.set(seriesNameKey(s.name), s.id);
+  }
   const names = new Map<string, string>();
   /** Ids given in this run, with the name they were given to. */
   const given = new Map<string, string>();
   const cache = new Map<string, string>();
-  const assign = (name: string) => {
+  const assign = (name: string, authors: readonly string[] = []) => {
     const key = seriesNameKey(name);
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
     const base = deriveSeriesId(name) ?? 'series';
-    const id = uniqueId(base, (x) => given.has(x) || (x !== base && existing.has(x)));
+    const there = existing.get(base);
+    const sameAuthor = (s: ExistingSeries) => {
+      const keys = new Set(s.authors.map(authorKey));
+      return authors.some((a) => keys.has(authorKey(a)));
+    };
+    let id = byName.get(key);
+    if (id === undefined && there && !given.has(base)) {
+      if (there.name !== undefined ? seriesNameKey(there.name) === key : sameAuthor(there)) id = base;
+    }
+    id ??= uniqueId(base, (x) => given.has(x) || existing.has(x));
     given.set(id, key);
     cache.set(key, id);
     if (!names.has(id)) names.set(id, name.trim());

@@ -1,6 +1,6 @@
 import { deriveId, deriveSeriesId, uniqueId } from '../ids.js';
 import { normalizeLanguage } from '../languages.js';
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, seriesNameEvents } from '../series.js';
+import { createSeriesIdAssigner, existingSeries, detectParenSeries, detectVolumeSeries, seriesNameEvents } from '../series.js';
 import { normalizeIsbn } from '../tokens.js';
 import type { AddEvent, State, Token } from '../types.js';
 import { formatLine } from '../writer.js';
@@ -50,7 +50,7 @@ export type LocalProposal =
  * and title, and the reasons a book is doubtful. Pure and deterministic.
  */
 export function planLocalImport(books: LocalBook[], existing: State, opts: LocalImportOptions): LocalProposal[] {
-  const seriesId = createSeriesIdAssigner(existing.books.map((b) => b.series?.id).filter((id): id is string => id !== undefined));
+  const seriesId = createSeriesIdAssigner(existingSeries(existing));
   const taken = new Set(existing.books.map((b) => b.id));
   const index = DuplicateIndex.of<{ id: string; source?: string }>(existing, (b) => ({ id: b.id }));
   const out: LocalProposal[] = [];
@@ -89,14 +89,14 @@ export function planLocalImport(books: LocalBook[], existing: State, opts: Local
     // Series: from the metadata, else from the title rules of SPEC 10.5.
     let bookTitle = title;
     if (b.series && b.series.name.trim() !== '' && Number.isFinite(b.series.number) && b.series.number >= 0) {
-      tokens.push({ kind: 'series', id: seriesId(b.series.name), number: b.series.number });
+      tokens.push({ kind: 'series', id: seriesId(b.series.name, authors), number: b.series.number });
       const paren = detectParenSeries(title);
       if (paren) bookTitle = paren.base;
     } else {
       const paren = detectParenSeries(title);
       if (paren) {
         bookTitle = paren.base;
-        tokens.push({ kind: 'series', id: seriesId(paren.name), number: paren.number });
+        tokens.push({ kind: 'series', id: seriesId(paren.name, authors), number: paren.number });
       } else {
         const vol = detectVolumeSeries(title);
         if (vol) reasons.push(`title suggests series "${deriveSeriesId(vol.name) ?? vol.name}" volume ${vol.number}`);

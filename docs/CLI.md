@@ -288,7 +288,7 @@ sao (Sword Art Online)  4 volumes, 1 read, next: sao-2 (volume 2, available, own
 
 A series id is short; its name is what you see. Imports write the name of each new series for you (`/` lines, before the books), and so does `series detect`. To change a name, run `series name` again: the last one wins.
 
-`series detect` proposes one `@` line for each book without a series whose title ends with `(Series Name, #N)` or `(Series Name #N)`, and asks before writing each one (`y`, `n`, or `s` to skip the rest). `--from-volume` also uses titles with `Vol. N`, `Vol N` or `Volume N`. `--yes` writes without asking, but only the parenthesized form. The title is not changed. The series id is derived from the name like a book id.
+`series detect` proposes one `@` line for each book without a series whose title ends with `(Series Name, #N)` or `(Series Name #N)`, and asks before writing each one (`y`, `n`, or `s` to skip the rest). `--from-volume` also uses titles with `Vol. N`, `Vol N` or `Volume N`. `--yes` writes without asking, but only the parenthesized form. The title is not changed. The series id is derived from the name like a book id. A book joins a series already in your file only if the name matches that series' name, or, when that series has no name, if the author is the same; otherwise it gets a new id such as `cronache-2`, so two different series that start with the same word stay apart. When a book joins an existing series, the preview says so: `joins existing series cronache, 2 volumes`.
 
 A recipe with `series: free` ignores the order. Filters `series` (any series) and `series:ID`, and `order: series` (by series, then volume) are in [Recipes](#7-recipes).
 
