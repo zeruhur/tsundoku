@@ -50,10 +50,11 @@ h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
 .icon-button { border: 1px solid var(--line); background: none; color: var(--text); border-radius: 999px; width: 2rem; height: 2rem; display: inline-grid; place-items: center; text-decoration: none; cursor: pointer; font-size: 1rem; }
 .icon-button.active { background: var(--accent); color: var(--surface); }
 
-@media (max-width: 640px) {
-  .top { padding-bottom: 0; }
-  .nav { order: 3; flex-basis: 100%; padding-bottom: 0.4rem; }
-}
+/* Bottom tab bar: only on narrow screens. */
+.tabbar { display: none; }
+.more-list { list-style: none; margin: 0; padding: 0; }
+.more-list a { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.8rem 0.25rem; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+
 
 main { max-width: 960px; margin: 0 auto; padding: 1rem; }
 .view { padding-bottom: 3rem; }
@@ -193,3 +194,40 @@ pre.lines { white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; m
 .goal { margin-bottom: 0.75rem; }
 .goal p { margin: 0 0 0.25rem; }
 .goal-form summary { cursor: pointer; margin: 0.5rem 0; }
+
+/* Kept last: these rules override the ones above on phones. */
+/* Phones: header reduced to name, status and buttons; navigation at the bottom, within thumb reach. */
+@media (max-width: 640px) {
+  .top { gap: 0.5rem; padding: calc(0.4rem + env(safe-area-inset-top)) 0.75rem 0.4rem; flex-wrap: nowrap; }
+  .top .nav { display: none; }
+  .status { flex: 1; min-width: 0; justify-content: flex-end; }
+  .status .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 0.8rem; }
+  .icon-button { width: 2.5rem; height: 2.5rem; flex: none; }
+
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
+    background: var(--surface); border-top: 1px solid var(--line);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .tabbar a {
+    flex: 1; min-height: 3.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+    color: var(--muted); text-decoration: none; font-size: 0.7rem; -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar a.active { color: var(--accent); font-weight: 600; }
+  .tab-icon { display: grid; place-items: center; width: 2.75rem; height: 1.75rem; border-radius: 999px; }
+  .tabbar a.active .tab-icon { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .tabbar a.tab-add .tab-icon { background: var(--accent); color: var(--surface); }
+  .tabbar a.tab-add.active .tab-icon { background: var(--accent); }
+
+  main { padding: 0.75rem 0.75rem calc(5rem + env(safe-area-inset-bottom)); }
+  h1 { font-size: 1.3rem; margin: 0.25rem 0 0.75rem; }
+
+  /* Touch targets of at least 44 px; 16 px text in fields, so iOS does not zoom on focus. */
+  .button, .controls input, .controls select, .settings-form input, .settings-form select, .settings-form textarea, input, select, textarea { min-height: 2.75rem; font-size: 16px; }
+  .button.small { min-height: 2.25rem; }
+  .chip { padding: 0.35rem 0.75rem; }
+  .controls > input, .controls > select { flex: 1 1 100%; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.75rem; }
+  .cover-large { width: 140px; height: 210px; }
+  .more-list a { min-height: 3.5rem; }
+}
