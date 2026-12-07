@@ -18,5 +18,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Packages read each other's types from dist: build before the typecheck.
+      - run: pnpm build
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm exec vitest run
