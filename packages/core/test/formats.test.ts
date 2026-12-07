@@ -199,7 +199,8 @@ describe('importCsv (SPEC 12.3)', () => {
       '"Il ponte di vetro (Vetri, #2)",Marta Rinaldi; Luca Bianchi,"=""9788822780775""",2024/03/01,212,ita,Brossura,wanted,"essays, to read; fav"',
     ].join('\n');
     const r = importCsv(csv, empty, { importDate: ASOF });
-    expect(r.lines[1]).toBe('+ 2024-03-01 [rinaldi-ponte] Marta Rinaldi & Luca Bianchi | Il ponte di vetro | 212p it series:vetri/2 wanted format:paper isbn:9788822780775 #essays #to-read #fav');
+    expect(r.lines[1]).toBe('/ 2026-12-03 vetri Vetri');
+    expect(r.lines[2]).toBe('+ 2024-03-01 [rinaldi-ponte] Marta Rinaldi & Luca Bianchi | Il ponte di vetro | 212p it series:vetri/2 wanted format:paper isbn:9788822780775 #essays #to-read #fav');
     expect(r.summary.doubtful).toEqual([]);
   });
 

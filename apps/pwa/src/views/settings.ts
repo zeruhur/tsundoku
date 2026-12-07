@@ -1,4 +1,4 @@
-import { formatDiagnostic } from '@zeruhur/tsundoku-core';
+import { exportCsv, exportGoodreads, exportJson, formatDiagnostic } from '@zeruhur/tsundoku-core';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
@@ -84,6 +84,7 @@ export function settingsView(app: AppContext): HTMLElement {
     historySection(app),
     problemList,
     form,
+    exportSection(app),
     h('h2', null, 'Other data'),
     h(
       'div',
@@ -182,5 +183,37 @@ function historySection(app: AppContext): HTMLElement | null {
       ),
     ),
     message,
+  );
+}
+
+/** Saves a text as a file through a temporary link. */
+function download(name: string, type: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Exports of the loaded data (SPEC 14.3): built in the browser, nothing is sent anywhere. */
+function exportSection(app: AppContext): HTMLElement | null {
+  const model = app.model;
+  if (!model) return null;
+  const stamp = model.asOf;
+  const g = exportGoodreads(model.state);
+  return h(
+    'section',
+    null,
+    h('h2', null, 'Export'),
+    h('p', { class: 'hint' }, 'A copy of what the app shows, built in this browser. tsundoku.txt stays the source of truth.'),
+    h(
+      'div',
+      { class: 'buttons' },
+      h('button', { type: 'button', class: 'button', onclick: () => download(`tsundoku-${stamp}.json`, 'application/json', exportJson(model.state)) }, 'JSON'),
+      h('button', { type: 'button', class: 'button', onclick: () => download(`tsundoku-${stamp}.csv`, 'text/csv', exportCsv(model.state)) }, 'CSV'),
+      h('button', { type: 'button', class: 'button', onclick: () => download(`tsundoku-goodreads-${stamp}.csv`, 'text/csv', g.csv) }, 'Goodreads CSV'),
+    ),
+    h('p', { class: 'hint' }, `The Goodreads CSV can be imported by Goodreads and by StoryGraph.${g.left.length > 0 ? ` ${g.left.length} removed books never finished are left out.` : ''}`),
   );
 }

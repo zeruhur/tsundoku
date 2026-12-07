@@ -390,3 +390,30 @@ describe('undo on GitHub (SPEC 13.6)', () => {
     expect(() => undoText('> 2026-03-01 late\n+ 2026-01-01 [late] A | B\n', ['+ 2026-01-01 [late] A | B'], '2026-03-01')).toThrow(UndoRefusedError);
   });
 });
+
+describe('goal lines (SPEC 14.2)', () => {
+  it('writes only what changes; an empty field removes the goal', async () => {
+    const { goalLines } = await import('../src/actions');
+    expect(goalLines(2027, '2026-12-07', undefined, '52', '')).toEqual({ ok: true, lines: ['! 2026-12-07 2027 52'] });
+    expect(goalLines(2027, '2026-12-07', { year: 2027, books: 52 }, '52', '15000')).toEqual({ ok: true, lines: ['! 2026-12-07 2027 15000p'] });
+    expect(goalLines(2027, '2026-12-07', { year: 2027, books: 52, pages: 100 }, '', '100')).toEqual({ ok: true, lines: ['! 2026-12-07 2027 0'] });
+    expect(goalLines(2027, '2026-12-07', { year: 2027, books: 52 }, '52', '')).toEqual({ ok: true, lines: [] });
+    expect(goalLines(2027, '2026-12-07', undefined, '5.5', '')).toEqual({ ok: false, error: 'the books goal must be a whole number' });
+  });
+});
+
+describe('log of series names and goals (SPEC 14)', () => {
+  it('describes "/" and "!" lines', async () => {
+    const { logEntries } = await import('../src/log');
+    const text = ['+ [sao1] Kawahara | SAO 1 | series:sao/1', '/ 2026-12-07 sao Sword Art Online', '! 2026-12-07 2027 52', '! 2026-12-07 2027 0p'].join('\n');
+    const { parse } = await import('@zeruhur/tsundoku-core');
+    const entries = logEntries(parse(text).events, load(text, '2026-12-07'));
+    expect(entries.map((e) => [e.target.kind, e.title, e.action])).toEqual(
+      expect.arrayContaining([
+        ['series', 'Sword Art Online', 'named series sao'],
+        ['goal', '2027', 'goal of 52 books'],
+        ['goal', '2027', 'no pages goal'],
+      ]),
+    );
+  });
+});

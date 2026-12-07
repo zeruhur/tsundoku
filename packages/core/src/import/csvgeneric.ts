@@ -1,7 +1,7 @@
 import { parseCsv } from '../csv.js';
 import { deriveId, deriveSeriesId, ID_MAX, uniqueId } from '../ids.js';
 import { normalizeLanguage } from '../languages.js';
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries } from '../series.js';
+import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, seriesIdsOf, seriesNameEvents } from '../series.js';
 import { isTag } from '../tokens.js';
 import type { AddEvent, Format, State, Token } from '../types.js';
 import { formatLine } from '../writer.js';
@@ -128,9 +128,12 @@ export function importCsv(csv: string, existing: State, opts: CsvImportOptions):
       return i === undefined ? '' : (r[i] ?? '').trim();
     },
   }));
-  const out = planRecords(rowsIn, existing, opts, summary);
-  summary.lines = out.length;
-  const lines = out.length === 0 ? [] : [`; import csv ${opts.importDate}`, ...out.map(formatLine)];
+  const names = new Map<string, string>();
+  const out = planRecords(rowsIn, existing, opts, summary, names);
+  // Names of the new series (SPEC 14.1), before the books that use them.
+  const named = seriesNameEvents(existing, seriesIdsOf(out), names, opts.importDate);
+  summary.lines = named.length + out.length;
+  const lines = out.length === 0 ? [] : [`; import csv ${opts.importDate}`, ...named.map(formatLine), ...out.map(formatLine)];
   return { lines, summary };
 }
 
@@ -154,7 +157,7 @@ export interface RecordOptions {
  * records without title or author, merges duplicates (ISBN, ASIN, author and
  * title), reads the series from the title, derives unique ids. Fills `summary`.
  */
-export function planRecords(records: ImportRecord[], existing: State, opts: RecordOptions, summary: ImportSummary): AddEvent[] {
+export function planRecords(records: ImportRecord[], existing: State, opts: RecordOptions, summary: ImportSummary, seriesNames?: Map<string, string>): AddEvent[] {
   const seriesId = createSeriesIdAssigner(existing.books.map((b) => b.series?.id).filter((id): id is string => id !== undefined));
   const taken = new Set(existing.books.map((b) => b.id));
   const index = DuplicateIndex.of(existing, (b) => b.id);
@@ -238,5 +241,6 @@ export function planRecords(records: ImportRecord[], existing: State, opts: Reco
     index.add({ ...keys, titles: bookTitle === title ? [title] : [bookTitle, title] }, id);
     summary.added++;
   });
+  if (seriesNames) for (const [id, name] of seriesId.names) if (!seriesNames.has(id)) seriesNames.set(id, name);
   return out;
 }

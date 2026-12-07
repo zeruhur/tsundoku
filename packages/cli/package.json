@@ -1,6 +1,6 @@
 {
   "name": "@zeruhur/tsundoku",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tsundoku CLI: what should I read now, and over the next months?",
   "type": "module",
   "bin": {

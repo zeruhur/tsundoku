@@ -27,7 +27,7 @@ export function logView(app: AppContext): HTMLElement {
           'div',
           { class: 'log-row' },
           h('span', { class: 'log-date' }, e.date ? e.date.slice(8) : ''),
-          h('span', { class: 'log-text' }, h('a', { href: e.target.kind === 'book' ? bookHref(e.target.id) : listHref(e.target.id) }, e.title), ` ${e.action}`, e.note ? h('span', { class: 'note' }, ` · ${e.note}`) : null),
+          h('span', { class: 'log-text' }, e.target.kind === 'book' || e.target.kind === 'list' ? h('a', { href: e.target.kind === 'book' ? bookHref(e.target.id) : listHref(e.target.id) }, e.title) : h('strong', {}, e.title), ` ${e.action}`, e.note ? h('span', { class: 'note' }, ` · ${e.note}`) : null),
         ),
       );
     }

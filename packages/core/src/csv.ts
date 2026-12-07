@@ -65,3 +65,13 @@ export function parseCsvRecords(text: string): { header: string[]; records: Reco
   });
   return { header, records };
 }
+
+/** One CSV field: quoted when it holds a comma, a quote or a line break. */
+export function csvField(s: string): string {
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Writes rows as RFC 4180 CSV with CRLF line ends, the reverse of `parseCsv`. */
+export function formatCsv(rows: string[][]): string {
+  return rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+}

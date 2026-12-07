@@ -1,6 +1,6 @@
 {
   "name": "@zeruhur/tsundoku-metadata",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tsundoku metadata: Open Library and Google Books providers, lookup, search, enrich, cover URLs",
   "type": "module",
   "main": "./dist/index.js",

@@ -58,7 +58,8 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats, Kindle catalog; SPEC 12) is merged into `main` (2026-12-04), after the owner checked it on real folders and a real Kindle catalog. Milestone 13 (PWA writing) is merged into `main` (2026-12-04). Milestones 14 (data maintenance, SPEC 13) and 15 (CI and hosting) are implemented on branch `feat/data-maintenance` (2026-12-07). CI runs on every push and pull request; the web app is published to GitHub Pages from `main` once Pages is enabled with GitHub Actions as its source.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats, Kindle catalog; SPEC 12) is merged into `main` (2026-12-04), after the owner checked it on real folders and a real Kindle catalog. Milestone 13 (PWA writing) is merged into `main` (2026-12-04). Milestones 14 (data maintenance, SPEC 13) and 15 (CI and hosting) are merged into `main` (2026-12-07); the web app is published on GitHub Pages. Version 0.1.0 is the state of `main` at commit `e161ede` (milestones 1 to 15). Milestone 16 (SPEC 14, version 0.2.0) is implemented on branch `feat/milestone-16` (2026-12-07).
+- Out of scope by the owner's decision (2026-12-07): Kindle highlights (`My Clippings.txt`) and a desktop app (Tauri). Do not propose them again.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -120,6 +121,18 @@ Work in this order. Each milestone ends with passing tests and a short note in `
    - Web app: edit author and title, possible duplicates with merge and "not the same book", undo after each write and in Settings.
    - Done when: there is a test per row of the tables in SPEC 13.2 and 13.5; a merge gives the same state whatever its date and position; a reading recorded on both records counts once; `undo` refuses when it would create errors; the web app refuses to undo a write that is no longer at the end of the file.
 15. **CI and hosting**: GitHub Actions workflow that installs, builds and tests on every push and pull request; a second workflow that publishes the built web app to GitHub Pages on every push to `main`.
+16. **Series names, goals, export, setup, releases** (SPEC 14), version 0.2.0
+   - `/ DATE series-id Name` and `! DATE YEAR N[p]` in parser, writer and state (`State.seriesNames`, `State.goals`), `W_UNKNOWN_SERIES`; importers and `series detect` write `/` lines for new series.
+   - Core: `goalProgress`, `exportJson`, `exportCsv`, `exportGoodreads`, `formatCsv`.
+   - CLI: `series name`, `goal`, `goal` lines in `stats`, `export`, `init`, `--version`. Web app: goal in Stats, export in Settings, series names on the book page and in the Log.
+   - Release workflow (`release.yml`), one CHANGELOG section per version, all packages share one version.
+   - Done when: there is a test per new operator form and diagnostic, goal progress is tested for a current, past and future year with a reread and a caught-up reading, the Goodreads export reads back through the Goodreads import, and `init` writes files that pass `check` with no diagnostics.
+
+## Releases
+
+- Every package has the same version. Raise it in all `package.json` files together.
+- Before a release, rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z - YYYY-MM-DD`.
+- The release itself is made by the `Release` workflow (Actions, Run workflow, with the version and the commit), or by pushing a tag `vX.Y.Z`. This session type cannot create tags or releases: ask the owner to run the workflow.
 
 ## Test data and privacy
 

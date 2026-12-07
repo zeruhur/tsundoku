@@ -194,7 +194,7 @@ export async function runFolderImport(ctx: Ctx, path: string, hooks: ImportHooks
 
   if (ctx.json) {
     let written = false;
-    const lines = localImportLines(candidates, ctx.date);
+    const lines = localImportLines(candidates, ctx.date, state);
     if (!dryRun && lines.length > 0) {
       if (!ctx.values.yes) throw new CliError('use --yes to write with --json, or --dry-run to preview');
       hooks.append(['', ...lines]);
@@ -234,7 +234,7 @@ export async function runFolderImport(ctx: Ctx, path: string, hooks: ImportHooks
     hooks.out('not written');
     return 0;
   }
-  const lines = localImportLines(accepted, ctx.date);
+  const lines = localImportLines(accepted, ctx.date, state);
   const { warnings } = hooks.append(['', ...lines]);
   for (const w of warnings) hooks.err(`warning ${w.code}: line ${w.line}: ${w.message}`);
   hooks.out(`appended ${lines.length} lines to ${ctx.file}`);

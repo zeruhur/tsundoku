@@ -188,3 +188,8 @@ pre.lines { white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; m
   padding: 0.15rem 0.6rem;
   font-size: 0.85rem;
 }
+
+/* Reading goal (SPEC 14.2) */
+.goal { margin-bottom: 0.75rem; }
+.goal p { margin: 0 0 0.25rem; }
+.goal-form summary { cursor: pointer; margin: 0.5rem 0; }

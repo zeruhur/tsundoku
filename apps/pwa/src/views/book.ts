@@ -1,4 +1,4 @@
-import { explainMoods, findBook, finishedCount, isReread, type Book, type Reading } from '@zeruhur/tsundoku-core';
+import { explainMoods, findBook, finishedCount, isReread, seriesName, type State, type Book, type Reading } from '@zeruhur/tsundoku-core';
 import { bookHref, coverImg, empty, lengthText, listHref, section, stateBadge, statusText } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
@@ -19,13 +19,13 @@ function readingText(r: Reading, book: Book): string {
   }
 }
 
-function facts(book: Book): [string, string | HTMLElement][] {
+function facts(book: Book, state: State): [string, string | HTMLElement][] {
   const out: [string, string | HTMLElement][] = [];
   const len = lengthText(book);
   if (len) out.push(['Length', len]);
   if (book.language) out.push(['Language', book.language]);
   if (book.year !== undefined) out.push(['First published', String(book.year)]);
-  if (book.series) out.push(['Series', `${book.series.id}, volume ${book.series.number}`]);
+  if (book.series) out.push(['Series', `${seriesName(state, book.series.id)}, volume ${book.series.number}`]);
   out.push(['Status', statusText(book)]);
   if (book.formats.length > 0) out.push(['Format', book.formats.join(', ')]);
   if (book.wip) out.push(['Work in progress', 'yes']);
@@ -77,7 +77,7 @@ export function bookView(app: AppContext, id: string): HTMLElement {
         h('h1', null, book.title),
         h('p', { class: 'author' }, book.author.join(' & ')),
         h('p', null, stateBadge(book), finishedCount(book) > 1 ? h('span', { class: 'badge' }, `read ${finishedCount(book)} times`) : null, isReread(book) ? h('span', { class: 'badge' }, 'reread candidate') : null),
-        h('dl', { class: 'facts' }, facts(book).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
+        h('dl', { class: 'facts' }, facts(book, state).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
         book.tags.length ? h('div', { class: 'chips' }, book.tags.map((t) => h('span', { class: 'chip tag' }, `#${t}`))) : null,
         moods,
         droppedText,

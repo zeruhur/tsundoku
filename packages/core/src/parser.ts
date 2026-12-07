@@ -4,7 +4,8 @@ import { classifyToken, isDerivedMoodTerm, sortTokens } from './tokens.js';
 import type { Diagnostic, Event, ParseResult, Token } from './types.js';
 
 export const RATING_RE = /^\*([1-4](\.\d{1,2})?|5(\.0{1,2})?)$/;
-const OPS = new Set(['+', '@', '>', '=', 'x', '-', '^', '&', '%', '<']);
+const OPS = new Set(['+', '@', '>', '=', 'x', '-', '^', '&', '%', '<', '/', '!']);
+const GOAL_RE = /^(\d+)(p?)$/;
 const LIST_MEMBER_OPS = new Set(['+', '-', '=']);
 
 /**
@@ -39,6 +40,7 @@ export function parseLine(rawLine: string, line: number): LineOutcome {
 
   if (op === '+') return parseAdd(words, segments, line, diagnostics);
   if (op === '&') return parseList(words, segments, line);
+  if (op === '/' || op === '!') return parseSeriesOrGoal(op, words, segments, line);
 
   // Event lines: OP DATE id [tokens] [| note]
   const [date, id, ...rest] = words;
@@ -203,6 +205,25 @@ function parseList(words: string[], segments: string[], line: number): LineOutco
     return { event: withNote({ op: '&', sub, line, date, list: target }, note), diagnostics: [] };
   }
   return fail('E_SYNTAX', `unknown list sub-operator "${sub}" (expected + - = @ x ^)`);
+}
+
+/** `/ DATE series-id Name | note` and `! DATE YEAR N[p] | note` (SPEC 14). */
+function parseSeriesOrGoal(op: '/' | '!', words: string[], segments: string[], line: number): LineOutcome {
+  const fail = (code: Diagnostic['code'], message: string): LineOutcome => ({ diagnostics: [{ line, level: 'error', code, message }] });
+  const [date, target, ...rest] = words;
+  if (date === undefined) return fail('E_SYNTAX', `missing date after "${op}"`);
+  if (!isValidDate(date)) return fail('E_DATE', `invalid date "${date}"`);
+  const note = joinNote(segments.slice(1));
+  if (op === '/') {
+    if (target === undefined || !isValidId(target)) return fail('E_SYNTAX', `"/" needs a series id: "/ ${date} series-id Name"`);
+    const name = rest.join(' ');
+    if (name === '') return fail('E_SYNTAX', `missing name for series "${target}"`);
+    return { event: withNote({ op: '/', line, date, series: target, name }, note), diagnostics: [] };
+  }
+  if (target === undefined || !/^\d{4}$/.test(target)) return fail('E_SYNTAX', `"!" needs a year: "! ${date} YYYY N" or "! ${date} YYYY Np"`);
+  const m = rest.length === 1 ? GOAL_RE.exec(rest[0]!) : null;
+  if (!m) return fail('E_SYNTAX', `"!" needs one target after the year: a number of books (52) or of pages (15000p)`);
+  return { event: withNote({ op: '!', line, date, year: Number(target), unit: m[2] === 'p' ? 'pages' : 'books', target: Number(m[1]) }, note), diagnostics: [] };
 }
 
 function joinNote(segs: string[]): string | undefined {

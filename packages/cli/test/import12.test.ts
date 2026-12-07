@@ -49,7 +49,9 @@ async function run(args: string[], opts: Partial<Io> = {}) {
   return { code, stdout, stderr };
 }
 const file = () => readFileSync(join(dir, 'tsundoku.txt'), 'utf8').replace(/\r\n/g, '\n');
-const added = () => file().split('; import folder 2026-12-03\n')[1]?.trimEnd().split('\n') ?? [];
+const written = () => file().split('; import folder 2026-12-03\n')[1]?.trimEnd().split('\n') ?? [];
+const added = () => written().filter((l) => !l.startsWith('/ '));
+const SERIES_NAMES = ['/ 2026-12-03 orchard-cycle Orchard Cycle', '/ 2026-12-03 tides Tides'];
 
 const CONFIDENT = [
   '+ 2026-12-03 [gray-quiet] Tess Gray | Quiet Rooms | owned format:ebook asin:B0YYYYYYYY',
@@ -87,6 +89,8 @@ describe('import folder (SPEC 12.2)', () => {
     const r = await run(['import', 'folder', 'books', '--yes']);
     expect(r.code).toBe(0);
     expect(added()).toEqual(CONFIDENT);
+    // Series names come first (SPEC 14.1).
+    expect(written().slice(0, 2)).toEqual(SERIES_NAMES);
     const before = file();
     const again = await run(['import', 'folder', 'books', '--yes']);
     expect(again.stdout).toContain('files: 7, new: 0, doubtful: 1, already in the file: 5, not readable: 1');
@@ -197,7 +201,7 @@ describe('import kindle (SPEC 12.4)', () => {
     const dry = await run(['import', 'kindle', 'catalog.xml', '--dry-run']);
     expect(dry.code).toBe(0);
     expect(dry.stdout).toContain('+ 2021-03-14 [vale-glass] Mira Vale | The Glass Orchard | series:orchard-cycle/2 owned format:ebook asin:B0AAAAAAA1');
-    expect(dry.stdout).toContain('rows: 7, added: 4, merged: 0, skipped: 3, doubtful: 1, lines: 4');
+    expect(dry.stdout).toContain('rows: 7, added: 4, merged: 0, skipped: 3, doubtful: 1, lines: 5');
     expect(dry.stdout).toContain('skipped: samples 1, personal documents 1, dictionaries 1');
     expect(dry.stdout).toContain('doubtful, record 3 (Quiet Water): origin KindleUnlimited: status ? (not bought)');
     expect(file()).toBe(before);

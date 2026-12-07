@@ -27,6 +27,7 @@ describe('Kindle for PC catalog (SPEC 12.4)', () => {
     const r = importKindleCatalog(xml, load('', ASOF), { importDate: ASOF });
     expect(r.lines).toEqual([
       '; import kindle 2026-12-04',
+      '/ 2026-12-04 orchard-cycle Orchard Cycle',
       '+ 2021-03-14 [vale-glass] Mira Vale | The Glass Orchard | series:orchard-cycle/2 owned format:ebook asin:B0AAAAAAA1',
       '+ 2022-07-01 [hale-sale] Owen Hale & Tess Gray | Sale & ferro | owned format:ebook asin:B0AAAAAAA2',
       '+ 2025-01-05 [moss-quiet] R.T. Moss | Quiet Water | ? format:ebook asin:B0AAAAAAA3',

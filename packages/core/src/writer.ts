@@ -43,6 +43,8 @@ export function formatLine(e: Event): string {
     return `${head} |${e.title !== undefined ? ` ${e.title}` : ''}${note}`;
   }
   if (e.op === '<') return withNote(`< ${e.date} ${e.id} ${e.drop}`);
+  if (e.op === '/') return withNote(`/ ${e.date} ${e.series} ${e.name}`);
+  if (e.op === '!') return withNote(`! ${e.date} ${e.year} ${e.target}${e.unit === 'pages' ? 'p' : ''}`);
 
   const parts: string[] = [e.op, e.date, e.id];
   switch (e.op) {

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { cmdExport, cmdGoal, cmdInit, goalText } from './extra.js';
 import {
   CONFIG,
   checkAppend,
@@ -34,6 +35,9 @@ import {
   stats,
   yearInReview,
   type YearInReview,
+  type GoalProgress,
+  goalProgress,
+  yearOf,
   withListFilter,
   type Book,
   type Diagnostic,
@@ -58,6 +62,8 @@ export interface Io {
   cwd: string;
   /** Today's date as YYYY-MM-DD. */
   today: string;
+  /** Version of the CLI, for --version. */
+  version?: string;
   /** Asks a question on an interactive terminal; undefined when not interactive. */
   prompt?: (question: string) => Promise<string>;
   /** Network access for metadata commands; injected by tests. */
@@ -100,6 +106,9 @@ Commands:
   back ID [--note TEXT]
   set ID tokens... [--note TEXT]
   stats [--year YYYY] [--month YYYY-MM] [--review YYYY]
+  goal [YYYY [N | Np]]                   reading goals; N books or N pages, 0 removes
+  export [--format json|csv|goodreads] [--out FILE]
+  init [DIR]                             create the data files that are missing
   import goodreads FILE [--dry-run] [--yes] [--shelves FILE] [--series-from-volume]
   import csv FILE [--map JSON] [--format ebook] [--status owned] [--dry-run] [--yes]
   import folder PATH [--recursive] [--dry-run] [--yes] [--include-doubtful] [--count-words]
@@ -110,6 +119,7 @@ Series:
   series                                 all series, with the next volume to read
   series show ID                         the volumes in order
   series detect [--dry-run] [--yes] [--from-volume]   series: tokens from titles
+  series name ID "Name"                  display name of a series
 
 Moods:
   moods                                  moods in use, pairs and presets
@@ -156,6 +166,7 @@ Global options:
   --date DATE      date of a written line (default --as-of, then today)
   --seed TEXT      seed for drawn recipes
   --json           machine-readable output
+  --version        print the version
 `;
 
 export function todayLocal(d = new Date()): string {
@@ -289,7 +300,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
         'forget-skipped': { type: 'boolean' },
         likely: { type: 'boolean' },
         force: { type: 'boolean' },
+        out: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'V' },
       },
     });
   } catch (e) {
@@ -298,6 +311,10 @@ export async function main(argv: string[], io: Io): Promise<number> {
   }
   const { values, positionals } = parsed;
   const [command, ...rest] = positionals;
+  if (values.version) {
+    io.stdout(`tsdku ${io.version ?? 'unknown version'}\n`);
+    return 0;
+  }
   if (values.help || command === undefined || command === 'help') {
     io.stdout(USAGE);
     return command === undefined && !values.help ? 2 : 0;
@@ -358,6 +375,12 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return cmdMoods(ctx, rest);
       case 'stats':
         return cmdStats(ctx);
+      case 'goal':
+        return cmdGoal(ctx, rest);
+      case 'export':
+        return cmdExport(ctx, rest);
+      case 'init':
+        return cmdInit(ctx, rest);
       case 'rename':
         return cmdRename(ctx, rest);
       case 'dupes':
@@ -653,13 +676,18 @@ function cmdStats(ctx: Ctx): number {
   const reviewArg = ctx.values.review as string | undefined;
   if (reviewArg !== undefined) {
     if (!/^\d{4}$/.test(reviewArg)) throw new CliError(`invalid --review "${reviewArg}"`, 2);
-    return printReview(ctx, yearInReview(state, Number(reviewArg)));
+    const goal = goalProgress(state, Number(reviewArg));
+    return printReview(ctx, yearInReview(state, Number(reviewArg)), goal);
   }
   const s = stats(state, { ...(yearArg ? { year: Number(yearArg) } : {}), ...(monthArg ? { month: monthArg } : {}), window });
+  // SPEC 14.2: the goal of the year asked for, else of the current year.
+  const goal = goalProgress(state, yearArg ? Number(yearArg) : yearOf(ctx.asOf));
   if (ctx.json) {
-    out(ctx, JSON.stringify(s, null, 2));
+    out(ctx, JSON.stringify({ ...s, goal: goal ?? null }, null, 2));
     return 0;
   }
+  for (const l of goalText(goal, ctx.asOf)) out(ctx, l);
+  if (goal) out(ctx, '');
   const rating = (r: number | null) => (r === null ? '-' : String(r));
   out(ctx, 'year   books  readings  pages  abandoned (books/readings)  avg rating (books/readings)');
   for (const y of s.years) {
@@ -703,14 +731,15 @@ function cmdStats(ctx: Ctx): number {
   return 0;
 }
 
-function printReview(ctx: Ctx, r: YearInReview): number {
+function printReview(ctx: Ctx, r: YearInReview, goal?: GoalProgress): number {
   if (ctx.json) {
-    out(ctx, JSON.stringify(r, null, 2));
+    out(ctx, JSON.stringify({ ...r, goal: goal ?? null }, null, 2));
     return 0;
   }
   const book = (b: { id: string; title: string; author: string[]; date: string; rating?: number; pages?: number } | null) =>
     b === null ? '-' : `${b.author.join(' & ')} | ${b.title} (${b.date}${b.pages !== undefined ? `, ${b.pages}p` : ''}${b.rating !== undefined ? `, *${b.rating}` : ''})`;
   out(ctx, `Year in review ${r.year}`);
+  for (const l of goalText(goal, ctx.asOf)) out(ctx, l);
   out(ctx, `books finished: ${r.booksFinished}, readings: ${r.readingsFinished}, pages: ${r.pages}, average rating: ${r.avgRating ?? '-'}`);
   out(ctx, `first: ${book(r.first)}`);
   out(ctx, `last: ${book(r.last)}`);

@@ -278,7 +278,9 @@ describe('Goodreads import of series (SPEC 10.5)', () => {
   const run = (seriesFromVolume?: boolean) => importGoodreads(csv, load('', ASOF), { importDate: ASOF, ...(seriesFromVolume !== undefined ? { seriesFromVolume } : {}) });
 
   it('the parenthesized suffix becomes a series: token and leaves the title', () => {
-    expect(run().lines.slice(1, 5)).toEqual([
+    expect(run().lines.slice(1, 7)).toEqual([
+      '/ 2026-12-02 expanse The Expanse',
+      '/ 2026-12-02 expanse-2 Expanse of',
       '+ 2024-01-01 [corey-leviathan] James Corey | Leviathan Wakes | series:expanse/1 ?',
       "+ 2024-01-02 [corey-caliban] James Corey | Caliban's War | series:expanse/2 ?",
       '+ 2024-01-03 [corey-gods] James Corey | Gods of Risk | series:expanse/2.5 ?',
@@ -287,10 +289,11 @@ describe('Goodreads import of series (SPEC 10.5)', () => {
   });
   it('Vol. N titles are doubtful with the proposed series, unless seriesFromVolume', () => {
     const r = run();
-    expect(r.lines[5]).toBe('+ 2024-01-05 [maruyama-overlor] Kugane Maruyama | Overlord, Vol. 3 | ?');
+    expect(r.lines[7]).toBe('+ 2024-01-05 [maruyama-overlor] Kugane Maruyama | Overlord, Vol. 3 | ?');
     expect(r.summary.doubtful).toEqual([{ row: 6, title: 'Overlord, Vol. 3', reason: expect.stringContaining('series "overlord" volume 3') }]);
     const applied = run(true);
-    expect(applied.lines[5]).toBe('+ 2024-01-05 [maruyama-overlor] Kugane Maruyama | Overlord | series:overlord/3 ?');
+    expect(applied.lines).toContain('/ 2026-12-02 overlord Overlord');
+    expect(applied.lines[applied.lines.length - 1]).toBe('+ 2024-01-05 [maruyama-overlor] Kugane Maruyama | Overlord | series:overlord/3 ?');
     expect(applied.summary.doubtful).toEqual([]);
   });
   it('existing series ids are taken into account, and re-importing adds nothing', () => {
