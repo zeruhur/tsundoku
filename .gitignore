@@ -9,3 +9,6 @@ local/
 
 # starter bundle
 tsundoku-spec.zip
+
+# npm tarballs from scripts/publish.mjs
+.pack/

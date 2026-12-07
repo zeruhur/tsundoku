@@ -1,17 +1,50 @@
 {
   "name": "@zeruhur/tsundoku-core",
   "version": "0.2.0",
-  "description": "Tsundoku core: parser, state, validator, engine, recipes, stats, import, writer",
+  "description": "Tsundoku core: the tsundoku.txt reading log notation (parser, writer, replay, validator), reading list engine, recipes, moods, statistics and importers. Pure TypeScript, no I/O.",
+  "keywords": [
+    "tsundoku",
+    "reading-log",
+    "reading-list",
+    "books",
+    "tbr",
+    "goodreads",
+    "plain-text",
+    "parser"
+  ],
+  "homepage": "https://github.com/zeruhur/tsundoku#readme",
+  "bugs": {
+    "url": "https://github.com/zeruhur/tsundoku/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zeruhur/tsundoku.git",
+    "directory": "packages/core"
+  },
+  "license": "MIT",
+  "author": "Roberto Bisceglie",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "license": "MIT"
+  }
 }

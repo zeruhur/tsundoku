@@ -33,6 +33,9 @@ docs/
   NOTATION.md  # the tsundoku.txt notation on its own, for anyone writing a reader or editor
   CLI.md       # user manual of tsdku
   PWA.md       # user guide of the web app
+  RELEASING.md # releases on GitHub and npm
+scripts/
+  publish.mjs  # build, test, pack and publish the npm packages
 examples/
   tsundoku.txt
   recipes.txt
@@ -132,7 +135,9 @@ Work in this order. Each milestone ends with passing tests and a short note in `
 
 - Every package has the same version. Raise it in all `package.json` files together.
 - Before a release, rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z - YYYY-MM-DD`.
-- The release itself is made by the `Release` workflow (Actions, Run workflow, with the version and the commit), or by pushing a tag `vX.Y.Z`. This session type cannot create tags or releases: ask the owner to run the workflow.
+- The release itself is made by the `Release` workflow (Actions, Run workflow, with the version and the commit), or by pushing a tag `vX.Y.Z`. It also publishes the four public packages to npm with trusted publishing. This session type cannot create tags or releases: ask the owner to run the workflow.
+- Before merging a release, run `pnpm release:check` (dry run of `scripts/publish.mjs`). The full procedure, including the first publication by hand, is in `docs/RELEASING.md`.
+- A new public package needs: the same `package.json` fields as the others (repository with `directory`, `files`, `engines`, `publishConfig`), a README, a copy of `LICENSE`, its place in the `PACKAGES` order of `scripts/publish.mjs`, and a first publication by hand before trusted publishing can be set up.
 
 ## Test data and privacy
 

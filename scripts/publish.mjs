@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+// Publishes the four public packages to npm, in dependency order (SPEC 14.5).
+//
+//   node scripts/publish.mjs              build, test, pack and publish
+//   node scripts/publish.mjs --dry-run    everything except the upload
+//   node scripts/publish.mjs --provenance in GitHub Actions, with npm trusted publishing
+//
+// A version already on npm is skipped, so the script can be run again after
+// a partial failure. Packages are packed with pnpm, which writes the real
+// version in place of "workspace:*", and published with npm.
+
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+const PACKAGES = ['core', 'ebooks', 'metadata', 'cli'];
+const args = new Set(process.argv.slice(2));
+const dryRun = args.has('--dry-run');
+const provenance = args.has('--provenance');
+const skipTests = args.has('--skip-tests');
+
+function run(cmd, cmdArgs, opts = {}) {
+  const r = spawnSync(cmd, cmdArgs, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', ...opts });
+  if (r.status !== 0) {
+    console.error(`failed: ${cmd} ${cmdArgs.join(' ')}`);
+    process.exit(r.status ?? 1);
+  }
+}
+
+function published(name, version) {
+  const r = spawnSync('npm', ['view', `${name}@${version}`, 'version'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
+  return r.status === 0 && r.stdout.trim() === version;
+}
+
+const manifests = PACKAGES.map((dir) => ({ dir, ...JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')) }));
+const versions = new Set(manifests.map((m) => m.version));
+if (versions.size !== 1) {
+  console.error(`the packages must share one version, found: ${[...versions].join(', ')}`);
+  process.exit(1);
+}
+const [version] = versions;
+const expected = process.env.EXPECTED_VERSION;
+if (expected && expected !== version) {
+  console.error(`the packages are at ${version}, expected ${expected}`);
+  process.exit(1);
+}
+
+const todo = manifests.filter((m) => {
+  if (published(m.name, version)) {
+    console.log(`${m.name}@${version} is already on npm, skipped`);
+    return false;
+  }
+  return true;
+});
+if (todo.length === 0) {
+  console.log('nothing to publish');
+  process.exit(0);
+}
+
+// A clean build: tsc never removes files that no longer have a source.
+for (const dir of PACKAGES) rmSync(join(root, 'packages', dir, 'dist'), { recursive: true, force: true });
+run('pnpm', ['-r', 'build']);
+if (!skipTests) run('pnpm', ['exec', 'vitest', 'run']);
+
+const out = join(root, '.pack');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out);
+for (const m of todo) {
+  const before = new Set(readdirSync(out));
+  run('pnpm', ['pack', '--pack-destination', out], { cwd: join(root, 'packages', m.dir) });
+  const tarball = readdirSync(out).find((f) => !before.has(f));
+  const publishArgs = ['publish', join(out, tarball), '--access', 'public'];
+  if (provenance) publishArgs.push('--provenance');
+  if (dryRun) publishArgs.push('--dry-run');
+  console.log(`\n${dryRun ? 'checking' : 'publishing'} ${m.name}@${version}`);
+  run('npm', publishArgs);
+}
+console.log(dryRun ? '\ndry run done, nothing uploaded' : `\npublished ${todo.map((m) => m.name).join(', ')} at ${version}`);

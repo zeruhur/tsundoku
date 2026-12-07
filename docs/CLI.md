@@ -26,7 +26,18 @@ Everything `tsdku` does is either read the file or append one line to it. You ca
 
 ## 1. Install
 
-Requirements: Node.js 20 or later, pnpm, git.
+Requirements: Node.js 20 or later.
+
+```powershell
+npm install -g @zeruhur/tsundoku
+tsdku --version
+```
+
+To update: `npm install -g @zeruhur/tsundoku@latest`. Your data is not touched: it lives in your own folder (section 2).
+
+### From the source code
+
+To try changes before they are released. Requirements: Node.js 20 or later, pnpm, git.
 
 ```powershell
 git clone https://github.com/zeruhur/tsundoku.git
@@ -41,7 +52,7 @@ Make `tsdku` available everywhere. The first time only, let pnpm create its fold
 pnpm setup
 ```
 
-Then link the CLI from the repository:
+Then link the CLI from the repository (uninstall the npm version first, `npm uninstall -g @zeruhur/tsundoku`, so that only one `tsdku` is on the path):
 
 ```powershell
 pnpm add -g "link:C:\path\to\tsundoku\packages\cli"

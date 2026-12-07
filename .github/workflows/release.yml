@@ -1,10 +1,19 @@
 name: Release
 
-# Creates a GitHub release with its tag, and the notes from the matching
-# section of CHANGELOG.md ("## X.Y.Z - DATE").
-# - Run by hand (Actions > Release > Run workflow): give the version and,
-#   for an older release, the commit to tag.
-# - Or push a tag vX.Y.Z: the release is created for that tag.
+# 1. Creates a GitHub release with its tag, and the notes from the matching
+#    section of CHANGELOG.md ("## X.Y.Z - DATE"). Skipped when the release
+#    already exists, so the workflow can be run again.
+# 2. Publishes the four public packages to npm from the tagged commit, with
+#    npm trusted publishing (no token) and provenance. Versions already on
+#    npm are skipped. Skipped for commits without scripts/publish.mjs
+#    (version 0.1.0).
+#
+# Run by hand (Actions > Release > Run workflow) with the version and, for an
+# older release, the commit to tag; or push a tag vX.Y.Z.
+#
+# Trusted publishing must be set up once per package on npmjs.com
+# (Settings > Trusted publishing): GitHub Actions, user zeruhur, repository
+# tsundoku, workflow release.yml. See docs/RELEASING.md.
 
 on:
   workflow_dispatch:
@@ -16,15 +25,20 @@ on:
         description: 'Commit or branch to tag (default: main)'
         required: false
         default: main
+      npm:
+        description: 'Publish the packages to npm'
+        type: boolean
+        default: true
   push:
     tags: ['v*']
-
-permissions:
-  contents: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       # CHANGELOG.md of main holds the notes of every release, older ones included.
       - uses: actions/checkout@v4
@@ -59,8 +73,42 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
           TARGET: ${{ steps.v.outputs.target }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "release v$VERSION already exists, skipped"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             gh release create "v$VERSION" --target "$TARGET" --title "Tsundoku $VERSION" --notes-file notes.md
           else
             gh release create "v$VERSION" --verify-tag --title "Tsundoku $VERSION" --notes-file notes.md
           fi
+
+  npm:
+    needs: release
+    if: github.event_name == 'push' || inputs.npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - name: Publishable commit
+        id: check
+        run: |
+          if [ -f scripts/publish.mjs ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "no scripts/publish.mjs at this commit: nothing to publish"; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: pnpm/action-setup@v4
+        if: steps.check.outputs.ok == 'true'
+      # Node 24 ships npm 11, which trusted publishing needs.
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - if: steps.check.outputs.ok == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.check.outputs.ok == 'true'
+        env:
+          EXPECTED_VERSION: ${{ needs.release.outputs.version }}
+        run: node scripts/publish.mjs --provenance

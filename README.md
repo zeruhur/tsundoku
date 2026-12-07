@@ -47,17 +47,15 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 - [Web app](docs/PWA.md): run it, connect your data repository, screens, offline use.
 - [The notation](docs/NOTATION.md): the `tsundoku.txt` format on its own, for readers and for anyone writing a tool.
 - [Specification](docs/SPEC.md): the full product specification.
+- [Releasing](docs/RELEASING.md): how a version goes to GitHub and npm.
 
 ## Quick start
 
 ```powershell
-git clone https://github.com/zeruhur/tsundoku.git
-cd tsundoku
-pnpm install
-pnpm build
-pnpm setup                                   # once; then open a new terminal
-pnpm add -g "link:$PWD\packages\cli"
+npm install -g @zeruhur/tsundoku
 ```
+
+To work on the code instead, see [Install from the source code](docs/CLI.md#from-the-source-code).
 
 Then, in a folder of your own (ideally a private git repository):
 
