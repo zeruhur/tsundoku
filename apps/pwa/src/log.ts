@@ -1,12 +1,12 @@
-import { formatToken, type Event, type State } from '@zeruhur/tsundoku-core';
+import { findBook, formatToken, seriesName, type Event, type State } from '@zeruhur/tsundoku-core';
 
 /** One row of the Log screen. */
 export interface LogEntry {
   /** Null for a `+` line without a date. */
   date: string | null;
   line: number;
-  /** Book id or list id the event is about. */
-  target: { kind: 'book' | 'list'; id: string };
+  /** Book id, list id, series id or year the event is about. */
+  target: { kind: 'book' | 'list' | 'series' | 'goal'; id: string };
   /** Title of the book or list, when known. */
   title: string;
   /** What happened, in a few words: "finished *4", "added", "paused for 3m". */
@@ -20,7 +20,7 @@ function duration(d: { n: number; unit: string }): string {
 
 /** Describes an event for the Log, newest first is up to the caller. */
 export function describeEvent(e: Event, state: State): LogEntry {
-  const bookTitle = (id: string) => state.books.find((b) => b.id === id)?.title ?? id;
+  const bookTitle = (id: string) => findBook(state, id)?.title ?? id;
   const listTitle = (id: string) => state.lists.find((l) => l.id === id)?.title ?? id;
   const base = { line: e.line, ...(e.note !== undefined ? { note: e.note } : {}) };
   if (e.op === '&') {
@@ -43,6 +43,13 @@ export function describeEvent(e: Event, state: State): LogEntry {
         return { ...base, date, target, title: listTitle(e.list), action: 'reopened' };
     }
   }
+  if (e.op === '/') {
+    return { ...base, date: e.date, target: { kind: 'series', id: e.series }, title: e.name, action: `named series ${e.series}` };
+  }
+  if (e.op === '!') {
+    const what = e.target === 0 ? `no ${e.unit} goal` : `goal of ${e.target} ${e.unit}`;
+    return { ...base, date: e.date, target: { kind: 'goal', id: String(e.year) }, title: String(e.year), action: what };
+  }
   const target = { kind: 'book' as const, id: e.id };
   const title = e.op === '+' ? e.title : bookTitle(e.id);
   switch (e.op) {
@@ -63,6 +70,10 @@ export function describeEvent(e: Event, state: State): LogEntry {
       return { ...base, date: e.date, target, title, action: e.pause ? `paused for ${duration(e.pause)}` : 'removed' };
     case '^':
       return { ...base, date: e.date, target, title, action: 'back in the pile' };
+    case '%':
+      return { ...base, date: e.date, target, title, action: `corrected to ${[e.authors?.join(' & '), e.title].filter(Boolean).join(' | ')}` };
+    case '<':
+      return { ...base, date: e.date, target, title, action: `merged ${e.drop} into this book` };
   }
 }
 

@@ -153,7 +153,7 @@ function evalPlain(c: Condition, b: Book, moods: MoodConfig | undefined): boolea
       return b.language === undefined ? null : b.language === c.value;
     case 'format':
       // A book with no format is neutral (SPEC 12.1).
-      return b.format === undefined ? null : b.format === c.value;
+      return b.formats.length === 0 ? null : b.formats.includes(c.value);
     case 'author':
       return b.author.some((a) => a.toLowerCase().includes(c.value.toLowerCase()));
     case 'pages': {

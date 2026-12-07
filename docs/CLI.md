@@ -19,12 +19,25 @@ Everything `tsdku` does is either read the file or append one line to it. You ca
 11. [Importing books](#11-importing-books)
 12. [Book metadata: lookup, add by ISBN, enrich](#12-book-metadata-lookup-add-by-isbn-enrich)
 13. [Settings](#13-settings)
-14. [Reference](#14-reference)
-15. [Troubleshooting](#15-troubleshooting)
+14. [Correcting and cleaning up](#14-correcting-and-cleaning-up)
+15. [Exporting](#15-exporting)
+16. [Reference](#16-reference)
+17. [Troubleshooting](#17-troubleshooting)
 
 ## 1. Install
 
-Requirements: Node.js 20 or later, pnpm, git.
+Requirements: Node.js 20 or later.
+
+```powershell
+npm install -g @zeruhur/tsundoku
+tsdku --version
+```
+
+To update: `npm install -g @zeruhur/tsundoku@latest`. Your data is not touched: it lives in your own folder (section 2).
+
+### From the source code
+
+To try changes before they are released. Requirements: Node.js 20 or later, pnpm, git.
 
 ```powershell
 git clone https://github.com/zeruhur/tsundoku.git
@@ -39,7 +52,7 @@ Make `tsdku` available everywhere. The first time only, let pnpm create its fold
 pnpm setup
 ```
 
-Then link the CLI from the repository:
+Then link the CLI from the repository (uninstall the npm version first, `npm uninstall -g @zeruhur/tsundoku`, so that only one `tsdku` is on the path):
 
 ```powershell
 pnpm add -g "link:C:\path\to\tsundoku\packages\cli"
@@ -60,6 +73,14 @@ tsundoku-data/
   recipes.txt      optional: your recipes for reading lists
   moods.txt        optional: the meaning of your mood words
   .gitattributes   contains: tsundoku.txt merge=union
+```
+
+To start one, `tsdku init` creates the files that are missing in the current folder (or `tsdku init PATH`): a commented `tsundoku.txt`, small `recipes.txt` and `moods.txt` to edit, and `.gitattributes`. It never overwrites a file, adds the `merge=union` line to a `.gitattributes` that lacks it, and never runs git.
+
+```powershell
+tsdku init tsundoku-data
+cd tsundoku-data
+git init
 ```
 
 Run `tsdku` from inside that folder: it reads `./tsundoku.txt`, `./recipes.txt` and `./moods.txt` by default. From elsewhere, use `--file`, `--recipes` and `--moods`.
@@ -257,12 +278,15 @@ Books with `series:ID/N` are proposed in order: only the lowest volume of each s
 tsdku series                       # every series: volumes, read, next volume and its status
 tsdku series show sao              # the volumes in order, with state and last reading
 tsdku series detect --dry-run      # series: tokens proposed from titles such as "(Sword Art Online, #7)"
+tsdku series name sao "Sword Art Online"   # display name, written as "/ DATE sao Sword Art Online"
 ```
 
 ```text
 $ tsdku series
-sao  4 volumes, 1 read, next: sao-2 (volume 2, available, owned)
+sao (Sword Art Online)  4 volumes, 1 read, next: sao-2 (volume 2, available, owned)
 ```
+
+A series id is short; its name is what you see. Imports write the name of each new series for you (`/` lines, before the books), and so does `series detect`. To change a name, run `series name` again: the last one wins.
 
 `series detect` proposes one `@` line for each book without a series whose title ends with `(Series Name, #N)` or `(Series Name #N)`, and asks before writing each one (`y`, `n`, or `s` to skip the rest). `--from-volume` also uses titles with `Vol. N`, `Vol N` or `Volume N`. `--yes` writes without asking, but only the parenthesized form. The title is not changed. The series id is derived from the name like a book id.
 
@@ -458,6 +482,25 @@ Pages are effective pages: a book with only a word count counts 300 words a page
 
 `--json` returns chart-ready data.
 
+### Goals
+
+A goal is a number of books, or of pages, to finish in a year:
+
+```powershell
+tsdku goal 2027 52        # 52 books in 2027: writes "! DATE 2027 52"
+tsdku goal 2027 15000p    # and 15000 pages
+tsdku goal                # every goal with its progress
+tsdku goal 2027           # one year
+tsdku goal 2027 0         # no books goal any more (0p for pages)
+```
+
+```text
+$ tsdku goal
+goal 2026: 41 / 50 books (82%), 6 books behind pace, 2.3 books a week to reach it
+```
+
+Books are finished readings, so a reread counts (as in the Goodreads challenge); a caught-up reading of a work in progress does not. Pages are the effective pages of those books. The pace compares what you have done with a steady pace from 1 January to today. `tsdku stats` shows the goal of the year on its first lines (of `--year` when given), `stats --review` shows it too, and `stats --json` has it in `goal`.
+
 ## 10. Checking the file
 
 ```text
@@ -472,7 +515,7 @@ line 42: error E_UNKNOWN_ID: unknown id "citimv" (did you mean "citinv"?)
 recipes.txt: line 3: error E_RECIPE_DIRECTIVE: unknown directive "color:"
 ```
 
-Errors mean the line is ignored; warnings are informational (for example, a loan past its due date). Exit code 0 without errors, 1 with at least one. Run it after editing the file by hand. The meaning of every code is in [NOTATION.md](NOTATION.md#9-diagnostics).
+Errors mean the line is ignored; warnings are informational (for example, a loan past its due date). Exit code 0 without errors, 1 with at least one. Run it after editing the file by hand. The meaning of every code is in [NOTATION.md](NOTATION.md#10-diagnostics).
 
 ## 11. Importing books
 
@@ -754,7 +797,74 @@ To get a Google Books key: in the Google Cloud console, create a project, enable
 
 The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 
-## 14. Reference
+## 14. Correcting and cleaning up
+
+Books come from many places (Goodreads, Kindle, ebook folders, the phone), so the file collects typos and duplicates. These commands fix them with new lines: nothing written earlier is changed, except by `undo`, which removes the last lines.
+
+### rename
+
+```powershell
+tsdku rename calvino-citta --title "Le città invisibili"
+tsdku rename calvino-citta --author "Italo Calvino" --note "typo in the import"
+```
+
+Writes `% DATE id Author | Title`. Give `--author`, `--title` or both; what you leave out stays as it is. The id does not change.
+
+### dupes
+
+```powershell
+tsdku dupes
+tsdku dupes --likely
+tsdku dupes --json
+```
+
+Lists groups of books that are probably the same work, with the reason: same ISBN, same ASIN, same author and title (exact), or a similar title by an author with the same surname (likely, for example `Dune` and `Dune: Deluxe Edition`). Titles with different numbers (`Vol. 1`, `Vol. 2`) are never similar. Each group ends with the commands to merge it or to mark it as different works. `--likely` shows only the groups with similar titles.
+
+### merge
+
+```powershell
+tsdku merge dune dune-k
+```
+
+Shows both books and what the second brings (format, ASIN, tags, readings, lists), asks, then writes `< DATE dune dune-k`. From then on there is one book, `dune`: the readings of both count once, the lists hold `dune`, and `dune-k` still works in commands (they write `dune`). `--yes` skips the question. Which one to keep: the record with the better author and title; the other fills what it lacks.
+
+A paperback and its ebook are the same work: merge them, and the book gets both formats.
+
+### distinct
+
+```powershell
+tsdku distinct dune dune-messiah
+```
+
+Writes `@ DATE dune distinct:dune-messiah`: the two are different works, and `dupes` stops pairing them. `tsdku set dune -distinct:dune-messiah` takes it back.
+
+### undo
+
+```powershell
+tsdku undo
+tsdku undo 3
+```
+
+Shows the last line (or the last N lines that are not blank, comments included), asks, and removes them. To undo an import, count its lines and the `; import` line above them. `undo` refuses when the rest of the file would have errors it did not have (for example an earlier line naming a book added in a removed line); `--force` removes the lines anyway. `--yes` skips the question.
+
+`tsdku` never commits: commit after `undo` as after any other change. A line already pushed is still in the history of your data repository.
+
+## 15. Exporting
+
+```powershell
+tsdku export                                   # JSON to the screen
+tsdku export --out tsundoku.json               # JSON to a file
+tsdku export --format csv --out books.csv      # one row per book
+tsdku export --format goodreads --out gr.csv   # for Goodreads or StoryGraph
+```
+
+The export is a copy; `tsundoku.txt` stays the source and is not changed.
+
+- **json** holds everything the tools know about each book: readings with dates, ratings and notes, pauses, lists, moods, series names and goals.
+- **csv** is a flat table, one row per book, for a spreadsheet: state, status, length, identifiers, series, tags, moods, lists, times read, last read and last rating.
+- **goodreads** has the columns of a Goodreads export. Goodreads and StoryGraph both import it. A book you have finished at least once is on `read`, one you are reading on `currently-reading`, the others on `to-read`; removed books never finished are left out and listed. Ratings become whole stars, the series goes back into the title as `(Name, #N)`, tags become shelves. Notes, moods, lists and earlier readings are lost on the way: keep the JSON export for those.
+
+## 16. Reference
 
 ### Commands
 
@@ -764,13 +874,16 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `next`, `season DURATION`, `path` | [6](#6-what-to-read-next) |
 | `add`, `set` | [4](#4-adding-and-updating-books) |
 | `start`, `finish`, `abandon`, `pause`, `remove`, `back` | [5](#5-recording-your-reading) |
-| `series`, `series show ID`, `series detect` | [6](#series) |
+| `init [DIR]` | [2](#2-your-data-folder) |
+| `series`, `series show ID`, `series detect`, `series name` | [6](#series) |
 | `moods`, `moods book ID`, `moods try` | [6](#moods) |
 | `list ...` | [8](#8-thematic-lists) |
-| `stats` | [9](#9-statistics) |
+| `stats`, `goal` | [9](#9-statistics) |
 | `import goodreads FILE`, `import csv FILE`, `import folder PATH`, `import kindle [FILE]` | [11](#11-importing-books) |
 | `lookup`, `add --isbn`, `add --search`, `enrich` | [12](#12-book-metadata-lookup-add-by-isbn-enrich) |
 | `config` | [13](#13-settings) |
+| `rename`, `dupes`, `merge`, `distinct`, `undo` | [14](#14-correcting-and-cleaning-up) |
+| `export` | [15](#15-exporting) |
 
 `tsdku --help` prints the full syntax.
 
@@ -785,6 +898,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `--date DATE` | `--as-of` | date of the written line only |
 | `--json` | | machine-readable output |
 | `--help` | | usage |
+| `--version` | | the version of `tsdku` |
 
 ### Exit codes
 
@@ -804,7 +918,7 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 | `TSDKU_CONFIG` | path of the config file |
 | `TSDKU_CACHE_DIR` | folder of the metadata cache |
 
-## 15. Troubleshooting
+## 17. Troubleshooting
 
 **`tsdku` is not recognized.** Run `pnpm setup` once and open a new terminal (restart VS Code if you use its terminal), then `pnpm add -g "link:..."` again. Meanwhile, `node path\to\tsundoku\packages\cli\dist\index.js` works.
 
@@ -818,6 +932,6 @@ The environment variable `GOOGLE_BOOKS_API_KEY`, when set, wins over the file.
 
 **A line was refused** (`error: not written: ...`). The message names the problem: an unknown id (`did you mean ...?`), a book already being read, a book that is not in the list. Nothing was written.
 
-**`check` reports errors after a hand edit.** Every message has a line number and a code; [NOTATION.md](NOTATION.md#9-diagnostics) explains each code. The rest of the file keeps working meanwhile.
+**`check` reports errors after a hand edit.** Every message has a line number and a code; [NOTATION.md](NOTATION.md#10-diagnostics) explains each code. The rest of the file keeps working meanwhile.
 
 **Something looks wrong in the derived state.** Remember that events are applied by date, not by position in the file, and that a pause ends by itself on its end date. `tsdku list show`, `tsdku stats` and `--json` outputs show what `tsdku` computed.

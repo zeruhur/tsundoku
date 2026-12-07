@@ -1,8 +1,10 @@
-import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, formatLine, type Book, type State } from '@zeruhur/tsundoku-core';
+import { createSeriesIdAssigner, detectParenSeries, detectVolumeSeries, formatLine, isValidId, seriesNameEvents, type Book, type State } from '@zeruhur/tsundoku-core';
 import { appendLines, CliError, describeLastReading, loadState, out, type Ctx } from './cli.js';
 
 interface SeriesRow {
   id: string;
+  /** Display name (SPEC 14.1), when the series has one. */
+  name?: string;
   volumes: number;
   read: number;
   /** Lowest volume that is not read or removed: the one the series gate lets through (SPEC 10.4). */
@@ -20,8 +22,10 @@ function seriesRows(state: State): SeriesRow[] {
   return ids.map((id) => {
     const vols = volumesOf(state, id);
     const next = vols.find((b) => b.state !== 'read' && b.state !== 'removed');
+    const name = state.seriesNames[id];
     return {
       id,
+      ...(name !== undefined ? { name } : {}),
       volumes: vols.length,
       read: vols.filter((b) => b.state === 'read').length,
       next: next ? { id: next.id, number: next.series!.number, title: next.title, state: next.state, status: next.status } : null,
@@ -36,6 +40,8 @@ interface Proposal {
   number: number;
   source: 'parenthesized' | 'volume';
   line: string;
+  /** `/` line naming a new series (SPEC 14.1), written before the first volume. */
+  nameLine?: string;
 }
 
 /** `@` lines with `series:` tokens for books without a series, from their titles (SPEC 10.6). */
@@ -48,7 +54,8 @@ function detect(state: State, ctx: Ctx, fromVolume: boolean): Proposal[] {
     if (!found) continue;
     const series = assign(found.name);
     const line = formatLine({ op: '@', line: 0, date: ctx.date, id: b.id, tokens: [{ kind: 'series', id: series, number: found.number }] });
-    out.push({ id: b.id, title: b.title, series, number: found.number, source: found.source, line });
+    const [named] = seriesNameEvents(state, [series], assign.names, ctx.date);
+    out.push({ id: b.id, title: b.title, series, number: found.number, source: found.source, line, ...(named ? { nameLine: formatLine(named) } : {}) });
   }
   return out;
 }
@@ -66,7 +73,7 @@ export async function cmdSeries(ctx: Ctx, rest: string[]): Promise<number> {
     if (rows.length === 0) out(ctx, 'no series');
     for (const r of rows) {
       const next = r.next ? `next: ${r.next.id} (volume ${r.next.number}, ${r.next.state}, ${r.next.status})` : 'all read';
-      out(ctx, `${r.id}  ${r.volumes} volume${r.volumes === 1 ? '' : 's'}, ${r.read} read, ${next}`);
+      out(ctx, `${r.id}${r.name !== undefined ? ` (${r.name})` : ''}  ${r.volumes} volume${r.volumes === 1 ? '' : 's'}, ${r.read} read, ${next}`);
     }
     return 0;
   }
@@ -76,10 +83,12 @@ export async function cmdSeries(ctx: Ctx, rest: string[]): Promise<number> {
     const { state } = loadState(ctx);
     const vols = volumesOf(state, id);
     if (vols.length === 0) throw new CliError(`unknown series "${id}"`);
+    const name = state.seriesNames[id];
     if (ctx.json) {
-      out(ctx, JSON.stringify({ id, books: vols.map((b) => ({ id: b.id, number: b.series!.number, title: b.title, author: b.author, state: b.state, status: b.status, wip: b.wip, lastReading: b.readings[b.readings.length - 1] ?? null })) }, null, 2));
+      out(ctx, JSON.stringify({ id, ...(name !== undefined ? { name } : {}), books: vols.map((b) => ({ id: b.id, number: b.series!.number, title: b.title, author: b.author, state: b.state, status: b.status, wip: b.wip, lastReading: b.readings[b.readings.length - 1] ?? null })) }, null, 2));
       return 0;
     }
+    if (name !== undefined) out(ctx, name);
     const width = Math.max(...vols.map((b) => String(b.series!.number).length));
     for (const b of vols) {
       out(ctx, `${String(b.series!.number).padStart(width)}. ${b.id}  ${b.author.join(' & ')} | ${b.title}  ${b.state}, ${b.status}${b.wip ? ', wip' : ''}  ${describeLastReading(b)}`);
@@ -95,10 +104,12 @@ export async function cmdSeries(ctx: Ctx, rest: string[]): Promise<number> {
     const { state } = loadState(ctx);
     const proposals = detect(state, ctx, Boolean(ctx.values['from-volume']));
     const written: string[] = [];
+    const namesWritten = new Set<string>();
     let skipAll = false;
     for (const p of proposals) {
       if (!ctx.json) {
         out(ctx, `${p.id} (${p.title}): series ${p.series} volume ${p.number}${p.source === 'volume' ? ' (Vol. N form)' : ''}`);
+        if (p.nameLine !== undefined && !namesWritten.has(p.series)) out(ctx, `  ${p.nameLine}`);
         out(ctx, `  ${p.line}`);
       }
       if (dryRun || skipAll) continue;
@@ -113,7 +124,9 @@ export async function cmdSeries(ctx: Ctx, rest: string[]): Promise<number> {
       }
       if (!accept) continue;
       // One by one, so that an interrupted run can be started again.
-      appendLines(ctx, [p.line]);
+      const withName = p.nameLine !== undefined && !namesWritten.has(p.series);
+      appendLines(ctx, withName ? [p.nameLine!, p.line] : [p.line]);
+      namesWritten.add(p.series);
       written.push(p.id);
     }
     if (ctx.json) out(ctx, JSON.stringify({ dryRun, proposals, written }, null, 2));
@@ -121,5 +134,19 @@ export async function cmdSeries(ctx: Ctx, rest: string[]): Promise<number> {
     return 0;
   }
 
-  throw new CliError(`unknown series command "${sub}" (show, detect)`, 2);
+  if (sub === 'name') {
+    // SPEC 14.1: `tsdku series name ID "Name"` appends `/ DATE ID Name`.
+    const name = extra.join(' ').trim();
+    if (id === undefined || name === '') throw new CliError('usage: tsdku series name ID "Name"', 2);
+    if (!isValidId(id)) throw new CliError(`invalid series id "${id}"`, 2);
+    if (name.includes(' | ')) throw new CliError('a series name cannot contain " | "', 2);
+    const { state } = loadState(ctx);
+    if (!state.books.some((b) => b.series?.id === id)) throw new CliError(`no book belongs to series "${id}"`);
+    const line = formatLine({ op: '/', line: 0, date: ctx.date, series: id, name, ...(typeof ctx.values.note === 'string' ? { note: ctx.values.note } : {}) });
+    appendLines(ctx, [line]);
+    out(ctx, ctx.json ? JSON.stringify({ line }, null, 2) : line);
+    return 0;
+  }
+
+  throw new CliError(`unknown series command "${sub}" (show, detect, name)`, 2);
 }

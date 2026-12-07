@@ -34,6 +34,8 @@ There is no server of its own (SPEC 7.4): each visitor's GitHub token, repositor
 - Add a way for visitors to reach you with privacy questions (an email address, a contact page): the app has no account system to attach one to, so this is on whoever deploys it.
 - Do not add analytics or tracking scripts: the Privacy page states there are none, and `connect-src` would have to be loosened to add any, undoing the point of tightening it.
 
+The repository publishes the app on GitHub Pages at every push to `main` (`.github/workflows/pages.yml`), once Pages is enabled with "GitHub Actions" as its source in the repository settings: https://zeruhur.github.io/tsundoku/.
+
 ## Connect your repository
 
 1. In the app, open Settings (the gear in the header) and write the **Data repository** (`owner/name`, or the repository URL), the **Branch** (empty for the default) and the **Folder** (empty for the root).
@@ -63,9 +65,9 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
 | Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive. |
 | Log | Every line of the file as an event, newest first, with search. |
-| Stats | The statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review. |
+| Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
-| Settings | GitHub repository and token, a local file, the Google Books key, changes not saved yet, problems found in the files, example data, forget, the app's version. |
+| Settings | GitHub repository and token, a local file, the Google Books key, changes not saved yet, problems found in the files, export (JSON, CSV, Goodreads CSV), example data, forget, the app's version. |
 | Privacy | What is kept on this device, which services the browser talks to directly, and what the host of the page can see. Reachable with no data loaded. |
 
 The reference date is today, in your local time.
@@ -87,9 +89,12 @@ Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would
 | Book | Pause for 2 weeks to 1 year; Remove from the pile | `- ... pause:N`, `-` |
 | Book | Back to the pile | `^` |
 | Book | Edit tokens (`~light -#essay 320p`) | `@` |
+| Book | Edit author and title | `%` |
+| Book | Possible duplicates: Merge into this book; Not the same book | `<`, `@ ... distinct:` |
 | Book | Add to a list | `& ... +` |
 | Pile, Library | Select several books, then apply tokens to all of them | one `@` per book |
-| Import | Kindle for PC catalog, a folder of ebook files | `+` per new book |
+| Import | Kindle for PC catalog, a folder of ebook files | `+` per new book, `/` per new series |
+| Stats | Set or change the goal of a year: books, pages, or both; an empty field removes it | `!` |
 | Lists | New list; make a list from the Pile filter | `& [id] Title`, `& ... +` |
 | List | Remove a book; drag to reorder, then "Save the order" | `& ... -`, `& ... =` |
 | List | Rename, archive, reopen | `& ... @`, `x`, `^` |
@@ -116,6 +121,16 @@ From Add, follow "import from Kindle for PC or ebook files". Choose the status t
 - **Ebook files**: choose a folder of EPUB, PDF, MOBI or AZW files, or the files themselves (on a phone, where a folder cannot be picked). The app reads title, author, language, ISBN, series and pages from each file, as `tsdku import folder` does. New books are checked; doubtful ones (title and author from the file name, or missing) are unchecked: check them before adding. Press "Add N books".
 
 The files are read in the browser and never uploaded. All the books go in one commit. Picking the same files again finds the books already added.
+
+### Correcting mistakes
+
+- **Undo**: after each change the header shows **Undo** for 10 seconds. Settings lists the last changes made from this browser, with Undo on the most recent. A change not yet sent is simply dropped. A change already saved is undone with one more commit, only if its lines are still the last lines of `tsundoku.txt` on GitHub: if something was written after it (from another device or `tsdku`), the app says so and does nothing.
+- **Edit author and title** on the book page fixes a typo without touching the rest; the id stays the same.
+- **Possible duplicates** on the book page lists books that look like the same work (same ISBN or ASIN, same author and title, or a similar title). **Merge into this book** makes them one book with the readings, formats and tags of both; **Not the same book** stops pairing them. A link to a merged book opens the book it was merged into.
+
+### Exporting
+
+Settings has three buttons: **JSON** (everything), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
 
 ### How saving works
 

@@ -231,7 +231,8 @@ describe('import goodreads', () => {
     const r = await run(['import', 'goodreads', csv], { prompt: async () => 'y' });
     expect(r.code).toBe(0);
     expect(file().startsWith(before)).toBe(true);
-    expect(file()).toContain('\n\n; import goodreads 2026-12-02\n+ 2024-03-01 [rinaldi-ponte]');
+    expect(file()).toContain('\n\n; import goodreads 2026-12-02\n/ 2026-12-02 tides Tides\n');
+    expect(file()).toContain('\n+ 2024-03-01 [rinaldi-ponte]');
     expect((await run(['check'])).code).toBe(0);
     const again = await run(['import', 'goodreads', csv, '--yes']);
     expect(again.stdout).toContain('nothing to add');

@@ -20,7 +20,7 @@ recipe: default (weighted)
 
 ## Status
 
-Version 0.1, in progress.
+Version 0.2.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |
@@ -35,6 +35,9 @@ Version 0.1, in progress.
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
 | Web app (PWA), read-only | done |
 | Web app, writing, barcode scanning | done, being tried on real data |
+| Corrections, merging duplicates, undo | done |
+| CI and web app on GitHub Pages | done |
+| Series names, yearly goals, export (JSON, CSV, Goodreads), `tsdku init` | done (0.2.0) |
 
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
@@ -44,21 +47,20 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 - [Web app](docs/PWA.md): run it, connect your data repository, screens, offline use.
 - [The notation](docs/NOTATION.md): the `tsundoku.txt` format on its own, for readers and for anyone writing a tool.
 - [Specification](docs/SPEC.md): the full product specification.
+- [Releasing](docs/RELEASING.md): how a version goes to GitHub and npm.
 
 ## Quick start
 
 ```powershell
-git clone https://github.com/zeruhur/tsundoku.git
-cd tsundoku
-pnpm install
-pnpm build
-pnpm setup                                   # once; then open a new terminal
-pnpm add -g "link:$PWD\packages\cli"
+npm install -g @zeruhur/tsundoku
 ```
+
+To work on the code instead, see [Install from the source code](docs/CLI.md#from-the-source-code).
 
 Then, in a folder of your own (ideally a private git repository):
 
 ```powershell
+tsdku init
 tsdku add "Calvino | Le città invisibili" 164p it owned
 tsdku start calvino-citta
 tsdku next

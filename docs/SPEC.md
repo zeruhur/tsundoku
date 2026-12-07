@@ -47,6 +47,10 @@ Every line is an event: an operator, a date, a book id, then fields. Segments ar
 | `-` | Remove from the pool, for a period or for good | `- DATE id [pause:DURATION] [\| reason]` |
 | `^` | Put a read or removed book back in the pool | `^ DATE id [\| reason]` |
 | `&` | Thematic list event (see section 8) | `& DATE list-id ...` |
+| `%` | Correct author and title (section 13.1) | `% DATE id Author \| Title [\| note]` |
+| `<` | Merge two records of the same work (section 13.2) | `< DATE keep drop [\| note]` |
+| `/` | Name a series (section 14.1) | `/ DATE series-id Name [\| note]` |
+| `!` | Set a reading goal (section 14.2) | `! DATE YEAR N[p] [\| note]` |
 | `;` | Comment, ignored by the parser | `; text` |
 
 Blank lines are ignored. Leading and trailing whitespace is trimmed.
@@ -85,7 +89,8 @@ On `+` and `@` lines, tokens are separated by spaces, in any order. The token ty
 | ISBN | `isbn:9788804668237` | ISBN-10 or ISBN-13, hyphens ignored, stored normalized |
 | ASIN | `asin:B000FBJCJQ` | Amazon identifier, stored as is |
 | Cover | `cover:https://...` | Manual cover URL, `https` only (section 9.5) |
-| Format | `format:ebook` | `paper`, `ebook` or `audio` (section 12.1); removed with `-format` |
+| Format | `format:ebook` | `paper`, `ebook` or `audio` (section 12.1); several on one line form a set (13.3); removed with `-format` |
+| Distinct | `distinct:dune2` | Not the same work as that book (section 13.4); removed with `-distinct:ID` |
 | Tag | `#essay` | Free tag. Regex `^#[\p{L}\p{N}_-]+$` |
 | Mood | `~light`, `~cozy`, `~melancholic` | Free mood words (section 11) |
 | Tag removal | `-#essay` | Only on `@` |
@@ -242,6 +247,7 @@ The validator (`tsdku check`) reads the file and reports problems per line. It n
 | `W_LOAN_OVERDUE` | warning | `due:` date is before `asOf` and the book is not `read` | none |
 | `W_SERIES_DUPLICATE` | warning | two books with the same series id and number (10.1) | none |
 | `W_CAUGHT_UP_NOT_WIP` | warning | `caught-up` on a book without `wip` (10.3) | none |
+| `W_UNKNOWN_SERIES` | warning | `/` names a series that no book belongs to (14.1) | name kept |
 
 Message format, one per line:
 
@@ -590,6 +596,7 @@ Commands for v0.1:
 | `tsdku import goodreads FILE [--dry-run]` | Goodreads import |
 | `tsdku lookup`, `tsdku add --isbn`, `tsdku add --search`, `tsdku enrich` | metadata, see 9.3 |
 | `tsdku series`, `tsdku series show`, `tsdku series detect`, `finish --caught-up` | series and works in progress, see 10.6 |
+| `tsdku series name`, `tsdku goal`, `tsdku export`, `tsdku init`, `tsdku --version` | see 14 |
 | `tsdku moods`, `tsdku moods book`, `tsdku moods try` | mood vocabulary and rules, see 11.7 |
 | `tsdku import folder PATH`, `tsdku import csv FILE`, `tsdku import kindle [FILE]` | ebook folders, generic CSV and the Kindle for PC catalog, see 12.2, 12.3 and 12.4 |
 
@@ -1000,7 +1007,7 @@ Effect on derived data and statistics:
 
 ### 10.7 Out of scope
 
-- Display names for series: the series id is the only name for now (see open questions).
+- Display names for series: added later with the `/` line (14.1).
 - Chapter-level progress inside a reading.
 - Metadata lookup from fanfiction sites: AO3 and similar sites have no public API.
 
@@ -1136,7 +1143,7 @@ Two more ways to add books, both local, plus a token for the format of a copy.
 
 | Token | Example | Meaning |
 | --- | --- | --- |
-| Format | `format:ebook` | Format of the copy: `paper`, `ebook` or `audio`. One value per book; a new one replaces the old |
+| Format | `format:ebook` | Format of the copy: `paper`, `ebook` or `audio`. The format tokens of one line form a set that replaces the old one (13.3) |
 | Format removal | `-format` | Only on `@` |
 
 Valid on `+` and `@`. New filter condition `format:ebook` (also usable in `prefer:` / `avoid:`, so `--prefer "format:ebook"` works when traveling). A book with no format is neutral, as with other missing data.
@@ -1251,15 +1258,213 @@ File parsing (ZIP, OPF, PDF trailer and page tree, MOBI and EXTH headers) goes i
 
 ---
 
-## 13. Out of scope for v0.1
+## 13. Data maintenance
+
+Data arrives from several sources (Goodreads, ebook folders, the Kindle catalog, CSV, the web app on a phone), so it needs ways to be corrected without hand-editing the file: correct a book's author and title, merge two records of the same work, say that two similar records are different works, undo the last write. The file stays append-only: corrections and merges are new lines, and only undo removes lines, and only the last ones.
+
+### 13.1 Correcting author and title
+
+```
+% DATE id Author | Title [| note]
+```
+
+- Replaces the author (several authors separated by ` & `, as on `+`) and the title of the book.
+- An empty author keeps the current author: `% 2026-12-07 citinv | Le città invisibili`. An empty title keeps the current title: `% 2026-12-07 citinv Italo Calvino`. Both empty: `E_SYNTAX`.
+- Applied in date order with the other events. The id never changes, also when it was derived from the old author and title.
+- Duplicate detection in importers and in `dupes` uses the current author and title.
+
+### 13.2 Merging two records
+
+```
+< DATE keep drop [| note]
+```
+
+`drop` and `keep` are the same work: from now on there is one book, `keep`.
+
+- A merge does not depend on its date or its position in the file: it applies to every line of `drop`, before and after it. This keeps the result the same after a git merge that reorders lines.
+- Every event of `drop` (`@`, `%`, `>`, `=`, `x`, `-`, `^`, list lines) counts as an event of `keep`, replayed with the others by `(date, line)`.
+- Attributes: `keep` starts from its own `+` line; then the `+` line of `drop` fills the values `keep` lacks (pages, words, language, year, series, ISBN, ASIN, cover, URL, status when `keep` has `?`), and adds its tags, moods and formats. Later `@` lines of either id apply in date order as usual. `addedOn` is the earlier of the two. Notes of both are kept.
+- Two events that become identical after the merge (same operator and date, and same rating, `caught-up` and pause) count once, so a reading recorded on both records is not doubled.
+- Lists: `drop` is replaced by `keep`, without duplicates and without warnings.
+- Chains are allowed: `< D a b` and `< D b c` make `c` and `b` part of `a`.
+- New lines may still name `drop`: they apply to `keep`. The CLI and the web app write `keep`.
+- The book keeps the list of merged ids in `Book.aliases`.
+
+Diagnostics:
+
+| Code | Level | Case | Effect |
+| --- | --- | --- | --- |
+| `E_UNKNOWN_ID` | error | `keep` or `drop` has no `+` | line ignored |
+| `E_MERGE_SELF` | error | `keep` and `drop` are the same book, also through earlier merges (a cycle) | line ignored |
+| `W_MERGE_REPEATED` | warning | `drop` was already merged into another book | line ignored |
+
+### 13.3 Several formats
+
+A book can be owned in more than one format (a paperback and its ebook).
+
+- The format tokens of one `+` or `@` line form a **set** that replaces the previous set: `@ 2026-12-07 dune format:paper format:ebook`. `-format` clears the set.
+- `Book.formats: Format[]` replaces `Book.format`, in the canonical order `paper`, `ebook`, `audio`.
+- The filter condition `format:ebook` matches a book whose set contains `ebook`; a book with an empty set is neutral, as before.
+- A merge (13.2) adds the formats of `drop` to `keep`.
+
+### 13.4 Different works with similar records
+
+```
+@ DATE id distinct:other
+```
+
+- New token `distinct:ID`, valid on `+` and `@`: the two books are different works, and `dupes` never pairs them. It is symmetric: written on one book, it holds for both.
+- `-distinct:ID` on `@` removes it.
+- An unknown id in `distinct:` is kept and ignored, with no diagnostic: it does no harm.
+
+### 13.5 Finding duplicates
+
+`findDuplicates(state)` in core returns groups of books that are probably the same work. Every pair has a reason:
+
+| Reason | Rule | Confidence |
+| --- | --- | --- |
+| `isbn` | same ISBN (ISBN-10 compared as ISBN-13; placeholder ISBNs ignored) | exact |
+| `asin` | same ASIN | exact |
+| `work` | same normalized author and title, as in 6.5 | exact |
+| `similar` | same normalized surname of the first author, and either the same main title (the title before a subtitle introduced by `:` or ` - `, without groups in brackets: `Dune` and `Dune: Deluxe Edition`) or a similarity of 0.85 or more (Levenshtein on normalized titles of at least 6 characters). Titles with different numbers in them (`Vol. 1` and `Vol. 2`), or different volumes of the same series, are never similar | likely |
+
+Pairs marked `distinct` are left out. Pairs are joined into groups (a book can be in only one group); a group's confidence is the lowest of its pairs. Groups are sorted with exact ones first, then by the id of their first book.
+
+### 13.6 Undo
+
+Undo removes the **last** lines of the file. It is the only operation that removes lines, and it never touches anything but the end of the file.
+
+- CLI: `tsdku undo [N] [--yes] [--force]` shows the last N lines that are not blank (default 1, comment lines included, so an import block with its `; import` header can be undone with the right N), asks for confirmation and removes them. It refuses when the remaining file would have errors it did not have before (for example an earlier line that names a book added in a removed line), unless `--force`.
+- Web app: after every write, an **Undo** button appears for 10 seconds; Settings shows the last writes with **Undo** on the most recent. A write still in the queue is simply removed from it. A write already saved is undone with one commit (`Undo: ...`) only if its lines are still the exact last lines of the file on GitHub; otherwise the app refuses and says that the file changed after that write. The app keeps the last 20 writes (lines and date) in IndexedDB.
+- `tsdku` never commits: after `undo`, commit as usual.
+
+### 13.7 CLI
+
+| Command | Action |
+| --- | --- |
+| `tsdku rename ID [--author TEXT] [--title TEXT] [--note TEXT]` | append `%` (at least one of author and title) |
+| `tsdku dupes [--json] [--likely]` | groups of probable duplicates with reasons; `--likely` shows only `similar` pairs |
+| `tsdku merge KEEP DROP [--yes]` | shows both books and what `DROP` brings, then appends `<` |
+| `tsdku distinct A B` | appends `@ DATE A distinct:B` |
+| `tsdku undo [N] [--yes] [--force]` | 13.6 |
+
+Every write command resolves a merged id to its `keep` before writing.
+
+### 13.8 Web app
+
+- Book page: **Edit author and title** writes `%`.
+- Book page: **Possible duplicates**, from `findDuplicates`, with **Merge into this book** (writes `< DATE this other`) and **Not the same book** (writes `distinct:`).
+- A page for a merged id opens the `keep` book.
+- Undo as in 13.6.
+
+---
+
+## 14. Series names, goals, export and setup
+
+Added in version 0.2.0 of the notation and the tools. A file that uses `/` or `!` cannot be read by version 0.1.0, which reports those lines as `E_SYNTAX`.
+
+### 14.1 Series names
+
+A series id (`sao`) is short and stable; a display name (`Sword Art Online`) is for people. A `/` line gives a series its name:
+
+```
+/ 2026-12-07 sao Sword Art Online
+/ 2026-12-07 expanse The Expanse | from the Goodreads titles
+```
+
+- The series id follows the book id pattern. The name is the rest of the head segment: free text, without ` | `. The optional note follows ` | `.
+- Names are replayed with the other events, by `(date, line)`: the last one wins. To rename, append a new `/` line.
+- A `/` line for a series id that no book belongs to at the end of replay gives warning `W_UNKNOWN_SERIES`, with a "did you mean" suggestion. The name is kept, so a name written before the books is fine once they arrive.
+- Derived data: `State.seriesNames`, a map from series id to name. Wherever a series is shown (CLI `series`, `series show`, the book screen of the web app, exports), the name is used when there is one, else the id.
+- Importers write names. Goodreads, generic CSV, Kindle and folder imports already know the series name when they assign a series id (10.5, 12): they write one `/` line for each series of the import that has no name yet in the file, after the `; import` comment and before the books. The name is the first spelling met in the import (`The Expanse`, also when later rows say `Expanse`). A series that already has a name is never renamed by an import. `series detect` does the same for the series it creates.
+- CLI: `tsdku series name ID "Name"` appends a `/` line; refused when no book belongs to the series.
+
+### 14.2 Reading goals
+
+A goal is a number of books or of pages to finish in a calendar year:
+
+```
+! 2026-12-07 2027 52
+! 2026-12-07 2027 15000p
+! 2027-03-01 2027 40 | too ambitious
+! 2027-06-01 2027 0p | no pages goal after all
+```
+
+- Form: `! DATE YEAR TARGET [| note]`. YEAR has four digits. TARGET is a whole number: books, or pages with the suffix `p`. Anything else is `E_SYNTAX`.
+- A year has at most one books goal and one pages goal. Lines are replayed by `(date, line)`: a later line replaces the goal of the same kind; target `0` removes it.
+- Derived data: `State.goals`, a list of `{ year, books?, pages? }` sorted by year, without empty entries.
+
+Progress (`goalProgress(state, year)` in core), on the reference date `asOf`:
+
+| Value | Definition |
+| --- | --- |
+| books done | finished readings with an end date in the year, rereads included (as the Goodreads challenge counts them); caught-up readings (10.3) do not count |
+| pages done | the effective length (10.2) of the book of each of those readings |
+| elapsed days | from 1 January to `asOf` included, for the current year; all the days of a past year; 0 for a future year |
+| expected | `round(target * elapsed / days in the year)`: where a steady pace would be |
+| delta | `done - expected`: ahead of the pace when positive, behind when negative |
+| per week | `(target - done) / remaining weeks`, rounded up to 0.1 book or to a whole page; 0 when reached or when the year is over |
+
+Shown in:
+
+- `tsdku goal`: every goal with its progress. `tsdku goal YYYY`: one year. `tsdku goal YYYY N` or `YYYY Np`: append a `!` line; `0` removes.
+- `tsdku stats`: the goal of `--year`, or of the current year, on the first lines; `stats --json` gains a `goal` field (null without a goal). `stats --review YYYY` shows the goal of that year.
+- Web app, Stats screen: the goal of the selected year (of the current year for "All years"), with a progress bar per kind, the pace, and a form to set or change it.
+
+### 14.3 Export
+
+Three exports, all computed from the derived state; `tsundoku.txt` stays the source of truth and is never changed.
+
+| Format | Content |
+| --- | --- |
+| `json` | `{ format: "tsundoku-export", version: 1, asOf, books, lists, seriesNames, goals }`: every derived field of every book, with readings and notes. Diagnostics and the mood configuration are left out. `version` is raised when a field changes meaning or goes away |
+| `csv` | one row per book: id, title, author (` & ` between authors), state, status, pages, words, language, year, isbn, asin, formats, series, volume, series name, tags, moods, lists, added, times read, last read, rating. List values are separated by `, `. Column names match the header aliases of `import csv` where they exist |
+| `goodreads` | the columns of a Goodreads library export, which Goodreads and StoryGraph import |
+
+Goodreads mapping:
+
+- Exclusive shelf: `currently-reading` for books `reading`, `waiting`, or paused with an open reading; else `read` when the book has a finished reading (also when it is back in the pile for a reread); else `to-read`. Removed books never finished are left out and listed.
+- Title: with the series suffix `(Name, #N)` when the book has a series, so that importers recover the series.
+- My Rating: the last rating, rounded to whole stars (`4.5` gives `5`); `0` without a rating.
+- Author: the first author; `Author l-f` puts the last word first; `Additional Authors` holds the others.
+- ISBN and ISBN13 in the `="..."` form of the Goodreads export.
+- Date Read: the last finished reading; Date Added: `addedOn`; dates as `YYYY/MM/DD`. Read Count: finished readings. Bookshelves: the tags. Binding: `Paperback`, `Kindle Edition` or `Audiobook` from the formats. Owned Copies: 1 for status `owned`, else 0.
+- Lost on the way: notes, moods, lists, decimal ratings, the dates of earlier readings, pauses and abandons. The JSON export keeps them all.
+
+CSV is written as RFC 4180 with CRLF line ends.
+
+CLI: `tsdku export [--format json|csv|goodreads] [--out FILE]`, JSON to standard output by default. Web app: three buttons in Settings, which build the file in the browser and download it.
+
+### 14.4 Setup
+
+`tsdku init [DIR]` prepares a data folder (default: the current folder, created when missing):
+
+- `tsundoku.txt` with a commented header (a reminder of the operators and a link to the notation);
+- `recipes.txt` with two small recipes;
+- `moods.txt` with four pairs, commented examples of implications and one preset;
+- `.gitattributes` with `tsundoku.txt merge=union`.
+
+An existing file is never overwritten. An existing `.gitattributes` without the `merge=union` line gets it appended. The files it writes pass `tsdku check` with no diagnostics. `init` never runs git: it prints the next steps instead.
+
+### 14.5 Releases
+
+- Versions follow semantic versioning; while the major version is 0, a minor version may change the notation (as 0.2.0 does with `/` and `!`). All packages of the monorepo share one version.
+- `CHANGELOG.md` has one section per release, `## X.Y.Z - YYYY-MM-DD`, newest first, and an `## Unreleased` section on top while work is in progress.
+- The `Release` workflow creates the tag `vX.Y.Z` and the GitHub release, with the notes from the matching section of `CHANGELOG.md`. It runs by hand (version, and the commit to tag), or on the push of a tag.
+- `tsdku --version` prints the version of the CLI.
+- npm: `@zeruhur/tsundoku` (the CLI), `@zeruhur/tsundoku-core`, `@zeruhur/tsundoku-metadata` and `@zeruhur/tsundoku-ebooks` are public; the web app is not published there. Each package holds `dist`, `src` (for the source maps), a README and the license. Dependencies between them are pinned to the same version. `scripts/publish.mjs` builds from scratch, tests, packs with pnpm and publishes with npm in dependency order, skipping versions already published. The Release workflow runs it with npm trusted publishing and provenance; the first version of each package is published by hand (`docs/RELEASING.md`).
+
+---
+
+## 15. Out of scope
 
 - Partial rereads and consultations.
 - Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
+- Kindle highlights and notes (`My Clippings.txt`): excluded from the project scope (2026-12-07).
+- A desktop app (for example with Tauri): excluded from the project scope (2026-12-07); the CLI and the web app are the two interfaces.
 
-## 14. Open questions
+## 16. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
-- [ ] Display names for series (for example `Sword Art Online` for `sao`): a declaration line, or derive them from the first book of the series?
-- [ ] Desktop app with Tauri, after milestone 12: wrap the same Vite app as a native window that reads and writes `tsundoku.txt` in a local clone, without GitHub. Costs: a Rust toolchain in the monorepo, signed builds per platform. The PWA stays the way to use Tsundoku on a phone.

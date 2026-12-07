@@ -36,10 +36,11 @@ describe('format token (SPEC 12.1)', () => {
     ]);
   });
 
-  it('one value per book: a new one replaces the old, -format removes it', () => {
+  it('the format tokens of a line form a set that replaces the old one, -format clears it (SPEC 13.3)', () => {
     const text = '+ 2026-01-01 [glass] Mira Vale | The Glass Orchard | format:ebook\n@ 2026-02-01 glass format:paper\n';
-    expect(load(text, ASOF).books[0]!.format).toBe('paper');
-    expect(load(`${text}@ 2026-03-01 glass -format\n`, ASOF).books[0]!.format).toBeUndefined();
+    expect(load(text, ASOF).books[0]!.formats).toEqual(['paper']);
+    expect(load(`${text}@ 2026-02-15 glass format:ebook format:paper\n`, ASOF).books[0]!.formats).toEqual(['paper', 'ebook']);
+    expect(load(`${text}@ 2026-03-01 glass -format\n`, ASOF).books[0]!.formats).toEqual([]);
   });
 
   it('is written after due and before isbn, and round-trips', () => {
@@ -198,7 +199,8 @@ describe('importCsv (SPEC 12.3)', () => {
       '"Il ponte di vetro (Vetri, #2)",Marta Rinaldi; Luca Bianchi,"=""9788822780775""",2024/03/01,212,ita,Brossura,wanted,"essays, to read; fav"',
     ].join('\n');
     const r = importCsv(csv, empty, { importDate: ASOF });
-    expect(r.lines[1]).toBe('+ 2024-03-01 [rinaldi-ponte] Marta Rinaldi & Luca Bianchi | Il ponte di vetro | 212p it series:vetri/2 wanted format:paper isbn:9788822780775 #essays #to-read #fav');
+    expect(r.lines[1]).toBe('/ 2026-12-03 vetri Vetri');
+    expect(r.lines[2]).toBe('+ 2024-03-01 [rinaldi-ponte] Marta Rinaldi & Luca Bianchi | Il ponte di vetro | 212p it series:vetri/2 wanted format:paper isbn:9788822780775 #essays #to-read #fav');
     expect(r.summary.doubtful).toEqual([]);
   });
 

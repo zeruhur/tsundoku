@@ -1,4 +1,4 @@
-import { classifyToken, formatLine, parseDuration, parseLine, RATING_RE, type Book, type Event, type Token } from '@zeruhur/tsundoku-core';
+import { classifyToken, formatLine, parseDuration, parseLine, RATING_RE, type Book, type Event, type Goal, type Token } from '@zeruhur/tsundoku-core';
 
 /**
  * Lines for every write of the app, built as the CLI builds them (SPEC 7.3,
@@ -152,9 +152,35 @@ export function move<T>(items: readonly T[], from: number, to: number): T[] {
   out.splice(Math.max(0, Math.min(to, out.length)), 0, x!);
   return out;
 }
+/** `% DATE id Author | Title` (SPEC 13.1): an empty author or title keeps the current one. */
+export function renameLine(id: string, date: string, author: string, title: string, note?: string): Built {
+  const a = author.replace(/\s+/g, ' ').trim();
+  const t = title.replace(/\s+/g, ' ').trim();
+  if (a === '' && t === '') return { ok: false, error: 'give an author, a title or both' };
+  if (a.includes(' | ') || t.includes(' | ') || a.endsWith(' |')) return { ok: false, error: 'author and title cannot contain " | "' };
+  const noteError = badNote(note);
+  if (noteError) return { ok: false, error: noteError };
+  const head = `% ${date} ${id}${a ? ` ${a}` : ''}`;
+  const n = noteSuffix(note);
+  return build(t ? `${head} | ${t}${n}` : n ? `${head} |${n}` : head);
+}
+
+/** `< DATE keep drop` (SPEC 13.2). */
+export function mergeLine(keep: string, drop: string, date: string, note?: string): Built {
+  if (keep === drop) return { ok: false, error: 'a book cannot be merged into itself' };
+  const noteError = badNote(note);
+  if (noteError) return { ok: false, error: noteError };
+  return build(`< ${date} ${keep} ${drop}${noteSuffix(note)}`);
+}
+
+/** `@ DATE a distinct:b` (SPEC 13.4). */
+export function distinctLine(a: string, b: string, date: string): Built {
+  if (a === b) return { ok: false, error: 'a book is not distinct from itself' };
+  return build(`@ ${date} ${a} distinct:${b}`);
+}
 
 /** What the book page offers. */
-export type ActionKind = 'start' | 'finish' | 'caught-up' | 'abandon' | 'pause' | 'remove' | 'back' | 'set';
+export type ActionKind = 'start' | 'finish' | 'caught-up' | 'abandon' | 'pause' | 'remove' | 'back' | 'set' | 'rename';
 
 /** Actions offered in each state, from the transition table (SPEC 3.3, 10.3). */
 export function actionsFor(book: Book): { kind: ActionKind; label: string }[] {
@@ -179,11 +205,12 @@ export function actionsFor(book: Book): { kind: ActionKind; label: string }[] {
     if (s === 'read' || s === 'removed') out.push({ kind: 'back', label: 'Back to the pile' });
   }
   out.push({ kind: 'set', label: 'Edit tokens' });
+  out.push({ kind: 'rename', label: 'Edit author and title' });
   return out;
 }
 
 /** Tokens with a value of one book only: never the same for many books at once. */
-const PER_BOOK: ReadonlySet<Token['kind']> = new Set(['pages', 'words', 'year', 'isbn', 'asin', 'series', 'unseries', 'cover', 'uncover', 'url', 'unurl']);
+const PER_BOOK: ReadonlySet<Token['kind']> = new Set(['pages', 'words', 'year', 'isbn', 'asin', 'series', 'unseries', 'cover', 'uncover', 'url', 'unurl', 'distinct', 'undistinct']);
 
 /** False when the token would not change the book (a tag it already has, a mood already set or suppressed). */
 function changes(t: Token, b: Book): boolean {
@@ -197,9 +224,9 @@ function changes(t: Token, b: Book): boolean {
     case 'unmood':
       return b.moods.includes(t.value) || !b.suppressedMoods.includes(t.value);
     case 'format':
-      return b.format !== t.value;
+      return !(b.formats.length === 1 && b.formats[0] === t.value);
     case 'unformat':
-      return b.format !== undefined;
+      return b.formats.length > 0;
     case 'language':
       return b.language !== t.value;
     case 'wip':
@@ -245,4 +272,21 @@ export function batchSetLines(books: Book[], date: string, tokens: string): Batc
     lines.push(built.line);
   }
   return { ok: true, lines, unchanged };
+}
+
+/**
+ * `!` lines that turn the goal of `year` into the values given (SPEC 14.2):
+ * a field left empty removes that goal, an unchanged one writes nothing.
+ * Values are whole numbers from 0; 0 also removes.
+ */
+export function goalLines(year: number, date: string, current: Goal | undefined, books: string, pages: string): { ok: true; lines: string[] } | { ok: false; error: string } {
+  const lines: string[] = [];
+  for (const [unit, raw] of [['books', books], ['pages', pages]] as const) {
+    const s = raw.trim();
+    if (s !== '' && !/^\d+$/.test(s)) return { ok: false, error: `the ${unit} goal must be a whole number` };
+    const target = s === '' ? 0 : Number(s);
+    if (target === (current?.[unit] ?? 0)) continue;
+    lines.push(formatLine({ op: '!', line: 0, date, year, unit, target }));
+  }
+  return { ok: true, lines };
 }

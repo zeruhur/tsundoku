@@ -43,7 +43,12 @@ export type DiagnosticCode =
   | 'E_MOODS_CONDITION'
   | 'E_DUPLICATE_PRESET'
   | 'W_IMPLIED_CONFLICT'
-  | 'W_PRESET_SHADOWS_MOOD';
+  | 'W_PRESET_SHADOWS_MOOD'
+  // data maintenance (SPEC 13)
+  | 'E_MERGE_SELF'
+  | 'W_MERGE_REPEATED'
+  // series names and reading goals (SPEC 14)
+  | 'W_UNKNOWN_SERIES';
 
 export interface Diagnostic {
   line: number;
@@ -75,6 +80,8 @@ export type Token =
   | { kind: 'uncover' }
   | { kind: 'format'; value: Format }
   | { kind: 'unformat' }
+  | { kind: 'distinct'; id: string }
+  | { kind: 'undistinct'; id: string }
   | { kind: 'tag'; value: string }
   | { kind: 'mood'; value: string }
   | { kind: 'untag'; value: string }
@@ -88,7 +95,7 @@ export type Token =
   | { kind: 'unwip' }
   | { kind: 'unknown'; raw: string };
 
-export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&';
+export type Op = '+' | '@' | '>' | '=' | 'x' | '-' | '^' | '&' | '%' | '<' | '/' | '!';
 
 interface EventBase {
   /** 1-based line number in the source text. 0 for events built in code. */
@@ -148,6 +155,40 @@ export interface BackEvent extends EventBase {
   id: string;
 }
 
+/** `% DATE id Author | Title | note` (SPEC 13.1): an absent value keeps the current one. */
+export interface CorrectEvent extends EventBase {
+  op: '%';
+  date: string;
+  id: string;
+  authors?: string[];
+  title?: string;
+}
+
+/** `< DATE keep drop | note` (SPEC 13.2): `id` is the book that stays. */
+export interface MergeEvent extends EventBase {
+  op: '<';
+  date: string;
+  id: string;
+  drop: string;
+}
+
+/** `/ DATE series-id Name | note` (SPEC 14.1): the display name of a series. */
+export interface SeriesNameEvent extends EventBase {
+  op: '/';
+  date: string;
+  series: string;
+  name: string;
+}
+
+/** `! DATE YEAR N` or `! DATE YEAR Np` (SPEC 14.2): a reading goal; 0 removes it. */
+export interface GoalEvent extends EventBase {
+  op: '!';
+  date: string;
+  year: number;
+  unit: 'books' | 'pages';
+  target: number;
+}
+
 /** `& DATE [list-id] Title | note` */
 export interface ListCreateEvent extends EventBase {
   op: '&';
@@ -184,8 +225,8 @@ export interface ListStatusEvent extends EventBase {
 }
 
 export type ListEvent = ListCreateEvent | ListMembersEvent | ListRenameEvent | ListStatusEvent;
-export type BookEvent = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent;
-export type Event = BookEvent | ListEvent;
+export type BookEvent = AddEvent | UpdateEvent | StartEvent | FinishEvent | AbandonEvent | RemoveEvent | BackEvent | CorrectEvent;
+export type Event = BookEvent | ListEvent | MergeEvent | SeriesNameEvent | GoalEvent;
 
 export interface ParseResult {
   events: Event[];
@@ -226,8 +267,12 @@ export interface Book {
   due?: string;
   isbn?: string;
   asin?: string;
-  /** Format of the copy (`format:` token, SPEC 12.1). */
-  format?: Format;
+  /** Formats of the copies owned (`format:` tokens, SPEC 12.1, 13.3), in the order paper, ebook, audio. */
+  formats: Format[];
+  /** Ids merged into this book with `<` (SPEC 13.2). */
+  aliases: string[];
+  /** Books marked as different works with `distinct:` (SPEC 13.4). */
+  distinct: string[];
   /** Manual cover URL (`cover:` token, SPEC 9.5). */
   cover?: string;
   /** Series membership (`series:ID/N` token, SPEC 10.1). */
@@ -299,6 +344,15 @@ export interface MoodConfig {
   presets: MoodPreset[];
 }
 
+/** Reading goals of one year (SPEC 14.2). */
+export interface Goal {
+  year: number;
+  /** Finished readings in the year. */
+  books?: number;
+  /** Effective pages of the finished readings in the year. */
+  pages?: number;
+}
+
 export interface State {
   asOf: string;
   /** The mood configuration the state was derived with. */
@@ -307,5 +361,9 @@ export interface State {
   books: Book[];
   /** Thematic lists in the order of their create lines. */
   lists: ReadingList[];
+  /** Display names of series, by series id (SPEC 14.1). */
+  seriesNames: Record<string, string>;
+  /** Reading goals, by year (SPEC 14.2). */
+  goals: Goal[];
   diagnostics: Diagnostic[];
 }

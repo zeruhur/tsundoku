@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+### PWA: local file, easier onboarding, version (owner's request)
+
+- Evaluated alternatives to GitHub for the PWA (OAuth instead of a token, Google Drive and Dropbox as further storage backends) and to the Google Books key friction; see SPEC 7.4 for what was done and why the rest was set aside for now.
+- A file on this device, as a no-login alternative to GitHub (`apps/pwa/src/localfile.ts`, File System Access API, Chrome and Edge): "Open a file on this device" or "Start a new, empty file" in Settings, or from the welcome screen. The handle is kept in IndexedDB; writes go straight to the file, with no queue. The browser's permission can lapse after a restart; Settings then offers Reconnect. Recipes and moods are not read from a local file yet. Connecting a GitHub repository disconnects a local file, and the other way around.
+- "Create the token on GitHub" in Settings, a link built from GitHub's template-URL support for fine-grained tokens, with the name, the owner and Contents: Read and write already filled in; the user still picks the repository and presses Generate on GitHub's page.
+- The Google Books API key moved into its own section in Settings, independent of GitHub and the local file, with copy that states lookups and search already work without a key.
+- The welcome screen offers GitHub, a local file and the example data as three equal starting points.
+- The PWA's own version (`apps/pwa/package.json`, injected at build time), shown in Settings as "Tsundoku PWA vX.Y.Z".
+- Tests: `localfile.test.ts` (permission checks and reads and writes on a fake file handle, the snapshot and handle-persistence helpers), and a test for the generated token URL.
+
+### PWA: ready for a public deployment, GDPR (owner's request)
+
+- Tightened the Content Security Policy's `connect-src` from every https host to the four the app actually calls: `api.github.com`, `openlibrary.org`, `covers.openlibrary.org`, `www.googleapis.com`. A manual `cover:` URL, or a cover host that refuses CORS, still works as a plain `<img>`, unaffected since `img-src` stays open.
+- `SECURITY_HEADERS` (`apps/pwa/src/sw-source.ts`): the CSP plus `frame-ancestors 'none'` and the usual hardening headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), which only work as response headers. Written into a generated `_headers` file for Netlify at build time; `apps/pwa/vercel.json` carries the same headers plus the build command and output directory for Vercel, checked against `SECURITY_HEADERS` by a test so the two hosts cannot drift apart.
+- A Privacy screen (`#/privacy`, reachable with no data loaded, linked from the welcome screen and Settings): what stays only on the visitor's device, the third parties their browser talks to directly (GitHub, Open Library, Google Books, with links to each one's own policy), and what the hosting provider's own server logs can see. States plainly that there is no tracking and no cookie banner, since the only browser storage used is strictly necessary for features the visitor asked for. The disclosed hosts are checked against the CSP's `connect-src` by a test.
+- `docs/PWA.md`, "Deploying it for the public": Netlify and Vercel setup (base/root directory, build command, output directory), and what is left for whoever deploys it: their own contact address, accepting the host's GDPR data processing addendum, and not adding analytics (which would undo the point of a tight `connect-src`).
+- Tests: `deploy.test.ts` (the tightened CSP, `SECURITY_HEADERS`, the generated `_headers` file, and `vercel.json` kept in sync with `SECURITY_HEADERS` and with the Privacy screen's disclosed hosts).
+
+### npm packaging
+
+- The four public packages are ready for npm: description, keywords, repository, homepage, `engines`, `publishConfig`, a README and the license in each; `src` is published with `dist` so that the source maps work.
+- `scripts/publish.mjs` (`pnpm release:check` for a dry run): clean build, tests, `pnpm pack` (real versions in place of `workspace:*`), `npm publish` in dependency order; versions already on npm are skipped.
+- The Release workflow publishes to npm with trusted publishing and provenance after creating the GitHub release, and skips a release that already exists. `docs/RELEASING.md` describes every release and the first publication by hand.
+- `CLI.md` and the README install `tsdku` from npm; installing from the source code stays documented.
+- Version 0.2.0 goes to npm from this commit, after the tag `v0.2.0`: the code is the same, only the package metadata differs.
+
+## 0.2.0 - 2026-12-07
+
+Notation change: two new operators, `/` and `!`. Version 0.1.0 reports these lines as `E_SYNTAX`.
+
+### Milestone 16: series names, goals, export, setup, releases
+
+- Notation and core: `/ DATE series-id Name` names a series; the last name in replay order wins; `W_UNKNOWN_SERIES` when no book belongs to the series (SPEC 14.1). `State.seriesNames`, `seriesName(state, id)`.
+- Imports (Goodreads, generic CSV, Kindle, folder) write one `/` line for each new series without a name, after the `; import` comment, with the first spelling met; a series that has a name is never renamed. `series detect` does the same. `createSeriesIdAssigner` keeps the names it saw (`.names`).
+- Notation and core: `! DATE YEAR N` and `! DATE YEAR Np` set the books and pages goals of a year; `0` removes (SPEC 14.2). `State.goals`, `goalProgress(state, year)`: done, expected on a steady pace, delta, ratio, needed per week. Finished readings count, rereads included, caught-up readings not; pages are effective pages.
+- Core: `exportJson`, `exportCsv`, `exportGoodreads` and `formatCsv` (SPEC 14.3). The Goodreads CSV reads back through the Goodreads import.
+- CLI: `series name ID "Name"`; series names in `series` and `series show`; `goal [YYYY [N | Np]]`; the goal of the year on the first lines of `stats` and in `stats --review`, and `goal` in `stats --json`; `export [--format json|csv|goodreads] [--out FILE]`; `init [DIR]`; `--version`.
+- Web app: the goal of the year in Stats, with progress bars, the pace and a form to set it; export buttons in Settings (JSON, CSV, Goodreads CSV); series names on the book page; `/` and `!` lines in the Log.
+- Releases: `.github/workflows/release.yml` creates the tag and the GitHub release from the matching section of this file, by hand or on a tag push. All packages share one version, now 0.2.0.
+- Scope: Kindle highlights and a desktop app are out of scope (SPEC 15); the open question on series names is closed.
+- Interpretations: a goal counts readings, as the Goodreads challenge does, not distinct books; the Goodreads export puts a book on `read` as soon as it has a finished reading, also when it is back in the pile, and rounds ratings to whole stars; removed books never finished are left out of it.
+
+## 0.1.0 - 2026-12-07
+
+First release: milestones 1 to 15, at commit `e161ede`.
+
 ### Milestone 1: parser and writer
 
 - pnpm monorepo with `@zeruhur/tsundoku-core` and `@zeruhur/tsundoku` (`tsdku`), TypeScript strict, Vitest.
@@ -200,23 +246,22 @@
 - Import screen (owner's request), linked from Add: the Kindle for PC catalog and ebook files (a folder, or files on a phone) read in the browser with the same core code as `tsdku import kindle` and `tsdku import folder`; a preview with a checkbox per book (doubtful ones unchecked) and one commit. The ebook readers load on demand in their own chunk (about 11 KB gzip). Skipped files are not remembered, unlike the CLI.
 - Interpretations: see SPEC 7.4, "Writing (milestone 13)".
 
-### PWA: local file, easier onboarding, version (owner's request)
+### Milestone 14: data maintenance
 
-- Evaluated alternatives to GitHub for the PWA (OAuth instead of a token, Google Drive and Dropbox as further storage backends) and to the Google Books key friction; see SPEC 7.4 for what was done and why the rest was set aside for now.
-- A file on this device, as a no-login alternative to GitHub (`apps/pwa/src/localfile.ts`, File System Access API, Chrome and Edge): "Open a file on this device" or "Start a new, empty file" in Settings, or from the welcome screen. The handle is kept in IndexedDB; writes go straight to the file, with no queue. The browser's permission can lapse after a restart; Settings then offers Reconnect. Recipes and moods are not read from a local file yet. Connecting a GitHub repository disconnects a local file, and the other way around.
-- "Create the token on GitHub" in Settings, a link built from GitHub's template-URL support for fine-grained tokens, with the name, the owner and Contents: Read and write already filled in; the user still picks the repository and presses Generate on GitHub's page.
-- The Google Books API key moved into its own section in Settings, independent of GitHub and the local file, with copy that states lookups and search already work without a key.
-- The welcome screen offers GitHub, a local file and the example data as three equal starting points.
-- The PWA's own version (`apps/pwa/package.json`, injected at build time), shown in Settings as "Tsundoku PWA vX.Y.Z".
-- Tests: `localfile.test.ts` (permission checks and reads and writes on a fake file handle, the snapshot and handle-persistence helpers), and a test for the generated token URL.
+- Core: `%` corrects author and title (an empty one keeps the current value; the id never changes) and `<` merges two records of the same work (SPEC 13.1, 13.2). A merge is applied before replay and does not depend on its date or position: every line of the merged id counts for the kept book, its `+` line fills what the kept book lacks and adds tags, moods and formats, identical events of the two records count once, list members are replaced without warnings, chains are followed. New diagnostics `E_MERGE_SELF` (self or cycle) and `W_MERGE_REPEATED`. `Book.aliases`; `findBook` and the new `resolveId` follow merged ids.
+- Core: `Book.formats` (a set) replaces `Book.format`: the `format:` tokens of one line replace the set, `-format` clears it, canonical order paper, ebook, audio (SPEC 13.3). The `format:` filter matches any format in the set.
+- Core: `distinct:ID` and `-distinct:ID` (SPEC 13.4), `Book.distinct`.
+- Core: `findDuplicates` and `duplicatesOf` (SPEC 13.5): pairs by ISBN, ASIN, normalized author and title (exact) and similar titles by authors with the same surname (likely: same main title before a subtitle, or similarity 0.85 or more; titles with different numbers and different volumes of one series are never similar), joined into groups, pairs marked `distinct` left out.
+- Core: `checkUndo` and `endsWithLines` (SPEC 13.6).
+- CLI: `rename`, `dupes [--likely]`, `merge KEEP DROP [--yes]` with a preview of what the dropped record brings, `distinct A B`, `undo [N] [--yes] [--force]`. `start`, `finish`, `set` and the other book commands, and `list add|remove|order`, write the kept id for a merged id.
+- Web app: Edit author and title on the book page; Possible duplicates with Merge into this book and Not the same book; a merged id opens its book; Undo in the header for 10 seconds after each change and in Settings (last 20 changes kept in IndexedDB): a queued change is dropped, a saved one is removed with one commit only while its lines are still the last lines of the file on GitHub. `distinct:` is refused in batch edits, like other per-book tokens.
+- Docs: `NOTATION.md` (`%`, `<`, formats as a set, `distinct:`, diagnostics, grammar, canonical form), `CLI.md` (new section 14), `PWA.md` (correcting mistakes).
+- Interpretations: the note of a merge line is kept as a note of the kept book; a list `+` of a book that is already a member through a merged id is skipped without warning; in the web app, undoing the example data works on the copy in the browser.
 
-### PWA: ready for a public deployment, GDPR (owner's request)
+### Milestone 15: CI and hosting
 
-- Tightened the Content Security Policy's `connect-src` from every https host to the four the app actually calls: `api.github.com`, `openlibrary.org`, `covers.openlibrary.org`, `www.googleapis.com`. A manual `cover:` URL, or a cover host that refuses CORS, still works as a plain `<img>`, unaffected since `img-src` stays open.
-- `SECURITY_HEADERS` (`apps/pwa/src/sw-source.ts`): the CSP plus `frame-ancestors 'none'` and the usual hardening headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), which only work as response headers. Written into a generated `_headers` file for Netlify at build time; `apps/pwa/vercel.json` carries the same headers plus the build command and output directory for Vercel, checked against `SECURITY_HEADERS` by a test so the two hosts cannot drift apart.
-- A Privacy screen (`#/privacy`, reachable with no data loaded, linked from the welcome screen and Settings): what stays only on the visitor's device, the third parties their browser talks to directly (GitHub, Open Library, Google Books, with links to each one's own policy), and what the hosting provider's own server logs can see. States plainly that there is no tracking and no cookie banner, since the only browser storage used is strictly necessary for features the visitor asked for. The disclosed hosts are checked against the CSP's `connect-src` by a test.
-- `docs/PWA.md`, "Deploying it for the public": Netlify and Vercel setup (base/root directory, build command, output directory), and what is left for whoever deploys it: their own contact address, accepting the host's GDPR data processing addendum, and not adding analytics (which would undo the point of a tight `connect-src`).
-- Tests: `deploy.test.ts` (the tightened CSP, `SECURITY_HEADERS`, the generated `_headers` file, and `vercel.json` kept in sync with `SECURITY_HEADERS` and with the Privacy screen's disclosed hosts).
+- `.github/workflows/ci.yml`: install with the lockfile, typecheck, build and test on every push and pull request (Node 22, pnpm from `packageManager`).
+- `.github/workflows/pages.yml`: build and test, then publish `apps/pwa/dist` to GitHub Pages on every push to `main` (and by hand). Pages must be enabled once with "GitHub Actions" as the source.
 
 ### Documentation and status
 

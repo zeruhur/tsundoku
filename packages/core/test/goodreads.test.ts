@@ -129,7 +129,7 @@ describe('importGoodreads on the synthetic fixture', () => {
   });
 
   it('can turn off the language heuristic', () => {
-    expect(run({ languageFromIsbn: false }).lines[1]).toBe('+ 2024-03-01 [rinaldi-ponte] Marta Rinaldi | Il ponte di vetro | 212p year:2018 owned format:paper isbn:9788822780775 #favorites');
+    expect(run({ languageFromIsbn: false }).lines.find((l) => l.includes('rinaldi-ponte'))).toBe('+ 2024-03-01 [rinaldi-ponte] Marta Rinaldi | Il ponte di vetro | 212p year:2018 owned format:paper isbn:9788822780775 #favorites');
   });
 
   it('is idempotent: importing again on the merged file adds nothing', () => {

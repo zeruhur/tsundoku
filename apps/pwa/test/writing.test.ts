@@ -7,7 +7,9 @@ import { memoryStore } from '../src/db';
 import { decodeBase64Utf8, encodeBase64Utf8, GitHubError, type HttpFetch, type RepoConfig } from '../src/github';
 import { buildModel } from '../src/model';
 import { Outbox, type PendingWrite } from '../src/outbox';
-import { appendToRepo, RefusedError } from '../src/writer';
+import { appendToRepo, RefusedError, undoOnRepo, undoText, UndoRefusedError } from '../src/writer';
+import { WriteHistory, HISTORY_LIMIT } from '../src/history';
+import { distinctLine, mergeLine, renameLine } from '../src/actions';
 
 const cfg: RepoConfig = { owner: 'someone', repo: 'tsundoku-data', branch: '', folder: 'data' };
 const URL_FILE = 'https://api.github.com/repos/someone/tsundoku-data/contents/data/tsundoku.txt';
@@ -249,21 +251,21 @@ describe('actions offered on the book page', () => {
   const kinds = (id: string) => actionsFor(state.books.find((b) => b.id === id)!).map((a) => a.kind);
 
   it('follows the transition table', () => {
-    expect(kinds('pile')).toEqual(['start', 'finish', 'pause', 'remove', 'set']);
-    expect(kinds('now')).toEqual(['finish', 'abandon', 'pause', 'set']);
-    expect(kinds('web')).toEqual(['finish', 'caught-up', 'abandon', 'pause', 'set']);
-    expect(kinds('held')).toEqual(['start', 'finish', 'abandon', 'pause', 'set']);
+    expect(kinds('pile')).toEqual(['start', 'finish', 'pause', 'remove', 'set', 'rename']);
+    expect(kinds('now')).toEqual(['finish', 'abandon', 'pause', 'set', 'rename']);
+    expect(kinds('web')).toEqual(['finish', 'caught-up', 'abandon', 'pause', 'set', 'rename']);
+    expect(kinds('held')).toEqual(['start', 'finish', 'abandon', 'pause', 'set', 'rename']);
     expect(actionsFor(state.books.find((b) => b.id === 'held')!)[0]!.label).toBe('Resume');
-    expect(kinds('done')).toEqual(['start', 'back', 'set']);
-    expect(kinds('gone')).toEqual(['start', 'back', 'set']);
-    expect(kinds('rest')).toEqual(['start', 'finish', 'pause', 'remove', 'set']);
+    expect(kinds('done')).toEqual(['start', 'back', 'set', 'rename']);
+    expect(kinds('gone')).toEqual(['start', 'back', 'set', 'rename']);
+    expect(kinds('rest')).toEqual(['start', 'finish', 'pause', 'remove', 'set', 'rename']);
     expect(actionsFor(state.books.find((b) => b.id === 'done')!)[0]!.label).toBe('Read again');
   });
 
   it('offers only lines that the file accepts', () => {
     for (const b of state.books) {
       for (const a of actionsFor(b)) {
-        if (a.kind === 'set') continue;
+        if (a.kind === 'set' || a.kind === 'rename') continue;
         const action: BookAction = a.kind === 'caught-up' ? { kind: 'finish', caughtUp: true } : a.kind === 'pause' ? { kind: 'pause', duration: '1m' } : { kind: a.kind };
         const built = bookLine(b.id, '2026-02-01', action);
         expect(built.ok).toBe(true);
@@ -326,5 +328,92 @@ describe('batch edits and the Library', () => {
     expect(findBooks(state, 'finished', { sort: 'rating-desc' }).map((b) => b.id)).toEqual(['two', 'one']);
     expect(findBooks(state, 'all', { sort: 'title' }).map((b) => b.id)).toEqual(['one', 'three', 'two']);
     expect(findBooks(state, 'reading').map((b) => b.id)).toEqual(['three']);
+  });
+});
+
+describe('data maintenance lines (SPEC 13.7, 13.8)', () => {
+  it('builds %, < and distinct lines', () => {
+    expect(renameLine('glass', '2026-03-01', '', 'The Glass Orchards')).toMatchObject({ ok: true, line: '% 2026-03-01 glass | The Glass Orchards' });
+    expect(renameLine('glass', '2026-03-01', 'Mira Vale & Ada Wren', '', 'co-author')).toMatchObject({ ok: true, line: '% 2026-03-01 glass Mira Vale & Ada Wren | | co-author' });
+    expect(renameLine('glass', '2026-03-01', ' ', '').ok).toBe(false);
+    expect(renameLine('glass', '2026-03-01', 'A | B', '').ok).toBe(false);
+    expect(mergeLine('glass', 'salt', '2026-03-01')).toMatchObject({ ok: true, line: '< 2026-03-01 glass salt' });
+    expect(mergeLine('glass', 'glass', '2026-03-01').ok).toBe(false);
+    expect(distinctLine('glass', 'salt', '2026-03-01')).toMatchObject({ ok: true, line: '@ 2026-03-01 glass distinct:salt' });
+    expect(checkAppend(FILE, ['< 2026-03-01 glass salt'], '2026-03-01').problems).toEqual([]);
+  });
+
+  it('refuses distinct in a batch edit, as a per-book token', () => {
+    const state = load(FILE, '2026-03-01');
+    expect(batchSetLines(state.books, '2026-03-01', 'distinct:salt').ok).toBe(false);
+  });
+});
+
+describe('write history (SPEC 13.6)', () => {
+  it('keeps the last writes in the store, marks them saved, and forgets the oldest', async () => {
+    const store = memoryStore();
+    const h = await WriteHistory.open(store);
+    for (let i = 0; i < HISTORY_LIMIT + 2; i++) await h.record({ key: `k${i}`, lines: [`> 2026-03-01 b${i}`], label: `w${i}`, createdAt: '' });
+    expect(h.items).toHaveLength(HISTORY_LIMIT);
+    expect(h.items[0]!.key).toBe('k2');
+    await h.markSaved('k21');
+    expect(h.last()).toMatchObject({ key: 'k21', saved: true });
+    const again = await WriteHistory.open(store);
+    expect(again.last()).toMatchObject({ key: 'k21', saved: true });
+    await again.remove('k21');
+    expect(again.last()!.key).toBe('k20');
+  });
+});
+
+describe('undo on GitHub (SPEC 13.6)', () => {
+  it('removes the lines with one commit when they are still the last lines', async () => {
+    const gh = fakeGitHub(`${FILE}> 2026-03-01 glass\n`);
+    const saved = await undoOnRepo(cfg, 'TOKEN', ['> 2026-03-01 glass'], { fetch: gh.fetch, asOf: '2026-03-01', message: 'Undo: Start The Glass Orchard' });
+    expect(gh.text()).toBe(FILE);
+    expect(saved.text).toBe(FILE);
+    expect(gh.puts.map((p) => p.message)).toEqual(['Undo: Start The Glass Orchard']);
+  });
+
+  it('refuses when the file changed after the write', async () => {
+    const gh = fakeGitHub(`${FILE}> 2026-03-01 glass\n> 2026-03-02 salt\n`);
+    await expect(undoOnRepo(cfg, 'TOKEN', ['> 2026-03-01 glass'], { fetch: gh.fetch, asOf: '2026-03-02', message: 'Undo' })).rejects.toBeInstanceOf(UndoRefusedError);
+    expect(gh.puts).toEqual([]);
+  });
+
+  it('retries on a conflict and refuses if the other write landed after ours', async () => {
+    const gh = fakeGitHub(`${FILE}> 2026-03-01 glass\n`, [['> 2026-03-02 salt']]);
+    await expect(undoOnRepo(cfg, 'TOKEN', ['> 2026-03-01 glass'], { fetch: gh.fetch, asOf: '2026-03-02', message: 'Undo' })).rejects.toBeInstanceOf(UndoRefusedError);
+    expect(gh.text()).toBe(`${FILE}> 2026-03-01 glass\n> 2026-03-02 salt\n`);
+  });
+
+  it('refuses when the rest of the file would break', () => {
+    expect(() => undoText('> 2026-03-01 late\n+ 2026-01-01 [late] A | B\n', ['+ 2026-01-01 [late] A | B'], '2026-03-01')).toThrow(UndoRefusedError);
+  });
+});
+
+describe('goal lines (SPEC 14.2)', () => {
+  it('writes only what changes; an empty field removes the goal', async () => {
+    const { goalLines } = await import('../src/actions');
+    expect(goalLines(2027, '2026-12-07', undefined, '52', '')).toEqual({ ok: true, lines: ['! 2026-12-07 2027 52'] });
+    expect(goalLines(2027, '2026-12-07', { year: 2027, books: 52 }, '52', '15000')).toEqual({ ok: true, lines: ['! 2026-12-07 2027 15000p'] });
+    expect(goalLines(2027, '2026-12-07', { year: 2027, books: 52, pages: 100 }, '', '100')).toEqual({ ok: true, lines: ['! 2026-12-07 2027 0'] });
+    expect(goalLines(2027, '2026-12-07', { year: 2027, books: 52 }, '52', '')).toEqual({ ok: true, lines: [] });
+    expect(goalLines(2027, '2026-12-07', undefined, '5.5', '')).toEqual({ ok: false, error: 'the books goal must be a whole number' });
+  });
+});
+
+describe('log of series names and goals (SPEC 14)', () => {
+  it('describes "/" and "!" lines', async () => {
+    const { logEntries } = await import('../src/log');
+    const text = ['+ [sao1] Kawahara | SAO 1 | series:sao/1', '/ 2026-12-07 sao Sword Art Online', '! 2026-12-07 2027 52', '! 2026-12-07 2027 0p'].join('\n');
+    const { parse } = await import('@zeruhur/tsundoku-core');
+    const entries = logEntries(parse(text).events, load(text, '2026-12-07'));
+    expect(entries.map((e) => [e.target.kind, e.title, e.action])).toEqual(
+      expect.arrayContaining([
+        ['series', 'Sword Art Online', 'named series sao'],
+        ['goal', '2027', 'goal of 52 books'],
+        ['goal', '2027', 'no pages goal'],
+      ]),
+    );
   });
 });

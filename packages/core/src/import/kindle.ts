@@ -1,5 +1,6 @@
 import type { State } from '../types.js';
 import { formatLine } from '../writer.js';
+import { seriesIdsOf, seriesNameEvents } from '../series.js';
 import { planRecords, type CsvField, type ImportRecord, type ImportStatus } from './csvgeneric.js';
 import type { ImportResult, ImportSummary } from './goodreads.js';
 
@@ -163,8 +164,11 @@ export function importKindleCatalog(xml: string, existing: State, opts: KindleIm
     };
     records.push({ row: i + 1, cell: (f) => values[f] ?? '', notes });
   });
-  const out = planRecords(records, existing, { format: 'ebook', titleSeries: kindleTitleSeries }, summary);
-  summary.lines = out.length;
-  const lines = out.length === 0 ? [] : [`; import kindle ${opts.importDate}`, ...out.map(formatLine)];
+  const names = new Map<string, string>();
+  const out = planRecords(records, existing, { format: 'ebook', titleSeries: kindleTitleSeries }, summary, names);
+  // Names of the new series (SPEC 14.1), before the books that use them.
+  const named = seriesNameEvents(existing, seriesIdsOf(out), names, opts.importDate);
+  summary.lines = named.length + out.length;
+  const lines = out.length === 0 ? [] : [`; import kindle ${opts.importDate}`, ...named.map(formatLine), ...out.map(formatLine)];
   return { lines, summary };
 }

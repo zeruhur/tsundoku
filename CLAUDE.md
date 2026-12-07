@@ -33,6 +33,9 @@ docs/
   NOTATION.md  # the tsundoku.txt notation on its own, for anyone writing a reader or editor
   CLI.md       # user manual of tsdku
   PWA.md       # user guide of the web app
+  RELEASING.md # releases on GitHub and npm
+scripts/
+  publish.mjs  # build, test, pack and publish the npm packages
 examples/
   tsundoku.txt
   recipes.txt
@@ -58,7 +61,8 @@ examples/
 ## Status
 
 - Milestones 1 to 9 are done and merged into `main` (milestone 9 on 2026-12-03). `CHANGELOG.md` records each one, with the interpretations of the spec made along the way.
-- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats, Kindle catalog; SPEC 12) is merged into `main` (2026-12-04), after the owner checked it on real folders and a real Kindle catalog. Milestone 13 (PWA writing) is implemented on branch `feat/pwa-writing` (2026-12-04); before closing it, the owner tries writing on their real repository, from a phone (scanning) and a desktop.
+- Milestone 10 (moods, SPEC 11) is merged into `main` (2026-12-03). Milestone 11 (PWA, read-only) is merged into `main` (2026-12-03). The owner is using the CLI on real data: expect bug reports and small adjustments to the CLI and to `enrich`. Milestone 12 (ebook folders, generic CSV, formats, Kindle catalog; SPEC 12) is merged into `main` (2026-12-04), after the owner checked it on real folders and a real Kindle catalog. Milestone 13 (PWA writing) is merged into `main` (2026-12-04). Milestones 14 (data maintenance, SPEC 13) and 15 (CI and hosting) are merged into `main` (2026-12-07); the web app is published on GitHub Pages. Version 0.1.0 is the state of `main` at commit `e161ede` (milestones 1 to 15). Milestone 16 (SPEC 14, version 0.2.0) is implemented on branch `feat/milestone-16` (2026-12-07).
+- Out of scope by the owner's decision (2026-12-07): Kindle highlights (`My Clippings.txt`) and a desktop app (Tauri). Do not propose them again.
 - The owner's data lives in a separate private repository (`tsundoku-data`), never in this one.
 
 ## Milestones
@@ -114,6 +118,26 @@ Work in this order. Each milestone ends with passing tests and a short note in `
    - Update `docs/NOTATION.md` and `docs/CLI.md`.
    - Done when: synthetic fixtures cover an EPUB 2 and an EPUB 3 with series, a PDF with and without metadata, a MOBI with EXTH, a file name fallback and a `B0XXXXXXXX_EBOK` folder; a second run on the same folder writes nothing; `import csv --format ebook` on the Kindle example in SPEC 12.3 writes the expected line. Before closing, the owner runs `import folder --dry-run` on a real EPUB/PDF folder (done) and `import kindle --dry-run` on a real Kindle for PC catalog.
 13. **PWA, writing**: Add (by hand, by ISBN, by search), start, finish, abandon, pause, list edits (including drag to reorder) through the GitHub Contents API with the retry loop in SPEC 7.4, plus the offline queue. Barcode scanning feeding the same lookup as `add --isbn`.
+14. **Data maintenance** (SPEC 13)
+   - `%` (correct author and title) and `<` (merge) in parser, writer and state, with `E_MERGE_SELF`, `W_MERGE_REPEATED`, identical events counted once and `Book.aliases`; `formats` set replacing `format`; `distinct:ID` and `-distinct:ID`; `findDuplicates`.
+   - CLI: `rename`, `dupes`, `merge`, `distinct`, `undo`; write commands resolve merged ids.
+   - Web app: edit author and title, possible duplicates with merge and "not the same book", undo after each write and in Settings.
+   - Done when: there is a test per row of the tables in SPEC 13.2 and 13.5; a merge gives the same state whatever its date and position; a reading recorded on both records counts once; `undo` refuses when it would create errors; the web app refuses to undo a write that is no longer at the end of the file.
+15. **CI and hosting**: GitHub Actions workflow that installs, builds and tests on every push and pull request; a second workflow that publishes the built web app to GitHub Pages on every push to `main`.
+16. **Series names, goals, export, setup, releases** (SPEC 14), version 0.2.0
+   - `/ DATE series-id Name` and `! DATE YEAR N[p]` in parser, writer and state (`State.seriesNames`, `State.goals`), `W_UNKNOWN_SERIES`; importers and `series detect` write `/` lines for new series.
+   - Core: `goalProgress`, `exportJson`, `exportCsv`, `exportGoodreads`, `formatCsv`.
+   - CLI: `series name`, `goal`, `goal` lines in `stats`, `export`, `init`, `--version`. Web app: goal in Stats, export in Settings, series names on the book page and in the Log.
+   - Release workflow (`release.yml`), one CHANGELOG section per version, all packages share one version.
+   - Done when: there is a test per new operator form and diagnostic, goal progress is tested for a current, past and future year with a reread and a caught-up reading, the Goodreads export reads back through the Goodreads import, and `init` writes files that pass `check` with no diagnostics.
+
+## Releases
+
+- Every package has the same version. Raise it in all `package.json` files together.
+- Before a release, rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z - YYYY-MM-DD`.
+- The release itself is made by the `Release` workflow (Actions, Run workflow, with the version and the commit), or by pushing a tag `vX.Y.Z`. It also publishes the four public packages to npm with trusted publishing. This session type cannot create tags or releases: ask the owner to run the workflow.
+- Before merging a release, run `pnpm release:check` (dry run of `scripts/publish.mjs`). The full procedure, including the first publication by hand, is in `docs/RELEASING.md`.
+- A new public package needs: the same `package.json` fields as the others (repository with `directory`, `files`, `engines`, `publishConfig`), a README, a copy of `LICENSE`, its place in the `PACKAGES` order of `scripts/publish.mjs`, and a first publication by hand before trusted publishing can be set up.
 
 ## Test data and privacy
 

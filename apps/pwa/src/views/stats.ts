@@ -1,5 +1,6 @@
-import { stats } from '@zeruhur/tsundoku-core';
-import { barChart } from '../charts';
+import { describePace, goalProgress, stats, yearOf, type GoalTarget } from '@zeruhur/tsundoku-core';
+import { goalLines } from '../actions';
+import { barChart, progressBar } from '../charts';
 import { bookHref, empty, listHref, section } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
@@ -10,6 +11,59 @@ function addMonths(period: string, n: number): string {
   const [y, m] = period.split('-').map(Number) as [number, number];
   const t = y * 12 + (m - 1) + n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Goal of the selected year, or of the current year (SPEC 14.2), with a form to change it. */
+function goalSection(app: AppContext, year: number): HTMLElement {
+  const { state, asOf } = app.model!;
+  const p = goalProgress(state, year);
+  const current = state.goals.find((g) => g.year === year);
+  const thisYear = year === yearOf(asOf);
+  const row = (t: GoalTarget, unit: 'books' | 'pages') => {
+    const pace = year > yearOf(asOf) ? 'not started' : thisYear ? describePace(t, unit) : t.done >= t.target ? 'reached' : 'not reached';
+    const week = thisYear && t.perWeek > 0 ? `, ${t.perWeek} ${unit} a week to reach it` : '';
+    return h(
+      'div',
+      { class: 'goal' },
+      h('p', null, h('strong', null, `${t.done.toLocaleString('en')} / ${t.target.toLocaleString('en')} ${unit}`), ` (${Math.round(t.ratio * 100)}%): ${pace}${week}`),
+      progressBar(Math.min(t.done, t.target), t.target, `${unit} goal ${year}`),
+    );
+  };
+  const books = h('input', { id: 'goal-books', type: 'number', min: '0', step: '1', inputmode: 'numeric', value: current?.books !== undefined ? String(current.books) : '', placeholder: 'none' });
+  const pages = h('input', { id: 'goal-pages', type: 'number', min: '0', step: '100', inputmode: 'numeric', value: current?.pages !== undefined ? String(current.pages) : '', placeholder: 'none' });
+  const message = h('p', { class: 'form-error', role: 'alert' });
+  const form = h(
+    'details',
+    { class: 'goal-form' },
+    h('summary', null, p ? `Change the goal for ${year}` : `Set a goal for ${year}`),
+    h(
+      'form',
+      {
+        onsubmit: async (e: Event) => {
+          e.preventDefault();
+          const built = goalLines(year, asOf, current, books.value, pages.value);
+          if (!built.ok) {
+            message.textContent = built.error;
+            return;
+          }
+          if (built.lines.length === 0) {
+            message.textContent = 'Nothing changed.';
+            return;
+          }
+          const r = await app.write(built.lines, `Goal for ${year}`);
+          if (!r.ok) message.textContent = r.error;
+        },
+      },
+      h('label', { for: 'goal-books' }, 'Books (finished readings, rereads included)'),
+      books,
+      h('label', { for: 'goal-pages' }, 'Pages'),
+      pages,
+      h('p', { class: 'hint' }, 'Leave a field empty to have no goal of that kind.'),
+      message,
+      h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'button primary' }, 'Save goal')),
+    ),
+  );
+  return section(`Goal ${year}`, p?.books ? row(p.books, 'books') : null, p?.pages ? row(p.pages, 'pages') : null, form);
 }
 
 export function statsView(app: AppContext): HTMLElement {
@@ -72,6 +126,7 @@ export function statsView(app: AppContext): HTMLElement {
     h('h1', null, 'Statistics'),
     h('div', { class: 'controls' }, yearSel),
     tiles,
+    goalSection(app, ui.year === 'all' ? yearOf(asOf) : Number(ui.year)),
     section('By month', monthly, pages),
     section('Ratings', s.v2.ratingDistribution.some((r) => r.value > 0) ? ratings : empty('No ratings yet.')),
     ui.year === 'all' && all.years.length > 1 ? section('By year', perYear) : null,

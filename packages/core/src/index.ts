@@ -31,3 +31,6 @@ export * from './series.js';
 export * from './book.js';
 export * from './moods.js';
 export * from './append.js';
+export * from './dupes.js';
+export * from './goals.js';
+export * from './export.js';

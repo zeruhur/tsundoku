@@ -52,3 +52,47 @@ export function checkAppend(existing: string, lines: string[], asOf: string, moo
   const hadErrors = state.diagnostics.some((d) => !isNew(d) && d.level === 'error');
   return { text, state, problems, warnings, hadErrors };
 }
+
+export interface UndoCheck {
+  /** The file without the removed lines (trailing blank lines dropped, final line ending kept). */
+  text: string;
+  /** The removed lines, in file order. */
+  removed: string[];
+  /** Errors of the remaining file that the whole file did not have (SPEC 13.6). */
+  newErrors: Diagnostic[];
+}
+
+/**
+ * Removes the last `n` lines that are not blank (comments included) from the
+ * end of a file, and reports the errors this would create in the rest
+ * (SPEC 13.6). Only the end of the file is ever touched.
+ */
+export function checkUndo(existing: string, n: number, asOf: string, moods?: MoodConfig): UndoCheck {
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  const lines = existing.split(/\r?\n/);
+  const removed: string[] = [];
+  let end = lines.length;
+  while (end > 0 && removed.length < n) {
+    const l = lines[end - 1]!;
+    end--;
+    if (l.trim() !== '') removed.unshift(l);
+  }
+  while (end > 0 && lines[end - 1]!.trim() === '') end--;
+  const kept = lines.slice(0, end);
+  const text = kept.length === 0 ? '' : kept.join(eol) + eol;
+  const key = (d: Diagnostic) => `${d.code}|${d.message}`;
+  const before = new Set(derive(parse(existing), asOf, moods).diagnostics.filter((d) => d.level === 'error').map(key));
+  const newErrors = derive(parse(text), asOf, moods).diagnostics.filter((d) => d.level === 'error' && !before.has(key(d)));
+  return { text, removed, newErrors };
+}
+
+/**
+ * True when `lines` are exactly the last lines of `text` that are not blank:
+ * the condition for undoing a write that was already saved (SPEC 13.6).
+ */
+export function endsWithLines(text: string, lines: string[]): boolean {
+  const tail = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+  if (lines.length === 0 || lines.length > tail.length) return false;
+  const last = tail.slice(tail.length - lines.length);
+  return last.every((l, i) => l.trimEnd() === lines[i]!.trimEnd());
+}

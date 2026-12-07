@@ -182,3 +182,14 @@ button.book-tile.selected { border-color: var(--accent-2); background: var(--sur
 .proposal { display: flex; gap: 0.5rem; align-items: flex-start; }
 .proposal code { display: block; white-space: pre-wrap; word-break: break-word; }
 pre.lines { white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; max-height: 20rem; overflow: auto; }
+
+/* Undo in the header, for a few seconds after a write (SPEC 13.6). */
+.button.small {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+/* Reading goal (SPEC 14.2) */
+.goal { margin-bottom: 0.75rem; }
+.goal p { margin: 0 0 0.25rem; }
+.goal-form summary { cursor: pointer; margin: 0.5rem 0; }
