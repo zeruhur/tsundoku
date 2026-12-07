@@ -5,7 +5,7 @@ import { demoSnapshot, type Snapshot } from '../src/data';
 import { logEntries } from '../src/log';
 import { buildModel, todayLocal } from '../src/model';
 import { pileBooks, readingBooks } from '../src/queries';
-import { CSP, serviceWorkerSource } from '../src/sw-source';
+import { CSP, NAVIGATION_TIMEOUT_MS, serviceWorkerSource } from '../src/sw-source';
 
 const example = (name: string) => readFileSync(new URL(`../../../examples/${name}`, import.meta.url), 'utf8');
 const demo = demoSnapshot({ tsundoku: example('tsundoku.txt'), recipes: example('recipes.txt'), moods: example('moods.txt') }, new Date('2026-12-03T00:00:00Z'));
@@ -124,6 +124,18 @@ describe('service worker', () => {
     expect(src).toContain('["./","assets/index.js","index.html"]');
     expect(src).toContain('if (url.origin !== self.location.origin) return;');
     expect(src).not.toContain('api.github.com');
+  });
+
+  it('serves pages from the network first, the cache offline, and installs past the HTTP cache', () => {
+    const src = serviceWorkerSource('v1', ['assets/index.js']);
+    expect(src).toContain("if (req.mode === 'navigate') {\n    event.respondWith(page(req));");
+    expect(src).toContain("fetch(req, { cache: 'no-cache' })");
+    expect(src).toContain("await cache.put('./', res.clone());");
+    expect(src).toContain("return (await cache.match('./')) || Response.error();");
+    expect(src).toContain("new Request(f, { cache: 'reload' })");
+    expect(src).toContain(`const TIMEOUT = ${NAVIGATION_TIMEOUT_MS};`);
+    // The generated source must be valid JavaScript.
+    expect(() => new Function(src)).not.toThrow();
   });
 
   it('has a strict script policy', () => {

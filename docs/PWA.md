@@ -72,6 +72,8 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 
 On a phone (screens up to 640 px wide) the menu moves to a bar at the bottom of the screen, within thumb reach: **Next**, **Pile**, **Add**, **Reading** and **More**. More opens a page with Library, Lists, Log, Stats, Import, Settings and Privacy. The top bar keeps only the name, the status, Undo, reload and Settings. Buttons and fields are at least 44 px high. On a wider screen the menu stays at the top.
 
+When a new version of the app is published, it arrives the next time you open the app or bring it back to the front: the page reloads by itself once. If you are typing in a field at that moment, it does not reload; a notice asks you to reload when you are done.
+
 The reference date is today, in your local time.
 
 Problems in the files (the same diagnostics as `tsdku check`) are listed in Settings. Errors also show a badge in the header.

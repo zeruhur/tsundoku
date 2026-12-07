@@ -7,6 +7,11 @@
 - Below 640 px the web app has its own layout instead of the desktop one: a tab bar at the bottom (Next, Pile, Add, Reading, More) replaces the menu in the header, which keeps only the name, the status and the buttons; a More screen (`#/more`) leads to Library, Lists, Log, Stats, Import, Settings and Privacy. Touch targets of at least 44 px, 16 px text in fields (no zoom on focus in iOS), search and sort controls one per line, three book covers per row, room for the phone's own bottom bar (`safe-area-inset`). The desktop layout does not change.
 - `apps/pwa/src/tabs.ts` (which tab a screen belongs to) with tests; icons are inline SVG.
 
+### Web app updates
+
+- Fixed: after a new version was published, the web app could keep showing the old one, also after reloading, above all when installed on a phone. The service worker served the page cache-first, and could store an old page from the browser's HTTP cache (10 minutes on GitHub Pages) when installing a new version. Now the page comes from the network first (4 seconds at most), then from the cache when offline; installing bypasses the HTTP cache; a new service worker reloads the open page once, or shows a notice when a field has the focus; the app looks for a new version when it comes back to the front.
+- Checked in Chrome on a simulated GitHub Pages (10-minute HTTP cache): from the previous version, the new one shows on the second reload, once; from then on every new version shows with one automatic reload, also with the app left open; offline the page still opens; text being typed is not lost.
+
 ## 0.2.1 - 2026-12-07
 
 ### Fixed

@@ -481,7 +481,34 @@ async function boot(): Promise<void> {
   } else if (canRead()) void app.reload();
 
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+    // A new version takes over as soon as it is installed (skipWaiting, claim).
+    // The page that is open then reloads, unless the user is typing in a field.
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      if (reloading) return;
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+        notice = { text: 'A new version of the app is ready: reload the page to use it.', kind: 'info' };
+        render();
+        return;
+      }
+      reloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        // An installed app can stay open for days: look for a new version each time it comes back to the front.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') void reg.update().catch(() => undefined);
+        });
+      })
+      .catch(() => undefined);
   }
 }
 
