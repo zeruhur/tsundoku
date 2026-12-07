@@ -1,7 +1,28 @@
 {
   "name": "@zeruhur/tsundoku-ebooks",
   "version": "0.2.0",
-  "description": "Tsundoku ebooks: metadata from EPUB, PDF, MOBI/AZW/AZW3 bytes and file names, no file system, no network",
+  "description": "Tsundoku ebooks: metadata from EPUB, PDF and MOBI/AZW/AZW3 bytes and from file names. No file system, no network.",
+  "keywords": [
+    "tsundoku",
+    "epub",
+    "pdf",
+    "mobi",
+    "azw3",
+    "ebook",
+    "metadata",
+    "calibre"
+  ],
+  "homepage": "https://github.com/zeruhur/tsundoku#readme",
+  "bugs": {
+    "url": "https://github.com/zeruhur/tsundoku/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zeruhur/tsundoku.git",
+    "directory": "packages/ebooks"
+  },
+  "license": "MIT",
+  "author": "Roberto Bisceglie",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,13 +33,20 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
   ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "license": "MIT",
   "dependencies": {
     "fflate": "^0.8.3"
   }

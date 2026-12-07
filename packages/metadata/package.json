@@ -1,20 +1,52 @@
 {
   "name": "@zeruhur/tsundoku-metadata",
   "version": "0.2.0",
-  "description": "Tsundoku metadata: Open Library and Google Books providers, lookup, search, enrich, cover URLs",
+  "description": "Tsundoku metadata: book lookup and search on Open Library and Google Books, field merge with provenance, cover URLs. Takes an injected fetch.",
+  "keywords": [
+    "tsundoku",
+    "books",
+    "isbn",
+    "open-library",
+    "google-books",
+    "metadata",
+    "covers"
+  ],
+  "homepage": "https://github.com/zeruhur/tsundoku#readme",
+  "bugs": {
+    "url": "https://github.com/zeruhur/tsundoku/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zeruhur/tsundoku.git",
+    "directory": "packages/metadata"
+  },
+  "license": "MIT",
+  "author": "Roberto Bisceglie",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@zeruhur/tsundoku-core": "workspace:*"
-  },
-  "license": "MIT"
+  }
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### npm packaging
+
+- The four public packages are ready for npm: description, keywords, repository, homepage, `engines`, `publishConfig`, a README and the license in each; `src` is published with `dist` so that the source maps work.
+- `scripts/publish.mjs` (`pnpm release:check` for a dry run): clean build, tests, `pnpm pack` (real versions in place of `workspace:*`), `npm publish` in dependency order; versions already on npm are skipped.
+- The Release workflow publishes to npm with trusted publishing and provenance after creating the GitHub release, and skips a release that already exists. `docs/RELEASING.md` describes every release and the first publication by hand.
+- `CLI.md` and the README install `tsdku` from npm; installing from the source code stays documented.
+- Version 0.2.0 goes to npm from this commit, after the tag `v0.2.0`: the code is the same, only the package metadata differs.
+
 ## 0.2.0 - 2026-12-07
 
 Notation change: two new operators, `/` and `!`. Version 0.1.0 reports these lines as `E_SYNTAX`.
