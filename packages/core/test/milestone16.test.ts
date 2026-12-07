@@ -77,13 +77,14 @@ describe('series names (SPEC 14.1)', () => {
   it('a Goodreads import names new series, not series that already have a name', () => {
     const header = 'Book Id,Title,Author,Exclusive Shelf,Date Added';
     const csv = [header, '1,"Leviathan Wakes (The Expanse, #1)",James Corey,to-read,2024/01/01', '2,"Overlord (Overlord, #1)",Kugane Maruyama,to-read,2024/01/02'].join('\n');
-    const existing = load(['+ [ov2] Kugane Maruyama | Overlord 2 | series:overlord/2', '/ 2026-01-01 overlord Overlord (light novel)'].join('\n'), ASOF);
+    const existing = load(['+ [ov2] Kugane Maruyama | Overlord 2 | series:overlord/2', '/ 2026-01-01 overlord The Overlord'].join('\n'), ASOF);
     const r = importGoodreads(csv, existing, { importDate: ASOF });
     expect(r.lines.filter((l) => l.startsWith('/'))).toEqual(['/ 2026-12-07 expanse The Expanse']);
     expect(r.summary.lines).toBe(r.lines.length - 1);
-    const merged = load(['+ [ov2] Kugane Maruyama | Overlord 2 | series:overlord/2', '/ 2026-01-01 overlord Overlord (light novel)', ...r.lines].join('\n'), ASOF);
+    const merged = load(['+ [ov2] Kugane Maruyama | Overlord 2 | series:overlord/2', '/ 2026-01-01 overlord The Overlord', ...r.lines].join('\n'), ASOF);
     expect(merged.diagnostics).toEqual([]);
-    expect(merged.seriesNames).toEqual({ expanse: 'The Expanse', overlord: 'Overlord (light novel)' });
+    expect(merged.seriesNames).toEqual({ expanse: 'The Expanse', overlord: 'The Overlord' });
+    expect(merged.books.find((b) => b.title === 'Overlord')?.series).toEqual({ id: 'overlord', number: 1 });
   });
 });
 
@@ -223,5 +224,31 @@ describe('exports (SPEC 14.3)', () => {
     const back = load(r.lines.join('\n'), ASOF);
     expect(back.diagnostics).toEqual([]);
     expect(back.seriesNames).toEqual({ 'sword-art-online': 'Sword Art Online' });
+  });
+});
+
+describe('series ids in imports (issue #14)', () => {
+  const existing = () =>
+    load(
+      [
+        '+ [sanderson-via] Brandon Sanderson | La via dei re | series:cronache/1',
+        '+ [sanderson-parole] Brandon Sanderson | Parole di luce | series:cronache/2',
+      ].join('\n'),
+      ASOF,
+    );
+
+  it('a Goodreads import of another author does not join an unnamed series with the same derived id', () => {
+    const csv = ['Book Id,Title,Author,Exclusive Shelf,Date Added', '1,"Il trono di spade (Le Cronache del Ghiaccio e del Fuoco, #1)",George R.R. Martin,to-read,2024/01/01'].join('\n');
+    const r = importGoodreads(csv, existing(), { importDate: ASOF });
+    expect(r.lines).toContain('/ 2026-12-07 cronache-2 Le Cronache del Ghiaccio e del Fuoco');
+    expect(r.lines.some((l) => l.includes('series:cronache/'))).toBe(false);
+    expect(r.lines.some((l) => l.startsWith('/ 2026-12-07 cronache '))).toBe(false);
+  });
+
+  it('the same author joins it, and the import names it', () => {
+    const csv = ['Book Id,Title,Author,Exclusive Shelf,Date Added', '1,"Giuramento (Le Cronache Stormlight, #3)",Brandon Sanderson,to-read,2024/01/01'].join('\n');
+    const r = importGoodreads(csv, existing(), { importDate: ASOF });
+    expect(r.lines).toContain("/ 2026-12-07 cronache Le Cronache Stormlight");
+    expect(r.lines.some((l) => l.includes('series:cronache/3'))).toBe(true);
   });
 });

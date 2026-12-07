@@ -21,8 +21,17 @@ const dryRun = args.has('--dry-run');
 const provenance = args.has('--provenance');
 const skipTests = args.has('--skip-tests');
 
+// On Windows, npm and pnpm are .cmd scripts, which only start through a shell.
+// Node 24 warns (DEP0190) when arguments are passed separately with shell: true,
+// so on Windows the command is one quoted string.
+const windows = process.platform === 'win32';
+const quote = (a) => (/^[\w@./:=\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
+function spawn(cmd, cmdArgs, opts) {
+  return windows ? spawnSync([cmd, ...cmdArgs].map(quote).join(' '), { ...opts, shell: true }) : spawnSync(cmd, cmdArgs, opts);
+}
+
 function run(cmd, cmdArgs, opts = {}) {
-  const r = spawnSync(cmd, cmdArgs, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', ...opts });
+  const r = spawn(cmd, cmdArgs, { cwd: root, stdio: 'inherit', ...opts });
   if (r.status !== 0) {
     console.error(`failed: ${cmd} ${cmdArgs.join(' ')}`);
     process.exit(r.status ?? 1);
@@ -30,7 +39,7 @@ function run(cmd, cmdArgs, opts = {}) {
 }
 
 function published(name, version) {
-  const r = spawnSync('npm', ['view', `${name}@${version}`, 'version'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = spawn('npm', ['view', `${name}@${version}`, 'version'], { cwd: root, encoding: 'utf8' });
   return r.status === 0 && r.stdout.trim() === version;
 }
 
@@ -77,4 +86,4 @@ for (const m of todo) {
   console.log(`\n${dryRun ? 'checking' : 'publishing'} ${m.name}@${version}`);
   run('npm', publishArgs);
 }
-console.log(dryRun ? '\ndry run done, nothing uploaded' : `\npublished ${todo.map((m) => m.name).join(', ')} at ${version}`);
+console.log(dryRun ? '\ndry run done, nothing uploaded' : `\nsent ${todo.map((m) => m.name).join(', ')} at ${version} to npm.\nIf npm staged them, approve them on npmjs.com (Staged Packages) or with "npm stage list" and "npm stage approve <id>".`);

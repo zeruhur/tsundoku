@@ -143,3 +143,34 @@ describe('--version', () => {
     expect((await run(['--version'], { version: '9.9.9' })).stdout).toBe('tsdku 9.9.9\n');
   });
 });
+
+describe('series detect with an existing series (issue #14)', () => {
+  const FILE = [
+    '+ [sanderson-via] Brandon Sanderson | La via dei re | series:cronache/1',
+    '+ [sanderson-parole] Brandon Sanderson | Parole di luce | series:cronache/2',
+    '+ [martin-trono] George R.R. Martin | Il trono di spade (Le Cronache del Ghiaccio e del Fuoco, #1)',
+    '+ [martin-scontro] George R.R. Martin | Lo scontro dei re (Le Cronache del Ghiaccio e del Fuoco, #2)',
+    "+ [sanderson-giuro] Brandon Sanderson | Giuramento (Le Cronache Stormlight, #3)",
+    '',
+  ].join('\n');
+
+  it('gives another author a new id, joins the same author, and says so in the preview', async () => {
+    writeFileSync(join(dir, 'tsundoku.txt'), FILE);
+    const dry = await run(['series', 'detect', '--dry-run']);
+    expect(dry.stdout).toContain('martin-trono (Il trono di spade (Le Cronache del Ghiaccio e del Fuoco, #1)): series cronache-2 volume 1\n');
+    expect(dry.stdout).toContain("sanderson-giuro (Giuramento (Le Cronache Stormlight, #3)): series cronache volume 3, joins existing series cronache, 2 volumes");
+    expect(file()).toBe(FILE);
+
+    expect((await run(['series', 'detect', '--yes'])).code).toBe(0);
+    const added = file().trimEnd().split('\n').slice(5);
+    expect(added).toEqual([
+      '/ 2026-12-07 cronache-2 Le Cronache del Ghiaccio e del Fuoco',
+      '@ 2026-12-07 martin-trono series:cronache-2/1',
+      '@ 2026-12-07 martin-scontro series:cronache-2/2',
+      "/ 2026-12-07 cronache Le Cronache Stormlight",
+      '@ 2026-12-07 sanderson-giuro series:cronache/3',
+    ]);
+    expect((await run(['check'])).code).toBe(0);
+    expect((await run(['check'])).stdout).toContain('0 warnings');
+  });
+});

@@ -244,8 +244,8 @@ describe('series ids and titles (SPEC 10.5)', () => {
     expect(deriveSeriesId('Ab')).toBeNull();
   });
   it('assigns the same id to the same name and -2 to a different name with the same id', () => {
-    const assign = createSeriesIdAssigner(['expanse', 'expanse-2']);
-    // An id already in the file is reused: new volumes join that series.
+    const assign = createSeriesIdAssigner([{ id: 'expanse', name: 'The Expanse', authors: ['James S. A. Corey'] }, 'expanse-2']);
+    // An existing series with the same name is joined: new volumes go there.
     expect(assign('The Expanse')).toBe('expanse');
     expect(assign('the expanse ')).toBe('expanse');
     // Case, punctuation, apostrophe style and a leading article do not make another series.
@@ -253,6 +253,28 @@ describe('series ids and titles (SPEC 10.5)', () => {
     expect(assign('The Expanse!')).toBe('expanse');
     // A different name with the same derived id skips ids already in the file.
     expect(assign('Expanse of')).toBe('expanse-3');
+  });
+  it('joins an existing series only when the name or, for an unnamed series, an author matches (issue #14)', () => {
+    const existing = [
+      { id: 'cronache', authors: ['Brandon Sanderson'] },
+      { id: 'sao', name: 'Sword Art Online', authors: ['Reki Kawahara'] },
+      { id: 'dune', name: 'Dune Chronicles', authors: ['Frank Herbert'] },
+    ];
+    // Another author's series that derives the same id gets a new one.
+    const a = createSeriesIdAssigner(existing);
+    expect(a('Le Cronache del Ghiaccio e del Fuoco', ['George R. R. Martin'])).toBe('cronache-2');
+    expect(a('Le Cronache del Ghiaccio e del Fuoco', ['George R.R. Martin'])).toBe('cronache-2');
+    // The same author joins the unnamed series; author spelling is compared loosely.
+    const b = createSeriesIdAssigner(existing);
+    expect(b("Le Cronache Stormlight", ['brandon  sanderson'])).toBe('cronache');
+    // Without authors, an unnamed series is never joined.
+    expect(createSeriesIdAssigner(existing)("Le Cronache Stormlight")).toBe('cronache-2');
+    // A named series is joined by its name, whatever its id ...
+    expect(createSeriesIdAssigner(existing)('Sword Art Online', ['Someone Else'])).toBe('sao');
+    // ... and not by a different name that derives its id, even by the same author.
+    expect(createSeriesIdAssigner(existing)('Dune', ['Frank Herbert'])).toBe('dune-2');
+    // Bare ids are reserved, never joined.
+    expect(createSeriesIdAssigner(['dune'])('Dune', ['Frank Herbert'])).toBe('dune-2');
   });
   it('detects (Name, #N) and (Name #N), with decimals; Vol. N only without parentheses', () => {
     expect(detectParenSeries('Leviathan Wakes (The Expanse, #1)')).toEqual({ base: 'Leviathan Wakes', name: 'The Expanse', number: 1, source: 'parenthesized' });

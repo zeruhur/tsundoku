@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-12-07
+
+### Fixed
+
+- `series detect` and the importers no longer put a book into an existing series of another work only because the two series names derive the same id (issue #14). Before, "Le Cronache del Ghiaccio e del Fuoco" by George R.R. Martin joined the unnamed `cronache` series of Brandon Sanderson's books, and the `/` line written for it renamed that series. Now a book joins an existing series only when the name matches that series' `/` name (whatever the id), or, for a series without a name, when one of its books has the same author; otherwise it gets a new id (`cronache-2`). SPEC 10.5.
+- Core: `createSeriesIdAssigner` takes the existing series with their names and authors (`existingSeries(state)`), and the assigner takes the book's authors; new `authorKey`. Bare ids are still accepted, and are reserved, never joined.
+- `series detect` says in its preview when a book joins an existing series: `joins existing series cronache, 2 volumes`.
+- `scripts/publish.mjs` no longer triggers Node's `DEP0190` warning on Windows, and reminds to approve staged packages. `docs/RELEASING.md` describes npm staged publishing: packages sent by the script or by the Release workflow may wait in Staged Packages until a maintainer approves them with 2FA.
 
 ### PWA: local file, easier onboarding, version (owner's request)
 

@@ -1,6 +1,6 @@
 {
   "name": "@zeruhur/tsundoku-metadata",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Tsundoku metadata: book lookup and search on Open Library and Google Books, field merge with provenance, cover URLs. Takes an injected fetch.",
   "keywords": [
     "tsundoku",
