@@ -3,23 +3,31 @@
 //
 //   node scripts/publish.mjs              build, test, pack and publish
 //   node scripts/publish.mjs --dry-run    everything except the upload
-//   node scripts/publish.mjs --provenance in GitHub Actions, with npm trusted publishing
+//   node scripts/publish.mjs --provenance --stage
+//                                         in GitHub Actions: npm stage publish with trusted
+//                                         publishing; a maintainer approves on npmjs.com
+//
+// TSUNDOKU_ROOT, when set, is the repository to publish: the Release workflow runs
+// this script from its own commit on the sources of the tagged commit.
 //
 // A version already on npm is skipped, so the script can be run again after
 // a partial failure. Packages are packed with pnpm, which writes the real
 // version in place of "workspace:*", and published with npm.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+const root = process.env.TSUNDOKU_ROOT || join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const PACKAGES = ['core', 'ebooks', 'metadata', 'cli'];
 const args = new Set(process.argv.slice(2));
 const dryRun = args.has('--dry-run');
 const provenance = args.has('--provenance');
 const skipTests = args.has('--skip-tests');
+// Trusted publishing configurations created after 3 September 2026 allow only `npm stage publish` by default.
+const stage = args.has('--stage');
 
 // On Windows, npm and pnpm are .cmd scripts, which only start through a shell.
 // Node 24 warns (DEP0190) when arguments are passed separately with shell: true,
@@ -41,7 +49,7 @@ function run(cmd, cmdArgs, opts = {}, hint = '') {
 
 // npm answers 404 (or 403) to an upload it does not accept, whatever the reason.
 const PUBLISH_HINT = process.env.GITHUB_ACTIONS
-  ? 'npm refused the upload. In GitHub Actions this almost always means that trusted publishing is not set up for this package, or does not match: on npmjs.com, the package, Settings, Trusted publishing, GitHub Actions, with user zeruhur, repository tsundoku and workflow release.yml (no environment). See docs/RELEASING.md.'
+  ? 'npm refused the upload. In GitHub Actions this means that trusted publishing does not accept this workflow for this package: on npmjs.com, the package, Settings, Trusted publishing, GitHub Actions, with user zeruhur, repository tsundoku, workflow release.yml, no environment, and "npm stage publish" allowed. A configuration never used for a successful publish expires 48 hours after it was created. See docs/RELEASING.md.'
   : 'npm refused the upload. Check "npm whoami", and that "npm profile get" shows two-factor auth: auth-and-writes. See docs/RELEASING.md.';
 
 function published(name, version) {
@@ -86,10 +94,21 @@ for (const m of todo) {
   const before = new Set(readdirSync(out));
   run('pnpm', ['pack', '--pack-destination', out], { cwd: join(root, 'packages', m.dir) });
   const tarball = readdirSync(out).find((f) => !before.has(f));
+  console.log(`\n${dryRun ? 'checking' : stage ? 'staging' : 'publishing'} ${m.name}@${version}`);
+  if (stage && !dryRun) {
+    // npm stage publish packs the current folder: unpack the pnpm tarball (real versions
+    // in place of "workspace:*") and stage from there.
+    const dir = mkdtempSync(join(tmpdir(), 'tsundoku-stage-'));
+    run('tar', ['-xzf', join(out, tarball), '-C', dir]);
+    const stageArgs = ['stage', 'publish', '--access', 'public'];
+    if (provenance) stageArgs.push('--provenance');
+    run('npm', stageArgs, { cwd: join(dir, 'package') }, PUBLISH_HINT);
+    rmSync(dir, { recursive: true, force: true });
+    continue;
+  }
   const publishArgs = ['publish', join(out, tarball), '--access', 'public'];
   if (provenance) publishArgs.push('--provenance');
   if (dryRun) publishArgs.push('--dry-run');
-  console.log(`\n${dryRun ? 'checking' : 'publishing'} ${m.name}@${version}`);
   run('npm', publishArgs, {}, PUBLISH_HINT);
 }
-console.log(dryRun ? '\ndry run done, nothing uploaded' : `\nsent ${todo.map((m) => m.name).join(', ')} at ${version} to npm.\nIf npm staged them, approve them on npmjs.com (Staged Packages) or with "npm stage list" and "npm stage approve <id>".`);
+console.log(dryRun ? '\ndry run done, nothing uploaded' : stage ? `\nstaged ${todo.map((m) => m.name).join(', ')} at ${version}.\nApprove them on npmjs.com (Staged Packages), in this order, or with "npm stage list" and "npm stage approve <id>".` : `\nsent ${todo.map((m) => m.name).join(', ')} at ${version} to npm.\nIf npm staged them, approve them on npmjs.com (Staged Packages) or with "npm stage list" and "npm stage approve <id>".`);
