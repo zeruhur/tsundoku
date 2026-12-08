@@ -16,8 +16,8 @@ export const THIRD_PARTIES: { name: string; hosts: string[]; note: string; polic
   },
   {
     name: 'Open Library',
-    hosts: ['openlibrary.org', 'covers.openlibrary.org'],
-    note: 'looks up books and their covers. Run by the Internet Archive.',
+    hosts: ['openlibrary.org', 'covers.openlibrary.org', '*.archive.org'],
+    note: "looks up books and their covers. Run by the Internet Archive: many covers come from the Archive's own servers (archive.org).",
     policyUrl: 'https://archive.org/about/terms.php',
     policyLabel: 'Internet Archive terms and privacy',
   },

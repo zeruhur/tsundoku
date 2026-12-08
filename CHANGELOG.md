@@ -7,6 +7,12 @@
 - Below 640 px the web app has its own layout instead of the desktop one: a tab bar at the bottom (Next, Pile, Add, Reading, More) replaces the menu in the header, which keeps only the name, the status and the buttons; a More screen (`#/more`) leads to Library, Lists, Log, Stats, Import, Settings and Privacy. Touch targets of at least 44 px, 16 px text in fields (no zoom on focus in iOS), search and sort controls one per line, three book covers per row, room for the phone's own bottom bar (`safe-area-inset`). The desktop layout does not change.
 - `apps/pwa/src/tabs.ts` (which tab a screen belongs to) with tests; icons are inline SVG.
 
+### Covers in the web app
+
+- Fixed: many Open Library covers were never cached. Open Library redirects them to the Internet Archive (`ia…us.archive.org`), which the CSP of 2026-12-05 did not allow, so the app showed them as plain images and requested them again on every visit, using up the Open Library rate limit (90 per 5 minutes): in a large library, covers turned into placeholders. `connect-src` now allows `https://*.archive.org` (also in `vercel.json` and on the Privacy page).
+- The source that gave each book its cover is remembered for 30 days (IndexedDB store `covers`, database version 3): a later visit shows the cover at once, without the queue of 2, without the rate limit, and without a new Google Books lookup for covers that Google does not let the page read (shown from their URL). The sources are tried again after 30 days, when the cached image is gone, or when the image fails to load.
+- Checked on the live site: an Open Library cover redirected to `ia800505.us.archive.org` was blocked by `connect-src`; that server allows reading the image (CORS), so with the new rule it is cached. Google Books images do not allow it and stay plain images.
+
 ### Web app updates
 
 - Fixed: after a new version was published, the web app could keep showing the old one, also after reloading, above all when installed on a phone. The service worker served the page cache-first, and could store an old page from the browser's HTTP cache (10 minutes on GitHub Pages) when installing a new version. Now the page comes from the network first (4 seconds at most), then from the cache when offline; installing bypasses the HTTP cache; a new service worker reloads the open page once, or shows a notice when a field has the focus; the app looks for a new version when it comes back to the front.

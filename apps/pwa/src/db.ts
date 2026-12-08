@@ -5,11 +5,11 @@ export interface KvStore {
   delete(store: StoreName, key: string): Promise<void>;
 }
 
-/** `files`: the last version of the data files; `misses`: cover URLs without an image; `queue`: writes waiting for GitHub. */
-export type StoreName = 'files' | 'misses' | 'queue';
+/** `files`: the last version of the data files; `misses`: cover URLs without an image; `queue`: writes waiting for GitHub; `covers`: the cover source found for each book. */
+export type StoreName = 'files' | 'misses' | 'queue' | 'covers';
 
 const DB_NAME = 'tsundoku';
-const STORES: StoreName[] = ['files', 'misses', 'queue'];
+const STORES: StoreName[] = ['files', 'misses', 'queue', 'covers'];
 
 export function memoryStore(): KvStore {
   const maps = new Map<StoreName, Map<string, unknown>>(STORES.map((s) => [s, new Map()]));
@@ -38,7 +38,7 @@ export async function openStore(): Promise<KvStore> {
   let db: IDBDatabase;
   try {
     db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open(DB_NAME, 2);
+      const open = indexedDB.open(DB_NAME, 3);
       open.onupgradeneeded = () => {
         for (const s of STORES) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s);
       };
