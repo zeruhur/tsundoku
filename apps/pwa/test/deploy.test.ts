@@ -6,7 +6,7 @@ import { THIRD_PARTIES } from '../src/views/privacy';
 describe('CSP', () => {
   it('limits connect-src to the hosts the app actually calls, not every https host', () => {
     const connectSrc = CSP.split('; ').find((d) => d.startsWith('connect-src'));
-    expect(connectSrc).toBe("connect-src 'self' https://api.github.com https://openlibrary.org https://covers.openlibrary.org https://www.googleapis.com");
+    expect(connectSrc).toBe("connect-src 'self' https://api.github.com https://openlibrary.org https://covers.openlibrary.org https://*.archive.org https://www.googleapis.com");
   });
 
   it('keeps img-src open, since a manual cover: URL or an uncooperative cover host falls back to a plain <img>', () => {

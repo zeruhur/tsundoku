@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStore } from '../src/db';
-import { createQueue, MISS_TTL_MS, placeholderUrl, RateLimiter, resolveCover, type CoverDeps, type CoverResponse } from '../src/covers';
+import { coverKey, createQueue, knownCover, MISS_TTL_MS, placeholderUrl, RateLimiter, resolveCover, type CoverDeps, type CoverResponse } from '../src/covers';
 
 const OL = (isbn13: string) => `https://covers.openlibrary.org/b/isbn/${isbn13}-M.jpg?default=false`;
 
@@ -93,12 +93,11 @@ describe('resolveCover', () => {
     expect(h.fetched).toEqual([OL(book.isbn), thumb.replace('http:', 'https:')]);
 
     // Within 30 days, Open Library is not asked again.
-    h.cache.clear();
     h.clock.t += MISS_TTL_MS - 1;
     await resolveCover(book, h.deps);
     expect(h.fetched.filter((u) => u === OL(book.isbn))).toHaveLength(1);
 
-    // After 30 days it is.
+    // After 30 days it is: both the miss and the remembered source have expired.
     h.clock.t += 2;
     await resolveCover(book, h.deps);
     expect(h.fetched.filter((u) => u === OL(book.isbn))).toHaveLength(2);
@@ -205,5 +204,56 @@ describe('placeholderUrl', () => {
     const svg = decodeURIComponent(u.slice(u.indexOf(',') + 1));
     expect(svg).toContain('Tom &amp; Jerry &lt;3');
     expect(svg).toContain('A &amp; B');
+  });
+});
+
+describe('remembered cover sources', () => {
+  it('shows a cached cover again with no request, and without the queue', async () => {
+    const h = harness({ answers: { [OL(book.isbn)]: 200 } });
+    await resolveCover(book, h.deps);
+    expect(h.fetched).toEqual([OL(book.isbn)]);
+    expect(await knownCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
+    expect(await resolveCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
+    expect(h.fetched).toHaveLength(1);
+  });
+
+  it('shows a cover that cannot be read with CORS from its URL, with no new lookup on Google Books', async () => {
+    const thumb = 'https://books.google.com/books/content?id=X&img=1&zoom=1';
+    const h = harness({ answers: { [thumb]: 'cors' }, google: { [book.isbn]: thumb } });
+    const first = await resolveCover(book, h.deps);
+    expect(first).toMatchObject({ src: thumb, credit: 'Google Books' });
+    expect(h.googleCalls).toEqual([book.isbn]);
+
+    const again = await resolveCover(book, h.deps);
+    expect(again).toMatchObject({ src: thumb, credit: 'Google Books' });
+    expect(h.googleCalls).toEqual([book.isbn]);
+    expect(h.fetched.filter((u) => u === OL(book.isbn))).toHaveLength(1);
+
+    // The image fails to load: the remembered source is forgotten and the URL becomes a miss.
+    again!.onError!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await knownCover(book, h.deps)).toBeUndefined();
+  });
+
+  it('searches again when the cached image is gone, when the ISBN changes, and after 30 days', async () => {
+    const h = harness({ answers: { [OL(book.isbn)]: 200, [OL('9780441478125')]: 200 } });
+    await resolveCover(book, h.deps);
+    h.cache.clear();
+    expect(await knownCover(book, h.deps)).toBeUndefined();
+    await resolveCover(book, h.deps);
+    expect(h.fetched).toHaveLength(2);
+
+    expect(coverKey({ ...book, isbn: '9780441478125' })).not.toBe(coverKey(book));
+    expect(await knownCover({ ...book, isbn: '9780441478125' }, h.deps)).toBeUndefined();
+
+    h.clock.t += MISS_TTL_MS;
+    expect(await knownCover(book, h.deps)).toBeUndefined();
+  });
+
+  it('does not use the limiter for remembered covers', async () => {
+    const h = harness({ answers: { [OL(book.isbn)]: 200 }, max: 1 });
+    await resolveCover(book, h.deps);
+    // The window is now full, but the remembered cover still shows.
+    expect(await resolveCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
   });
 });

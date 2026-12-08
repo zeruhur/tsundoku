@@ -6,7 +6,10 @@ import type { KeyValueStorage } from './settings';
  * Covers as in SPEC 9.5: manual `cover:` URL, Open Library by ISBN, the
  * Google Books thumbnail, then a generated placeholder. Images are loaded
  * only when visible, at most 2 at a time, kept in the Cache API, and misses
- * are remembered for 30 days.
+ * are remembered for 30 days. The source found for each book is remembered
+ * too (IndexedDB store `covers`) for 30 days, so a later visit shows it at
+ * once, with no new request to Open Library or Google Books: from the Cache
+ * API when the image could be read, else from its URL in an `<img>`.
  */
 
 export interface CoverBook {
@@ -120,6 +123,43 @@ export function createQueue(limit: number) {
   };
 }
 
+/** The source that worked for a book. `direct`: shown from its URL, since it cannot be read with CORS. */
+export interface FoundCover {
+  url: string;
+  credit: CoverCredit;
+  direct: boolean;
+  /** When it was found; after MISS_TTL_MS the sources are tried again, since a better one may have the cover by then. */
+  at: number;
+}
+
+/** A book's key for the remembered source: a new `cover:` or ISBN means a new search. */
+export function coverKey(book: CoverBook): string {
+  return `${book.id}|${book.cover ?? ''}|${book.isbn ?? ''}`;
+}
+
+/**
+ * The cover from the remembered source, without any request to a cover
+ * service; undefined when there is none, or when its cached image is gone.
+ */
+export async function knownCover(book: CoverBook, deps: CoverDeps): Promise<ResolvedCover | undefined> {
+  const key = coverKey(book);
+  const found = await deps.misses.get<FoundCover>('covers', key);
+  if (!found || typeof found.at !== 'number' || deps.now() - found.at >= MISS_TTL_MS) return undefined;
+  if (found.direct) {
+    return {
+      src: found.url,
+      credit: found.credit,
+      onError: () => {
+        void deps.misses.delete('covers', key);
+        void remember(deps, found.url);
+      },
+    };
+  }
+  const cached = deps.cache ? await deps.cache.match(found.url) : undefined;
+  if (cached?.ok) return { src: deps.objectUrl(await cached.blob()), credit: found.credit };
+  return undefined;
+}
+
 async function isMiss(deps: CoverDeps, key: string): Promise<boolean> {
   const t = await deps.misses.get<number>('misses', key);
   return t !== undefined && deps.now() - t < MISS_TTL_MS;
@@ -131,7 +171,23 @@ function remember(deps: CoverDeps, key: string): Promise<void> {
 
 type Attempt = { kind: 'found'; cover: ResolvedCover } | { kind: 'next' } | { kind: 'stop' };
 
-async function trySource(deps: CoverDeps, url: string, credit: CoverCredit, limited: boolean): Promise<Attempt> {
+async function trySource(deps: CoverDeps, url: string, credit: CoverCredit, limited: boolean, key: string): Promise<Attempt> {
+  const found = await trySourceOnce(deps, url, credit, limited);
+  if (found.kind === 'found') {
+    const direct = found.cover.onError !== undefined;
+    await deps.misses.set<FoundCover>('covers', key, { url, credit, direct, at: deps.now() }).catch(() => undefined);
+    if (direct) {
+      const onError = found.cover.onError!;
+      found.cover.onError = () => {
+        void deps.misses.delete('covers', key);
+        onError();
+      };
+    }
+  }
+  return found;
+}
+
+async function trySourceOnce(deps: CoverDeps, url: string, credit: CoverCredit, limited: boolean): Promise<Attempt> {
   if (await isMiss(deps, url)) return { kind: 'next' };
   const cached = deps.cache ? await deps.cache.match(url) : undefined;
   if (cached?.ok) return { kind: 'found', cover: { src: deps.objectUrl(await cached.blob()), credit } };
@@ -158,14 +214,17 @@ async function trySource(deps: CoverDeps, url: string, credit: CoverCredit, limi
 
 /** Resolves the cover of a book; null means: show the placeholder. */
 export async function resolveCover(book: CoverBook, deps: CoverDeps): Promise<ResolvedCover | null> {
+  const known = await knownCover(book, deps);
+  if (known) return known;
+  const key = coverKey(book);
   for (const s of coverSources(book)) {
-    const r = await trySource(deps, s.url, s.credit, s.credit === 'Open Library');
+    const r = await trySource(deps, s.url, s.credit, s.credit === 'Open Library', key);
     if (r.kind === 'found') return r.cover;
     if (r.kind === 'stop') return null;
   }
   if (!book.isbn || !deps.online()) return null;
-  const key = `googlebooks:${book.isbn}`;
-  if (await isMiss(deps, key)) return null;
+  const gKey = `googlebooks:${book.isbn}`;
+  if (await isMiss(deps, gKey)) return null;
   let thumb: string | undefined;
   try {
     thumb = await deps.googleThumbnail(book.isbn);
@@ -173,11 +232,11 @@ export async function resolveCover(book: CoverBook, deps: CoverDeps): Promise<Re
     return null;
   }
   if (!thumb) {
-    await remember(deps, key);
+    await remember(deps, gKey);
     return null;
   }
   const g = coverSources({}, { googleThumbnail: thumb })[0]!;
-  const r = await trySource(deps, g.url, g.credit, false);
+  const r = await trySource(deps, g.url, g.credit, false, key);
   return r.kind === 'found' ? r.cover : null;
 }
 
@@ -250,7 +309,11 @@ export class CoverLoader {
     const key = `${book.id}|${book.cover ?? ''}|${book.isbn ?? ''}`;
     let p = this.memo.get(key);
     if (!p) {
-      p = this.run(() => resolveCover(book, this.deps)).catch(() => null);
+      // A remembered cover needs no request: it skips the queue of 2.
+      p = knownCover(book, this.deps)
+        .catch(() => undefined)
+        .then((known) => known ?? this.run(() => resolveCover(book, this.deps)))
+        .catch(() => null);
       this.memo.set(key, p);
     }
     return p;

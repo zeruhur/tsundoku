@@ -69,7 +69,9 @@ self.addEventListener('fetch', (event) => {
  * Content Security Policy added to index.html at build time (not in dev,
  * where Vite needs its websocket). `connect-src` is limited to the hosts
  * the app actually calls (SPEC 7.4): GitHub's Contents API, Open Library
- * (lookups and covers) and Google Books. A manual `cover:` URL, or a cover
+ * (lookups and covers), the Internet Archive servers where Open Library
+ * redirects many covers (`*.archive.org`; without it those covers can be
+ * shown but never cached) and Google Books. A manual `cover:` URL, or a cover
  * host that refuses CORS, still works as a plain `<img>`, governed by
  * `img-src`, which stays open to any https host for that reason.
  */
@@ -78,7 +80,7 @@ export const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://api.github.com https://openlibrary.org https://covers.openlibrary.org https://www.googleapis.com",
+  "connect-src 'self' https://api.github.com https://openlibrary.org https://covers.openlibrary.org https://*.archive.org https://www.googleapis.com",
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'none'",
