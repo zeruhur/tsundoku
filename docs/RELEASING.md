@@ -19,7 +19,7 @@ The web app (`apps/pwa`) is private: it is published on GitHub Pages, not on npm
 2. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z - YYYY-MM-DD`.
 3. Check the packages without uploading anything: `pnpm release:check`. It builds from scratch, runs the tests, packs the four packages and runs `npm publish --dry-run` on each.
 4. Merge into `main`.
-5. On GitHub: Actions, **Release**, Run workflow, with the version. The workflow creates the tag and the GitHub release with the notes from the changelog, then publishes the four packages to npm from the tagged commit, with provenance.
+5. On GitHub: Actions, **Release**, Run workflow, with the version. The workflow creates the tag and the GitHub release with the notes from the changelog, then stages the four packages on npm from the tagged commit (`npm stage publish`), with provenance.
 
 6. Approve the packages on npm (see below), when npm stages them.
 
@@ -64,14 +64,17 @@ For each of the four packages, on npmjs.com: the package page, **Settings**, **T
 | Repository | `tsundoku` |
 | Workflow filename | `release.yml` |
 | Environment | leave empty |
+| Allowed actions | `npm stage publish` (always allowed; direct `npm publish` is not needed) |
+
+The Release workflow uses `npm stage publish`: since 3 September 2026 a new trusted publishing configuration allows only staging unless direct publishing is chosen, and every version then waits for your approval with 2FA. A configuration that has never been used for a successful publish expires 48 hours after it was created: if the workflow runs later than that, create it again.
 
 With npm 11.15 or later, the same from the terminal, one line per package:
 
 ```powershell
-npm trust github @zeruhur/tsundoku-core --repo zeruhur/tsundoku --file release.yml --allow-publish
-npm trust github @zeruhur/tsundoku-ebooks --repo zeruhur/tsundoku --file release.yml --allow-publish
-npm trust github @zeruhur/tsundoku-metadata --repo zeruhur/tsundoku --file release.yml --allow-publish
-npm trust github @zeruhur/tsundoku --repo zeruhur/tsundoku --file release.yml --allow-publish
+npm trust github @zeruhur/tsundoku-core --repo zeruhur/tsundoku --file release.yml --allow-stage-publish
+npm trust github @zeruhur/tsundoku-ebooks --repo zeruhur/tsundoku --file release.yml --allow-stage-publish
+npm trust github @zeruhur/tsundoku-metadata --repo zeruhur/tsundoku --file release.yml --allow-stage-publish
+npm trust github @zeruhur/tsundoku --repo zeruhur/tsundoku --file release.yml --allow-stage-publish
 ```
 
 ### 3. Close the door to tokens (recommended)

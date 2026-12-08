@@ -5,6 +5,7 @@
 ### Releases
 
 - Fixed: the Release workflow could not create a release on an older commit given as a short SHA (`7d52a31`): GitHub wants a branch or a full SHA ("Release.target_commitish is invalid"). The workflow now resolves the target to the full SHA first.
+- Fixed: the npm step of the Release workflow was refused (`E404` on `PUT`) because trusted publishing configurations created after 3 September 2026 allow only `npm stage publish` by default, and the workflow used `npm publish`. `scripts/publish.mjs --stage` unpacks each pnpm tarball and runs `npm stage publish --provenance` in it; the workflow uses it, and takes the script from its own commit (`TSUNDOKU_ROOT` points at the tagged sources), so the fix applies to the existing tag `v0.2.2` too. Publishing from a computer still uses `npm publish`.
 - `scripts/publish.mjs` explains a refused upload: from GitHub Actions, npm's `E404` on `PUT` means that trusted publishing is missing or does not match. `docs/RELEASING.md` lists both errors.
 
 ## 0.2.2 - 2026-12-08

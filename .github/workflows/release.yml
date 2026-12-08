@@ -3,10 +3,12 @@ name: Release
 # 1. Creates a GitHub release with its tag, and the notes from the matching
 #    section of CHANGELOG.md ("## X.Y.Z - DATE"). Skipped when the release
 #    already exists, so the workflow can be run again.
-# 2. Publishes the four public packages to npm from the tagged commit, with
-#    npm trusted publishing (no token) and provenance. Versions already on
-#    npm are skipped. Skipped for commits without scripts/publish.mjs
-#    (version 0.1.0).
+# 2. Stages the four public packages on npm from the tagged commit
+#    (npm stage publish), with trusted publishing (no token) and provenance;
+#    a maintainer approves them on npmjs.com. Versions already on npm are
+#    skipped. The publish script comes from this workflow's own commit, so
+#    fixes to it apply to older tags too. Skipped for commits without
+#    scripts/publish.mjs (version 0.1.0).
 #
 # Run by hand (Actions > Release > Run workflow) with the version and, for an
 # older release, the commit to tag; or push a tag vX.Y.Z.
@@ -113,7 +115,15 @@ jobs:
           registry-url: https://registry.npmjs.org
       - if: steps.check.outputs.ok == 'true'
         run: pnpm install --frozen-lockfile
+      # The publish script of this workflow's commit, not of the tag.
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: scripts
       - if: steps.check.outputs.ok == 'true'
         env:
           EXPECTED_VERSION: ${{ needs.release.outputs.version }}
-        run: node scripts/publish.mjs --provenance
+          TSUNDOKU_ROOT: ${{ github.workspace }}
+        run: node .release-tools/scripts/publish.mjs --provenance --stage
