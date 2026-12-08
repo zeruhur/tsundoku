@@ -80,5 +80,7 @@ Still in **Settings** of each package, under publishing access, choose to requir
 
 ## If something goes wrong
 
+- **"Release.target_commitish is invalid"**: fixed after 0.2.2; until then the target had to be a branch or a full 40-character SHA.
+- **The npm step fails with `E404 Not Found - PUT https://registry.npmjs.org/@zeruhur%2f...`**: npm says 404 when it does not accept the upload. From the workflow, trusted publishing is missing or does not match for that package (user `zeruhur`, repository `tsundoku`, workflow `release.yml`, no environment). The GitHub release is created anyway; set up trusted publishing and run the workflow again with the same version: the release is skipped and only npm runs.
 - **The workflow fails at the npm step with an authentication error**: trusted publishing is not set up for one of the packages, or the workflow file name differs from `release.yml`. The packages before it in the order are already published; fix the setting and run the workflow again.
 - **A broken version is on npm**: do not unpublish. Run `npm deprecate @zeruhur/tsundoku@X.Y.Z "reason"` for each package and release a fixed version.

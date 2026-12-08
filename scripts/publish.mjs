@@ -30,13 +30,19 @@ function spawn(cmd, cmdArgs, opts) {
   return windows ? spawnSync([cmd, ...cmdArgs].map(quote).join(' '), { ...opts, shell: true }) : spawnSync(cmd, cmdArgs, opts);
 }
 
-function run(cmd, cmdArgs, opts = {}) {
+function run(cmd, cmdArgs, opts = {}, hint = '') {
   const r = spawn(cmd, cmdArgs, { cwd: root, stdio: 'inherit', ...opts });
   if (r.status !== 0) {
     console.error(`failed: ${cmd} ${cmdArgs.join(' ')}`);
+    if (hint) console.error(hint);
     process.exit(r.status ?? 1);
   }
 }
+
+// npm answers 404 (or 403) to an upload it does not accept, whatever the reason.
+const PUBLISH_HINT = process.env.GITHUB_ACTIONS
+  ? 'npm refused the upload. In GitHub Actions this almost always means that trusted publishing is not set up for this package, or does not match: on npmjs.com, the package, Settings, Trusted publishing, GitHub Actions, with user zeruhur, repository tsundoku and workflow release.yml (no environment). See docs/RELEASING.md.'
+  : 'npm refused the upload. Check "npm whoami", and that "npm profile get" shows two-factor auth: auth-and-writes. See docs/RELEASING.md.';
 
 function published(name, version) {
   const r = spawn('npm', ['view', `${name}@${version}`, 'version'], { cwd: root, encoding: 'utf8' });
@@ -84,6 +90,6 @@ for (const m of todo) {
   if (provenance) publishArgs.push('--provenance');
   if (dryRun) publishArgs.push('--dry-run');
   console.log(`\n${dryRun ? 'checking' : 'publishing'} ${m.name}@${version}`);
-  run('npm', publishArgs);
+  run('npm', publishArgs, {}, PUBLISH_HINT);
 }
 console.log(dryRun ? '\ndry run done, nothing uploaded' : `\nsent ${todo.map((m) => m.name).join(', ')} at ${version} to npm.\nIf npm staged them, approve them on npmjs.com (Staged Packages) or with "npm stage list" and "npm stage approve <id>".`);

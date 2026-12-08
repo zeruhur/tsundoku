@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Releases
+
+- Fixed: the Release workflow could not create a release on an older commit given as a short SHA (`7d52a31`): GitHub wants a branch or a full SHA ("Release.target_commitish is invalid"). The workflow now resolves the target to the full SHA first.
+- `scripts/publish.mjs` explains a refused upload: from GitHub Actions, npm's `E404` on `PUT` means that trusted publishing is missing or does not match. `docs/RELEASING.md` lists both errors.
+
 ## 0.2.2 - 2026-12-08
 
 Web app only: the npm packages change only in their version number.
