@@ -1,6 +1,6 @@
 {
   "name": "@zeruhur/tsundoku-ebooks",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Tsundoku ebooks: metadata from EPUB, PDF and MOBI/AZW/AZW3 bytes and from file names. No file system, no network.",
   "keywords": [
     "tsundoku",
