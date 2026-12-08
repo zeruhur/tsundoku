@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 - 2026-12-08
+
+Web app only: the npm packages change only in their version number.
 
 ### Web app on phones
 

@@ -1,6 +1,6 @@
 {
   "name": "@zeruhur/tsundoku-core",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Tsundoku core: the tsundoku.txt reading log notation (parser, writer, replay, validator), reading list engine, recipes, moods, statistics and importers. Pure TypeScript, no I/O.",
   "keywords": [
     "tsundoku",
