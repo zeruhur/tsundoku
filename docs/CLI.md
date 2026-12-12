@@ -459,6 +459,27 @@ Earthsea first, then Hainish
 
 `tsdku list --all` includes archived lists. `list show` ends with the members you still have to obtain.
 
+To share a list, or keep it in your notes, export it:
+
+```powershell
+tsdku list export le-guin                           # Markdown to the screen
+tsdku list export le-guin --out le-guin.md          # to a file
+tsdku list export le-guin --format csv --out le-guin.csv
+```
+
+```text
+# Le Guin reading path
+
+Earthsea first, then Hainish
+
+1 / 2 read.
+
+- [x] 1. **A Wizard of Earthsea**, Le Guin, 1968: read 2024-04-20, rated 4.5/5
+- [ ] 2. **The Left Hand of Darkness**, Le Guin, 1969: to read, on loan from library
+```
+
+The Markdown is a checklist: it shows ticks on GitHub, in Obsidian and in most notes apps. The CSV has one row per book in list order, for a spreadsheet. Your file is not changed.
+
 Read through a list with `tsdku next --list le-guin`: the first available, unread members in list order.
 
 ## 9. Statistics

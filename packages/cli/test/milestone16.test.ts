@@ -174,3 +174,34 @@ describe('series detect with an existing series (issue #14)', () => {
     expect((await run(['check'])).stdout).toContain('0 warnings');
   });
 });
+
+describe('list export (SPEC 14.3)', () => {
+  const FILE = [
+    '+ 2026-01-01 [aaa] Ursula K. Le Guin | A Wizard of Earthsea | owned',
+    '+ 2026-01-01 [bbb] Ursula K. Le Guin | The Dispossessed | wanted',
+    '= 2026-03-01 aaa *4',
+    '& 2026-01-01 [lgx] Le Guin',
+    '& 2026-01-01 lgx + aaa bbb',
+    '',
+  ].join('\n');
+
+  it('Markdown by default to standard output, CSV with --format, to a file with --out; nothing is written to the data', async () => {
+    writeFileSync(join(dir, 'tsundoku.txt'), FILE);
+    const mdOut = await run(['list', 'export', 'lgx']);
+    expect(mdOut.code).toBe(0);
+    expect(mdOut.stdout).toContain('# Le Guin\n\n1 / 2 read.\n\n- [x] 1. **A Wizard of Earthsea**, Ursula K. Le Guin: read 2026-03-01, rated 4/5\n- [ ] 2. **The Dispossessed**, Ursula K. Le Guin: to get\n');
+    expect((await run(['list', 'export', 'lgx', '--format', 'md'])).stdout).toBe(mdOut.stdout);
+    expect((await run(['list', 'export', 'lgx', '--format', 'csv'])).stdout.split('\r\n')[1]).toBe('1,aaa,A Wizard of Earthsea,Ursula K. Le Guin,,,,,"read 2026-03-01, rated 4/5",read,owned,2026-03-01,4,');
+    const toFile = await run(['list', 'export', 'lgx', '--out', 'lgx.md']);
+    expect(toFile.stderr).toContain('wrote list lgx to');
+    expect(readFileSync(join(dir, 'lgx.md'), 'utf8')).toBe(mdOut.stdout);
+    expect(file()).toBe(FILE);
+  });
+
+  it('refuses an unknown list, a missing id and an unknown format', async () => {
+    writeFileSync(join(dir, 'tsundoku.txt'), FILE);
+    expect((await run(['list', 'export', 'nope'])).code).toBe(1);
+    expect((await run(['list', 'export'])).code).toBe(2);
+    expect((await run(['list', 'export', 'lgx', '--format', 'pdf'])).code).toBe(2);
+  });
+});

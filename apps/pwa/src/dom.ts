@@ -31,3 +31,13 @@ export function svg(tag: string, attrs: Record<string, string | number> = {}, ..
   for (const c of children) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
   return el;
 }
+
+/** Saves a text as a file through a temporary link (exports). */
+export function download(name: string, type: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

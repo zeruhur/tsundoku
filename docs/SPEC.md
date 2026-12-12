@@ -1435,6 +1435,13 @@ CSV is written as RFC 4180 with CRLF line ends.
 
 CLI: `tsdku export [--format json|csv|goodreads] [--out FILE]`, JSON to standard output by default. Web app: three buttons in Settings, which build the file in the browser and download it.
 
+One thematic list can be exported on its own (`exportList`, `exportListMarkdown`, `exportListCsv` in core):
+
+- **Markdown**: `# Title`, the note, `N / M read.` (with `archived on DATE` for an archived list), then one line per member in list order, as a task list: `- [x]` when the book has a finished reading, `- [ ]` otherwise, then the position, the title in bold, the authors, the year and the series (`Name #N`), and the status. Text written by the user is escaped (`\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`). The last line says when it was exported. An empty list says "No books yet."
+- **CSV**: position, id, title, author, year, series, volume, series name, list status, state, status, last read, rating, pages; one row per member in list order.
+- The status of a member (`listMemberStatus`): `read DATE, rated R/5` (with `, reading again` during a reread), `reading`, `paused`, `removed`, `to read, owned`, `to read, on loan from SOURCE`, `to get` (wanted), `to read`.
+- CLI: `tsdku list export ID [--format markdown|csv] [--out FILE]` (`md` is accepted for `markdown`), Markdown to standard output by default. Web app: Markdown and CSV buttons on the list page; the file is named after the list id (`le-guin.md`, `le-guin.csv`).
+
 ### 14.4 Setup
 
 `tsdku init [DIR]` prepares a data folder (default: the current folder, created when missing):

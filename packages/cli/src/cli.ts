@@ -35,6 +35,9 @@ import {
   stats,
   yearInReview,
   type YearInReview,
+  type ListExportFormat,
+  exportList,
+  LIST_EXPORT_FORMATS,
   type GoalProgress,
   goalProgress,
   yearOf,
@@ -143,6 +146,7 @@ Settings (stored in the user config folder, outside the repository):
 Thematic lists:
   list [--all]                           open lists with progress
   list show ID                           members in order
+  list export ID [--format markdown|csv] [--out FILE]   one list, to share or for a spreadsheet
   list new ID "Title" [--note TEXT] [--from "CONDITIONS" | --from-recipe NAME]
   list add ID BOOK...
   list remove ID BOOK...
@@ -827,7 +831,7 @@ function cmdList(ctx: Ctx, rest: string[]): number {
     if (id === undefined) throw new CliError(`usage: tsdku list ${sub} ID ...`, 2);
     return id;
   };
-  const isWrite = sub !== undefined && sub !== 'show';
+  const isWrite = sub !== undefined && sub !== 'show' && sub !== 'export';
   if (isWrite && !existsSync(ctx.file)) throw new CliError(`file not found: ${ctx.file}`);
 
   switch (sub) {
@@ -862,6 +866,26 @@ function cmdList(ctx: Ctx, rest: string[]): number {
       });
       const toGet = [...p.toRead.wanted, ...p.toRead.unknown];
       if (toGet.length > 0) out(ctx, `to obtain: ${toGet.join(', ')}`);
+      return 0;
+    }
+    case 'export': {
+      // SPEC 14.3: one list as Markdown (default) or CSV, to standard output or --out.
+      const listId = needId();
+      if (args.length > 0) throw new CliError(`unexpected arguments: ${args.join(' ')}`, 2);
+      const format = (ctx.values.format ?? 'markdown') as string;
+      const fmt = format === 'md' ? 'markdown' : format;
+      if (!(LIST_EXPORT_FORMATS as readonly string[]).includes(fmt)) throw new CliError(`invalid --format "${format}" (expected ${LIST_EXPORT_FORMATS.join(', ')})`, 2);
+      const { state } = loadState(ctx);
+      const r = exportList(state, listId, fmt as ListExportFormat);
+      if (!r) throw new CliError(`unknown list "${listId}"`);
+      const target = ctx.values.out;
+      if (typeof target !== 'string') {
+        ctx.io.stdout(r.text);
+      } else {
+        const path = resolve(ctx.io.cwd, target);
+        writeFileSync(path, r.text, 'utf8');
+        ctx.io.stderr(`wrote list ${listId} to ${path}\n`);
+      }
       return 0;
     }
     case 'new': {

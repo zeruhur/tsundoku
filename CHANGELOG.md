@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Exporting a list
+
+- One thematic list can be exported on its own, as Markdown (title, note, progress, then the books in list order as a checklist, `- [x]` for read) or as CSV (one row per book in list order, with its status in the list). SPEC 14.3.
+- Core: `exportList`, `exportListMarkdown`, `exportListCsv`, `listMemberStatus`.
+- CLI: `tsdku list export ID [--format markdown|csv] [--out FILE]`, Markdown to standard output by default.
+- Web app: Markdown and CSV buttons at the bottom of the list page; `download` moved to `dom.ts`, shared with the exports in Settings.
+
 ### Releases
 
 - Fixed: the Release workflow could not create a release on an older commit given as a short SHA (`7d52a31`): GitHub wants a branch or a full SHA ("Release.target_commitish is invalid"). The workflow now resolves the target to the full SHA first.
