@@ -1,6 +1,6 @@
 {
   "name": "@zeruhur/tsundoku",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "tsdku, the Tsundoku CLI: a plain-text reading log that answers \"what should I read now, and over the next months?\"",
   "keywords": [
     "tsundoku",

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-12
+
+On npm this is the first version after 0.2.0: it also brings the changes of 0.2.1 (series ids, issue #14) and 0.2.2 (web app).
 
 ### Exporting a list
 
