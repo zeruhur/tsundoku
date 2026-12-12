@@ -1,9 +1,9 @@
-import { findBook, findList, progress, type ReadingList } from '@zeruhur/tsundoku-core';
+import { exportList, findBook, findList, progress, type ListExportFormat, type ReadingList } from '@zeruhur/tsundoku-core';
 import { listLine, move, suggestListId } from '../actions';
 import { bookRow, empty, listHref, stateBadge } from '../components';
 import { progressBar } from '../charts';
 import type { AppContext } from '../context';
-import { h } from '../dom';
+import { download, h } from '../dom';
 
 const ui = {
   all: false,
@@ -274,6 +274,27 @@ export function listView(app: AppContext, id: string): HTMLElement {
     saveOrder,
     list.members.length ? members : empty('No books in this list yet. Add them from their page.'),
     toGet.length ? h('p', { class: 'muted' }, `Still to get: ${toGet.join(', ')}`) : null,
+    exportButtons(app, list),
     editForm(app, list),
+  );
+}
+
+/** Export of one list (SPEC 14.3): built in the browser from the data on screen. */
+function exportButtons(app: AppContext, list: ReadingList): HTMLElement {
+  const save = (format: ListExportFormat) => {
+    const r = exportList(app.model!.state, list.id, format);
+    if (r) download(r.fileName, format === 'csv' ? 'text/csv' : 'text/markdown', r.text);
+  };
+  return h(
+    'section',
+    { class: 'list-export' },
+    h('h2', null, 'Export'),
+    h('p', { class: 'hint' }, 'Markdown to read or share (the books as a checklist), CSV for a spreadsheet.'),
+    h(
+      'div',
+      { class: 'buttons' },
+      h('button', { type: 'button', class: 'button', onclick: () => save('markdown') }, 'Markdown'),
+      h('button', { type: 'button', class: 'button', onclick: () => save('csv') }, 'CSV'),
+    ),
   );
 }

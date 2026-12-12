@@ -1,4 +1,5 @@
 import { exportCsv, exportGoodreads, exportJson, formatDiagnostic } from '@zeruhur/tsundoku-core';
+import { download } from '../dom';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { githubTokenCreateUrl, loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
@@ -314,16 +315,6 @@ function historySection(app: AppContext): HTMLElement | null {
     ),
     message,
   );
-}
-
-/** Saves a text as a file through a temporary link. */
-function download(name: string, type: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Exports of the loaded data (SPEC 14.3): built in the browser, nothing is sent anywhere. */

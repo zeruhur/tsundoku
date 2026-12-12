@@ -63,7 +63,7 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Pile | Every book you can start, with search, a filter line as in a recipe (`#essay, lang:it`, `pages<300`) and sort. Make a list from the filter. |
 | Reading | Books being read, paused while reading, and works in progress waiting for new chapters. |
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
-| Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive. |
+| Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
 | Log | Every line of the file as an event, newest first, with search. |
 | Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
@@ -133,6 +133,9 @@ The files are read in the browser and never uploaded. All the books go in one co
 - **Possible duplicates** on the book page lists books that look like the same work (same ISBN or ASIN, same author and title, or a similar title). **Merge into this book** makes them one book with the readings, formats and tags of both; **Not the same book** stops pairing them. A link to a merged book opens the book it was merged into.
 
 ### Exporting
+
+A single list has its own export, at the bottom of the list page: **Markdown** (a checklist to read, share or keep in your notes) and **CSV** (one row per book in list order). The file is named after the list, such as `le-guin.md`.
+
 
 Settings has three buttons: **JSON** (everything), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
 

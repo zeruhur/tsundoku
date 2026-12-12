@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-12
+
+On npm this is the first version after 0.2.0: it also brings the changes of 0.2.1 (series ids, issue #14) and 0.2.2 (web app).
+
+### Exporting a list
+
+- One thematic list can be exported on its own, as Markdown (title, note, progress, then the books in list order as a checklist, `- [x]` for read) or as CSV (one row per book in list order, with its status in the list). SPEC 14.3.
+- Core: `exportList`, `exportListMarkdown`, `exportListCsv`, `listMemberStatus`.
+- CLI: `tsdku list export ID [--format markdown|csv] [--out FILE]`, Markdown to standard output by default.
+- Web app: Markdown and CSV buttons at the bottom of the list page; `download` moved to `dom.ts`, shared with the exports in Settings.
 
 ### Releases
 

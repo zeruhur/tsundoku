@@ -1,6 +1,6 @@
 import { finishedReadings, lastFinished, lastRating } from './book.js';
 import { formatCsv } from './csv.js';
-import type { Book, State } from './types.js';
+import type { Book, ReadingList, State } from './types.js';
 
 /**
  * Exports (SPEC 14.3): a full JSON snapshot of the derived state, a flat CSV
@@ -194,4 +194,100 @@ export function exportGoodreads(state: State): GoodreadsExport {
     ]);
   }
   return { csv: formatCsv(rows), books: rows.length - 1, left };
+}
+
+// ---------------------------------------------------------------------------
+// One thematic list (SPEC 14.3): Markdown to read or share, CSV for a spreadsheet
+// ---------------------------------------------------------------------------
+
+export type ListExportFormat = 'markdown' | 'csv';
+
+export const LIST_EXPORT_FORMATS: readonly ListExportFormat[] = ['markdown', 'csv'];
+
+/** Where a member of a list stands, in a few words. */
+export function listMemberStatus(b: Book): string {
+  if (finishedReadings(b).length > 0) {
+    const when = lastFinished(b);
+    const rating = lastRating(b);
+    const again = b.state === 'reading' || b.state === 'waiting' ? ', reading again' : '';
+    return `read${when ? ` ${when}` : ''}${rating !== undefined ? `, rated ${rating}/5` : ''}${again}`;
+  }
+  if (b.state === 'reading' || b.state === 'waiting') return 'reading';
+  if (b.state === 'paused') return 'paused';
+  if (b.state === 'removed') return 'removed';
+  if (b.status === 'owned') return 'to read, owned';
+  if (b.status === 'loan') return `to read, on loan${b.loanSource ? ` from ${b.loanSource}` : ''}`;
+  if (b.status === 'wanted') return 'to get';
+  return 'to read';
+}
+
+function listBooks(state: State, list: ReadingList): Book[] {
+  return list.members.map((id) => state.books.find((b) => b.id === id)).filter((b): b is Book => b !== undefined);
+}
+
+/** Markdown-escapes text written by the user (titles, names, notes); `#` matters only at the start of a line, where user text never is. */
+function md(s: string): string {
+  return s.replace(/([\\`*_[\]<>])/g, '\\$1');
+}
+
+function seriesLabel(state: State, b: Book): string | undefined {
+  return b.series ? `${state.seriesNames[b.series.id] ?? b.series.id} #${b.series.number}` : undefined;
+}
+
+/**
+ * A list as Markdown: title, note, progress, then the books in list order as
+ * a task list (`- [x]` read, `- [ ]` not yet). Undefined for an unknown list.
+ */
+export function exportListMarkdown(state: State, listId: string): string | undefined {
+  const list = state.lists.find((l) => l.id === listId);
+  if (!list) return undefined;
+  const books = listBooks(state, list);
+  const done = books.filter((b) => finishedReadings(b).length > 0).length;
+  const out: string[] = [`# ${md(list.title)}`, ''];
+  if (list.note) out.push(md(list.note), '');
+  out.push(`${done} / ${books.length} read${list.status === 'archived' ? `, archived${list.archivedOn ? ` on ${list.archivedOn}` : ''}` : ''}.`, '');
+  books.forEach((b, i) => {
+    const mark = finishedReadings(b).length > 0 ? 'x' : ' ';
+    const series = seriesLabel(state, b);
+    const about = [b.author.length > 0 ? md(b.author.join(' & ')) : undefined, b.year !== undefined ? String(b.year) : undefined, series ? md(series) : undefined].filter(Boolean).join(', ');
+    out.push(`- [${mark}] ${i + 1}. **${md(b.title)}**${about ? `, ${about}` : ''}: ${md(listMemberStatus(b))}`);
+  });
+  if (books.length === 0) out.push('No books yet.');
+  out.push('', `_Exported from Tsundoku on ${state.asOf}._`, '');
+  return out.join('\n');
+}
+
+export const LIST_CSV_COLUMNS = ['position', 'id', 'title', 'author', 'year', 'series', 'volume', 'series name', 'list status', 'state', 'status', 'last read', 'rating', 'pages'] as const;
+
+/** A list as CSV: one row per book, in list order. Undefined for an unknown list. */
+export function exportListCsv(state: State, listId: string): string | undefined {
+  const list = state.lists.find((l) => l.id === listId);
+  if (!list) return undefined;
+  const rows: string[][] = [[...LIST_CSV_COLUMNS]];
+  listBooks(state, list).forEach((b, i) => {
+    rows.push([
+      String(i + 1),
+      b.id,
+      b.title,
+      b.author.join(' & '),
+      str(b.year),
+      str(b.series?.id),
+      str(b.series?.number),
+      b.series ? str(state.seriesNames[b.series.id]) : '',
+      listMemberStatus(b),
+      b.state,
+      b.status,
+      str(lastFinished(b)),
+      str(lastRating(b)),
+      str(b.pages),
+    ]);
+  });
+  return formatCsv(rows);
+}
+
+/** A list in the given format, with a file name for it. Undefined for an unknown list. */
+export function exportList(state: State, listId: string, format: ListExportFormat): { text: string; fileName: string } | undefined {
+  const text = format === 'csv' ? exportListCsv(state, listId) : exportListMarkdown(state, listId);
+  if (text === undefined) return undefined;
+  return { text, fileName: `${listId}.${format === 'csv' ? 'csv' : 'md'}` };
 }
