@@ -22,6 +22,7 @@ import { WriteHistory } from './history';
 import { bookView } from './views/book';
 import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
+import { Selection, forgetPreferences } from './selection';
 import { nextView } from './views/next';
 import { pileView } from './views/pile';
 import { privacyView } from './views/privacy';
@@ -76,7 +77,13 @@ async function boot(): Promise<void> {
   const lookupCache = new Map<string, CachedResponse>();
   let localHandle = await loadLocalFileHandle(store);
 
+  let selection: Selection | undefined;
+  let localId = await store.get<string>('files', 'selectionSource');
   const setSnapshot = (snap: Snapshot) => {
+    const source = snap.origin === 'github'
+      ? JSON.stringify([snap.repo, snap.branch ?? '', snap.folder ?? ''])
+      : snap.origin === 'demo' ? 'demo' : 'local:' + localId;
+    if (selection?.source !== source) selection = new Selection(source, storage);
     app.model = buildModel(snap, todayLocal(), snap.origin === 'github' ? outbox.lines() : []);
   };
   const rebuild = () => {
@@ -95,7 +102,7 @@ async function boot(): Promise<void> {
       message: `${item.label} (Tsundoku app)`,
     });
     const base = app.model?.snapshot;
-    const snap: Snapshot = { origin: 'github', repo: `${cfg.owner}/${cfg.repo}`, fetchedAt: new Date().toISOString(), tsundoku: saved.text, recipes: base?.recipes ?? null, moods: base?.moods ?? null, sha: saved.sha };
+    const snap: Snapshot = { origin: 'github', repo: `${cfg.owner}/${cfg.repo}`, branch: cfg.branch, folder: cfg.folder, fetchedAt: new Date().toISOString(), tsundoku: saved.text, recipes: base?.recipes ?? null, moods: base?.moods ?? null, sha: saved.sha };
     await saveSnapshot(store, snap);
     if (app.model) app.model = { ...app.model, snapshot: snap };
     await history.markSaved(item.key);
@@ -163,6 +170,9 @@ async function boot(): Promise<void> {
       render();
     },
     async forgetData() {
+      selection = undefined;
+      forgetPreferences(storage);
+      await store.delete('files', 'selectionSource');
       await forgetSnapshot(store);
       await outbox.clear();
       await clearLocalFileHandle(store);
@@ -178,6 +188,10 @@ async function boot(): Promise<void> {
     async connectLocalFile(mode) {
       try {
         const handle = mode === 'new' ? await pickNewFile() : await pickExistingFile();
+        if (!localHandle || !localId || !(await handle.isSameEntry(localHandle))) {
+          localId = crypto.randomUUID();
+          await store.set('files', 'selectionSource', localId);
+        }
         localHandle = handle;
         await saveLocalFileHandle(store, handle);
         app.localFileStatus = 'connected';
@@ -208,6 +222,7 @@ async function boot(): Promise<void> {
       app.localFileStatus = 'none';
       app.localFileName = undefined;
       if (app.model?.snapshot.origin === 'local') {
+        selection = undefined;
         await forgetSnapshot(store);
         app.model = null;
         location.hash = '#/settings';
@@ -354,7 +369,7 @@ async function boot(): Promise<void> {
     const blocked = outbox.blocked();
     let queue: HTMLElement | null = null;
     if (blocked) queue = h('a', { href: '#/settings', class: 'badge warn', title: blocked.error ?? '' }, 'not saved');
-    else if (waiting > 0) queue = h('span', { class: 'badge', title: navigator.onLine ? 'Saving to GitHub' : 'Offline: saved in this browser, sent when the connection returns' }, outbox.sending ? 'saving...' : `${waiting} to save`);
+    else if (waiting > 0) queue = h('span', { class: 'badge', title: navigator.onLine ? 'Saving to GitHub' : 'Offline: saved in this browser, sent when the connection returns' }, outbox.sending ? 'saving...' : navigator.onLine ? `${waiting} to save` : `${waiting} queued offline`);
     return h(
       'header',
       { class: 'top' },
@@ -442,7 +457,7 @@ async function boot(): Promise<void> {
       case 'more':
         return moreView();
       default:
-        return nextView(app);
+        return nextView(app, selection!);
     }
   }
 

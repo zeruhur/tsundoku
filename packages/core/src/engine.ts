@@ -29,6 +29,8 @@ export interface GenerateOptions {
   pace?: number;
   /** Number of candidates for `next` (default 3). */
   count?: number;
+  /** Transient Next choices. Slots are zero-based, with null for an open slot. */
+  session?: { dismissed: readonly string[]; slots: readonly (string | null)[] };
 }
 
 export interface QueueItem {
@@ -59,6 +61,8 @@ export interface GenerateResult {
   mode: Recipe['mode'];
   asOf: string;
   queue: QueueItem[];
+  /** Counts for the interactive Next view only, before and after dismissals. */
+  selection?: { eligible: number; remaining: number; blockedBySeries: number };
   droppedRules: DroppedRule[];
   /** Seed used for `drawn`. */
   seed?: string;
@@ -335,6 +339,7 @@ function drawnOrder(cands: Candidate[], seed: string): Candidate[] {
 interface Rule {
   text: string;
   ok: (queue: Candidate[], c: Candidate) => boolean;
+  quotaWindow?: number;
 }
 
 function toRule(r: SequenceRule, moods: MoodConfig): Rule {
@@ -373,6 +378,7 @@ function toRule(r: SequenceRule, moods: MoodConfig): Rule {
 
 function quotaRule(n: number, m: number): Rule {
   return {
+    quotaWindow: m,
     text: `rereads: quota ${n}/${m}`,
     ok: (q, c) => {
       if (!c.reread) return true;
@@ -394,6 +400,7 @@ function buildQueue(
   rules: Rule[],
   done: (queue: Candidate[]) => boolean,
   seriesOk: (queue: Candidate[], c: Candidate) => boolean = () => true,
+  slots: readonly (Candidate | undefined)[] = [],
 ): { queue: Candidate[]; dropped: DroppedRule[] } {
   const remaining = [...ordered];
   const active = [...rules];
@@ -402,14 +409,47 @@ function buildQueue(
   while (remaining.length > 0 && !done(queue)) {
     const eligible = remaining.filter((c) => seriesOk(queue, c));
     if (eligible.length === 0) break;
+    // Reserve later slots. If the pool runs out, close gaps from the left.
+    const fixed = slots[queue.length];
+    const later = slots.slice(queue.length + 1).filter((c): c is Candidate => !!c && remaining.includes(c));
+    const reserved = fixed && remaining.includes(fixed);
+    const choices = reserved ? [fixed] : later.length ? eligible.filter((c) => !later.includes(c)) : eligible;
+    if (!choices.length) choices.push(later[0]!);
+    // Check adjacent reserved picks too, so we can choose a compatible
+    // replacement before weakening a sequence rule or a reread quota.
+    const fits = (c: Candidate) => {
+      if (!active.every((r) => r.ok(queue, c))) return false;
+      if (reserved || !later.length) return true;
+      // A pinned reread may be separated from this slot by an open slot.
+      // Empty slots count toward window length but never as rereads.
+      if (c.reread) {
+        const rule = active.find((r) => r.quotaWindow);
+        if (rule) {
+          const planned = [...queue, c, ...slots.slice(queue.length + 1)];
+          for (let i = queue.length + 1; i < planned.length && i < queue.length + rule.quotaWindow!; i++) {
+            const pin = planned[i];
+            if (!pin?.reread) continue;
+            const window = planned.slice(Math.max(0, i - rule.quotaWindow! + 1), i);
+            if (!rule.ok(window.filter((x): x is Candidate => !!x), pin)) return false;
+          }
+        }
+      }
+      const prefix = [...queue, c];
+      for (const next of slots.slice(prefix.length)) {
+        if (!next || next === c || !remaining.includes(next)) break;
+        if (!active.every((r) => r.ok(prefix, next))) return false;
+        prefix.push(next);
+      }
+      return true;
+    };
     let idx = -1;
     for (;;) {
-      idx = eligible.findIndex((c) => active.every((r) => r.ok(queue, c)));
+      idx = choices.findIndex(fits);
       if (idx >= 0 || active.length === 0) break;
       const rule = active.pop()!;
       dropped.push({ rule: rule.text, position: queue.length + 1 });
     }
-    const chosen = eligible[idx < 0 ? 0 : idx]!;
+    const chosen = choices[idx < 0 ? 0 : idx]!;
     queue.push(chosen);
     remaining.splice(remaining.indexOf(chosen), 1);
   }
@@ -422,11 +462,11 @@ function buildQueue(
  * `read` or `removed`. While building a queue (`season`, `path`), books
  * already placed count as read; `next` offers alternatives, not a queue.
  */
-function seriesGate(state: State, recipe: Recipe, kind: GenerateKind): (queue: Candidate[], c: Candidate) => boolean {
+function seriesGate(state: State, recipe: Recipe, kind: GenerateKind): (queue: Candidate[], book: Book) => boolean {
   if (recipe.series === 'free') return () => true;
-  return (queue, c) => {
-    if (!c.book.series) return true;
-    const { id, number } = c.book.series;
+  return (queue, book) => {
+    if (!book.series) return true;
+    const { id, number } = book.series;
     const queuedIds = new Set(kind === 'next' ? [] : queue.map((x) => x.book.id));
     return !state.books.some((b) => b.series?.id === id && b.series.number < number && b.state !== 'read' && b.state !== 'removed' && !queuedIds.has(b.id));
   };
@@ -480,6 +520,9 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
   const pool = state.books.filter((b) => b.state === 'available');
   const filtered = pool.filter((b) => passesFilters(recipe, b, state.moods) && (recipe.rereads.kind !== 'exclude' || !isReread(b)));
 
+  const session = opts.kind === 'next' ? opts.session : undefined;
+  const gate = seriesGate(state, recipe, opts.kind);
+  const dismissed = new Set(session?.dismissed);
   // 3-4. Score, mood, prefer and avoid.
   const soft: SoftFilters = { prefer: [...recipe.prefer, ...(opts.prefer ?? [])], avoid: [...recipe.avoid, ...(opts.avoid ?? [])] };
   const cands: Candidate[] = filtered.map((b) => ({ book: b, ...scoreBook(b, recipe, mood, ctx, soft), reread: isReread(b) }));
@@ -527,7 +570,15 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
     done = () => false;
   }
 
-  const { queue, dropped } = buildQueue(ordered, rules, done, seriesGate(state, recipe, opts.kind));
+  // Apply the session after ranking so seeded draws consume exactly the
+  // same random numbers as the CLI. Next picks never unlock later volumes.
+  const eligible = session ? ordered.filter((c) => gate([], c.book)) : ordered;
+  const available = session ? eligible.filter((c) => !dismissed.has(c.book.id)) : eligible;
+  const slots = session?.slots.slice(0, opts.count ?? CONFIG.nextCount).map((id, index, ids) => {
+    if (!id || ids.indexOf(id) !== index) return undefined;
+    return available.find((c) => c.book.id === id);
+  });
+  const { queue, dropped } = buildQueue(available, rules, done, session ? undefined : (q, c) => gate(q, c.book), slots);
 
   const result: GenerateResult = {
     kind: opts.kind,
@@ -543,6 +594,7 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
     droppedRules: dropped,
     warnings,
   };
+  if (session) result.selection = { eligible: eligible.length, remaining: available.length, blockedBySeries: filtered.length - eligible.length };
   if (seed !== undefined) result.seed = seed;
   if (pace) result.pace = { ...pace, pagesPerMonth: round(pace.pagesPerMonth) };
   if (targetPages !== undefined) {

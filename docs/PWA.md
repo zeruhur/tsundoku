@@ -78,6 +78,28 @@ The reference date is today, in your local time.
 
 Problems in the files (the same diagnostics as `tsdku check`) are listed in Settings. Errors also show a badge in the header.
 
+## Choosing your next book
+
+Open **Next** and choose a mood shortcut or use **Fine-tune suggestions** for recipe, Mood, Prefer and Avoid. You can combine shortcuts. Books with an unknown page count can still match your recipe. **Why this?** shows the mode, score, active multipliers, draw seed when applicable and any rules relaxed to fill the queue.
+
+Try keeping the second book and pressing **Not now** on the first. The app keeps the other choices in place if there are enough books. When a slot cannot be filled, it closes the gap. These decisions stay in memory. You can leave Next, read a book description and return to the same picks.
+
+| Control | Effect |
+| --- | --- |
+| Keep this one / Unpin | Hold or release a place through the next round. Unpin a book before dismissing it. |
+| Not now | Set aside just that title for this session. Earlier volumes still block later ones. |
+| Give me another three / Show N more | Set aside all unpinned books and fill the remaining places. A small pile can yield fewer suggestions. |
+| More like this | Pick a tag or effective mood to prefer. Choose **Something shorter** to favour books below this book's length. Enter a page limit if its length is unknown. |
+| Something different | For one round, lower the weight of books sharing an author or tag with the current picks. |
+| Surprise me | Use a fresh weighted draw for one round, even for an ordered recipe. Keep the recipe filters and pins. |
+| Reset session | Clear pins, dismissals and quick refinements. Keep the selected recipe and typed preferences. |
+
+Remove a quick preference with its × button. One-round changes end when you remove them or request a new round. Soft preferences change weights, so a title may appear again. Ordered recipes keep their own order. Use **Not now** to exclude a specific title.
+
+The app remembers the last recipe and season duration for each library. Reloading the page, switching libraries or changing recipes clears temporary picks. **Forget** clears the saved preferences too. Season ignores session pins and dismissals.
+
+**Start** records the reading. If a change fails, check the message beside the book. When offline with a GitHub library, the header shows how many writes are queued. Check Settings if the app later reports a blocked write.
+
 ## Writing
 
 Every change is one line appended to `tsundoku.txt`, the same line `tsdku` would write. With a GitHub repository, each change is one commit ("Start The Glass Orchard (Tsundoku app)"); with a local file, the app writes the file directly, with no commit.

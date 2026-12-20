@@ -6,6 +6,8 @@ export interface Snapshot {
   origin: 'github' | 'demo' | 'local';
   /** "owner/repo" for GitHub snapshots. */
   repo?: string;
+  branch?: string;
+  folder?: string;
   /** ISO timestamp of the read. */
   fetchedAt: string;
   tsundoku: string;
@@ -23,6 +25,8 @@ export async function loadFromGitHub(cfg: RepoConfig, token: string, fetch: Http
   const snap: Snapshot = {
     origin: 'github',
     repo: `${cfg.owner}/${cfg.repo}`,
+    branch: cfg.branch,
+    folder: cfg.folder,
     fetchedAt: now.toISOString(),
     tsundoku: files.tsundoku.text,
     recipes: files.recipes?.text ?? null,
