@@ -53,6 +53,7 @@ export function privacyView(): HTMLElement {
       null,
       h('li', null, 'Your GitHub token, repository settings, and Google Books API key, if you set one.'),
       h('li', null, 'The last recipe and season duration for each library. Pins and dismissals last only for the open session.'),
+      h('li', null, 'The theme and separate display choices for Pile and Library.'),
       h('li', null, 'A copy of tsundoku.txt, recipes.txt and moods.txt, and any change not sent yet.'),
       h('li', null, 'Book covers already shown, and a note of the ones that were not found.'),
       h('li', null, 'If you use a local file instead of GitHub: the file itself, and the browser’s permission to read and write it.'),

@@ -1,5 +1,5 @@
+import { shelfDisplay } from './layout';
 import { parseFilterLine, starterFromConditions } from '@zeruhur/tsundoku-core';
-import { empty } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { pileBooks, type PileSort } from '../queries';
@@ -10,8 +10,8 @@ const ui = { text: '', filter: '', sort: 'added-desc' as PileSort, selection: ne
 
 export function pileView(app: AppContext): HTMLElement {
   const state = app.model!.state;
-  const grid = h('div', { class: 'grid' });
   const info = h('p', { class: 'muted' });
+  const layout = shelfDisplay(app.storage, 'pile', info);
   const message = h('p', { class: 'form-error', role: 'alert' });
   const makeList = h('div');
   const sel = selectable(app, ui.selection, () => render());
@@ -27,7 +27,7 @@ export function pileView(app: AppContext): HTMLElement {
     const total = state.books.filter((b) => b.state === 'available').length;
     const paused = state.books.filter((b) => b.state === 'paused').length;
     info.textContent = `${books.length === total ? `${total} books in the pile` : `${books.length} of ${total} books`}${paused ? `, ${paused} paused` : ''}`;
-    grid.replaceChildren(...(books.length ? sel.tiles(books) : [empty('No books match.')]));
+    layout.show(books, sel.tiles(books));
     makeList.replaceChildren(filter ? listFromFilter(app, ui.filter, starterFromConditions(state, filter)) : '');
   };
 
@@ -35,7 +35,7 @@ export function pileView(app: AppContext): HTMLElement {
     'div',
     { class: 'controls' },
     h('input', { type: 'search', value: ui.text, placeholder: 'Search title or author', 'aria-label': 'Search title or author', oninput: (e: Event) => { ui.text = (e.target as HTMLInputElement).value; render(); } }),
-    h('input', { type: 'text', value: ui.filter, placeholder: 'Filter: #essay, lang:it, owned', 'aria-label': 'Filter conditions', autocapitalize: 'off', spellcheck: 'false', onchange: (e: Event) => { ui.filter = (e.target as HTMLInputElement).value; render(); } }),
+    h('input', { type: 'text', value: ui.filter, placeholder: 'Filter: #essay, lang:it, owned', 'aria-label': 'Filter conditions', autocapitalize: 'off', spellcheck: 'false', oninput: (e: Event) => { ui.filter = (e.target as HTMLInputElement).value; render(); } }),
     h(
       'select',
       { 'aria-label': 'Sort', onchange: (e: Event) => { ui.sort = (e.target as HTMLSelectElement).value as PileSort; render(); } },
@@ -43,7 +43,7 @@ export function pileView(app: AppContext): HTMLElement {
     ),
   );
   render();
-  return h('div', { class: 'view' }, h('div', { class: 'title-row' }, h('h1', null, 'Pile'), sel.toggle), controls, message, sel.bar, makeList, info, grid);
+  return h('div', { class: 'view' }, h('div', { class: 'title-row' }, h('h1', null, 'Pile'), sel.toggle), controls, message, sel.bar, makeList, layout.bar, layout.grid);
 }
 
 /** A new list with the books that match the filter (SPEC 8.6, 8.8), as `tsdku list new --from`. */

@@ -604,7 +604,14 @@ Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (defa
 
 ### 7.4 PWA
 
-Screens: Next, Add, Pile, Reading, Library, Lists, Log, Stats. In v0.1 recipes are edited only as text.
+**0.5.0 navigation and presentation.** Recipes remain editable as plain text. The following navigation supersedes the earlier screen arrangement below.
+
+- The five primary routes are Today, Pile, Add, Journeys and Library. At widths up to 960 px the same links form a bottom bar. Preserve hash navigation and browser history. The default route and `#/next` open Today. Keep `#/reading` for the standalone reading list, `#/lists` for Journeys, and `#/more` for the original shortcuts.
+- Today combines the existing reading order and Next session. Show the most recently started active book first and link directly to each book. Collapse paused readings and works waiting for chapters separately. With no active reading, lead with suggestions. Preserve Season, the current draw and direct Start. Reserve a 2:3 cover area and generate local illustrated SVG placeholders with escaped title and author until real covers are available.
+- Journeys uses thematic lists. Library groups Catalogue, Reading log and Stats. Add retains its import shortcut. Keep source, pending changes, offline status, errors, reload, undo and Settings in the header as applicable.
+- Settings groups Appearance, Data & Sync, Import & Export, Maintenance and About & Privacy. The status indicator links to connection settings or Maintenance. Preserve the existing storage, import, export, diagnostic, retry and undo semantics.
+- Save System (default), Light or Dark and independent Pile and Library layouts in browser storage. Follow live media-query changes in System mode. Default both shelves to a grid. Switching to a detailed list preserves query, order, shelf, selected IDs and pending batch input. Keep these preferences out of the reading log. Forget clears them.
+
 
 Writing to the repository:
 

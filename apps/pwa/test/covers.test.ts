@@ -257,3 +257,13 @@ describe('remembered cover sources', () => {
     expect(await resolveCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
   });
 });
+
+it('keeps illustrated covers stable and escapes potentially active title text', () => {
+  const b = { id: 'one', title: '<svg/onload=bad>', author: ['One & Two'] };
+  const art = decodeURIComponent(placeholderUrl(b));
+  expect(art).toBe(decodeURIComponent(placeholderUrl({ ...b, id: 'two' })));
+  expect(art).toContain('&lt;svg/onload=bad&gt;');
+  expect(art).toContain('One &amp; Two');
+  expect(art).not.toContain('<svg/onload');
+  expect(art).toContain('viewBox="0 0 200 300"');
+});

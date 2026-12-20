@@ -95,7 +95,7 @@ export function listsView(app: AppContext): HTMLElement {
     );
   }
   const toggle = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: ui.all, onchange: (e: Event) => { ui.all = (e.target as HTMLInputElement).checked; app.refresh(); } }), ' show archived lists');
-  return h('div', { class: 'view' }, h('h1', null, 'Lists'), toggle, lists.length ? rows : empty(state.lists.length ? 'No open lists.' : 'No lists yet.'), newListForm(app));
+  return h('div', { class: 'view' }, h('h1', null, 'Journeys'), toggle, lists.length ? rows : empty(state.lists.length ? 'No open lists.' : 'No lists yet.'), newListForm(app));
 }
 
 /**
@@ -265,7 +265,7 @@ export function listView(app: AppContext, id: string): HTMLElement {
   return h(
     'div',
     { class: 'view' },
-    h('p', null, h('a', { href: '#/lists' }, 'Lists')),
+    h('p', null, h('a', { href: '#/journeys' }, 'Journeys')),
     h('h1', null, list.title),
     list.note ? h('p', null, list.note) : null,
     h('p', { class: 'muted' }, `${p.label} read${list.status === 'archived' ? ` · archived${list.archivedOn ? ` on ${list.archivedOn}` : ''}` : ''}`),

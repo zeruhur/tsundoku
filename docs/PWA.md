@@ -38,7 +38,7 @@ The repository publishes the app on GitHub Pages at every push to `main` (`.gith
 
 ## Connect your repository
 
-1. In the app, open Settings (the gear in the header) and write the **Data repository** (`owner/name`, or the repository URL), the **Branch** (empty for the default) and the **Folder** (empty for the root).
+1. In the app, open **Settings → Data & Sync** using the sliders in the header and write the **Data repository** (`owner/name`, or the repository URL), the **Branch** (empty for the default) and the **Folder** (empty for the root).
 2. Press **Create the token on GitHub**: it opens GitHub's own "new fine-grained token" page with the name and **Contents: Read and write** already filled in. Under "Repository access" choose only your data repository, then press **Generate token** at the bottom of that page. (With a read-only token the app shows everything but cannot save.) If you would rather create the token yourself: Settings, Developer settings, Personal access tokens, Fine-grained tokens.
 3. Paste the token in the app and press **Save and load**. The app reads `tsundoku.txt`, and `recipes.txt` and `moods.txt` when they are in the same folder.
 
@@ -46,31 +46,47 @@ The token stays in this browser's storage and is sent only to `api.github.com`. 
 
 ## Local file, no account
 
-As an alternative to GitHub, in Chrome or Edge: in Settings, under "Local file", press **Open a file on this device** to pick an existing `tsundoku.txt`, or **Start a new, empty file** if you do not have one yet. The app reads and writes that file directly, with no account, no network and no commits; `recipes.txt` and `moods.txt` are not read from a local file yet. The browser may ask for permission again after it restarts: Settings then shows **Reconnect**. Connecting a GitHub repository disconnects a local file, and the other way around, since the app reads from one source at a time.
+As an alternative to GitHub, in Chrome or Edge: in **Settings → Data & Sync**, under "Local file", press **Open a file on this device** to pick an existing `tsundoku.txt`, or **Start a new, empty file** if you do not have one yet. The app reads and writes that file directly, with no account, no network and no commits; `recipes.txt` and `moods.txt` are not read from a local file yet. The browser may ask for permission again after it restarts: Settings then shows **Reconnect**. Connecting a GitHub repository disconnects a local file, and the other way around, since the app reads from one source at a time.
 
-To look around without any of this, choose "Show the example data" on the first screen or in Settings. Changes to the example data stay in this browser.
+To look around without any of this, choose "Show the example data" on the first screen or in **Settings → Data & Sync**. Changes to the example data stay in this browser.
 
 ## Searching for books
 
-Looking up a book by ISBN, or by title and author, works out of the box through Open Library and Google Books: no key needed, and this is independent of whether you use GitHub or a local file. In Settings, under "Searching for books", an optional Google Books API key only helps with heavy use, when Google Books starts refusing requests.
+Looking up a book by ISBN, or by title and author, works out of the box through Open Library and Google Books: no key needed, and this is independent of whether you use GitHub or a local file. In **Settings → Data & Sync**, under "Searching for books", an optional Google Books API key only helps with heavy use, when Google Books starts refusing requests.
 
 ## Screens
 
 | Screen | What it shows |
 | --- | --- |
-| Next | The candidates for now (`next`) or a queue for the coming months (`season`), with the recipe, mood, prefer and avoid of the CLI. Mood presets from `moods.txt` are one tap away. Start a candidate from here. |
+| Today | Open your current book. Next offers candidates for now (`next`) or a queue for the coming months (`season`), with the recipe, mood, prefer and avoid of the CLI. Mood presets from `moods.txt` are one tap away. Start a candidate from here. |
 | Add | Add a book by hand, or look it up by ISBN, by title and author, or by scanning its barcode. From there, import many books from Kindle for PC or ebook files. |
 | Pile | Every book you can start, with search, a filter line as in a recipe (`#essay, lang:it`, `pages<300`) and sort. Make a list from the filter. |
-| Reading | Books being read, paused while reading, and works in progress waiting for new chapters. |
+| Reading (also on Today) | Books being read, paused while reading, and works in progress waiting for new chapters. |
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
-| Lists | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
-| Log | Every line of the file as an event, newest first, with search. |
-| Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
+| Journeys | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
+| Library → Reading log | Every line of the file as an event, newest first, with search. |
+| Library → Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
 | Settings | GitHub repository and token, a local file, the Google Books key, changes not saved yet, problems found in the files, export (JSON, CSV, Goodreads CSV), example data, forget, the app's version. |
 | Privacy | What is kept on this device, which services the browser talks to directly, and what the host of the page can see. Reachable with no data loaded. |
 
-On a phone (screens up to 640 px wide) the menu moves to a bar at the bottom of the screen, within thumb reach: **Next**, **Pile**, **Add**, **Reading** and **More**. More opens a page with Library, Lists, Log, Stats, Import, Settings and Privacy. The top bar keeps only the name, the status, Undo, reload and Settings. Buttons and fields are at least 44 px high. On a wider screen the menu stays at the top.
+### Navigation and appearance
+
+Use **Today**, **Pile**, **Add**, **Journeys** and **Library** at the top on desktop or at the bottom on screens up to 960 px wide. Today puts the most recently started book first, with compact links for other ongoing reads. Expand **Paused** or **Waiting for chapters** to find those titles. When nothing is in progress, suggestions come first.
+
+Use the two icons beside the result count in Pile and Library to switch between **Grid** and **Detailed list**. Each section remembers its own choice. Search, filters, order and batch selection survive a switch. The list shows publication year, length, language, formats, tags and moods where known. Pile adds ownership or loan details and the date added. Library shows reading status, last finish and rating.
+
+The theme button cycles between System, Light and Dark. System follows device changes immediately. These three preferences are saved in this browser and cleared by Forget. They do not change your text files.
+
+| Settings group | What you can do |
+| --- | --- |
+| Appearance | Choose the theme and each shelf layout directly. |
+| Data & Sync | Connect GitHub or a local file, configure Google Books, load example data or forget stored data. |
+| Import & Export | Import Kindle or ebook files and export the library. You can also import from Add. |
+| Maintenance | Review diagnostics, undo a recent change, inspect queued writes, retry or discard failed writes. |
+| About & Privacy | Check the version, read the privacy notice or open All shortcuts, the former More screen. |
+
+The header shows the data source, offline or pending state and errors. Select the indicator to open connection settings or review a problem in Maintenance. Reload and the temporary Undo button remain available when applicable.
 
 When a new version of the app is published, it arrives the next time you open the app or bring it back to the front: the page reloads by itself once. If you are typing in a field at that moment, it does not reload; a notice asks you to reload when you are done.
 
@@ -80,9 +96,9 @@ Problems in the files (the same diagnostics as `tsdku check`) are listed in Sett
 
 ## Choosing your next book
 
-Open **Next** and choose a mood shortcut or use **Fine-tune suggestions** for recipe, Mood, Prefer and Avoid. You can combine shortcuts. Books with an unknown page count can still match your recipe. **Why this?** shows the mode, score, active multipliers, draw seed when applicable and any rules relaxed to fill the queue.
+Open **Today** and choose a mood shortcut or use **Fine-tune suggestions** for recipe, Mood, Prefer and Avoid. You can combine shortcuts. Books with an unknown page count can still match your recipe. **Why this?** shows the mode, score, active multipliers, draw seed when applicable and any rules relaxed to fill the queue.
 
-Try keeping the second book and pressing **Not now** on the first. The app keeps the other choices in place if there are enough books. When a slot cannot be filled, it closes the gap. These decisions stay in memory. You can leave Next, read a book description and return to the same picks.
+Try keeping the second book and pressing **Not now** on the first. The app keeps the other choices in place if there are enough books. When a slot cannot be filled, it closes the gap. These decisions stay in memory. You can leave Today, read a book description and return to the same picks.
 
 | Control | Effect |
 | --- | --- |
@@ -150,7 +166,7 @@ The files are read in the browser and never uploaded. All the books go in one co
 
 ### Correcting mistakes
 
-- **Undo**: after each change the header shows **Undo** for 10 seconds. Settings lists the last changes made from this browser, with Undo on the most recent. A change not yet sent is simply dropped. A change already saved is undone with one more commit, only if its lines are still the last lines of `tsundoku.txt` on GitHub: if something was written after it (from another device or `tsdku`), the app says so and does nothing.
+- **Undo**: after each change the header shows **Undo** for 10 seconds. **Settings → Maintenance** lists the last changes made from this browser, with Undo on the most recent. A change not yet sent is simply dropped. A change already saved is undone with one more commit, only if its lines are still the last lines of `tsundoku.txt` on GitHub: if something was written after it (from another device or `tsdku`), the app says so and does nothing.
 - **Edit author and title** on the book page fixes a typo without touching the rest; the id stays the same.
 - **Possible duplicates** on the book page lists books that look like the same work (same ISBN or ASIN, same author and title, or a similar title). **Merge into this book** makes them one book with the readings, formats and tags of both; **Not the same book** stops pairing them. A link to a merged book opens the book it was merged into.
 
@@ -159,7 +175,7 @@ The files are read in the browser and never uploaded. All the books go in one co
 A single list has its own export, at the bottom of the list page: **Markdown** (a checklist to read, share or keep in your notes) and **CSV** (one row per book in list order). The file is named after the list, such as `le-guin.md`.
 
 
-Settings has three buttons: **JSON** (everything), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
+**Settings → Import & Export** has three buttons: **JSON** (everything), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
 
 ### How saving works
 
