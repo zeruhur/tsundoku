@@ -1,10 +1,12 @@
+import {themeOptions} from '../appearance';
+import {layoutSwitch} from './layout';
 import { exportCsv, exportGoodreads, exportJson, formatDiagnostic } from '@zeruhur/tsundoku-core';
 import { download } from '../dom';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { githubTokenCreateUrl, loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
 
-export function settingsView(app: AppContext): HTMLElement {
+export function settingsView(app: AppContext, group?: string): HTMLElement {
   const cfg = loadRepoConfig(app.storage);
   const hasToken = loadToken(app.storage) !== '';
   const message = h('p', { class: 'form-error', role: 'alert' });
@@ -33,7 +35,7 @@ export function settingsView(app: AppContext): HTMLElement {
         saveRepoConfig(app.storage, parsed);
         if (token.value) saveToken(app.storage, token.value.trim());
         token.value = '';
-        location.hash = '#/next';
+        location.hash = '#/today';
         // A local file and a GitHub repository are not used at the same time: switching to GitHub disconnects it.
         void (app.localFileStatus === 'none' ? Promise.resolve() : app.disconnectLocalFile()).then(() => app.reload());
       },
@@ -100,39 +102,89 @@ export function settingsView(app: AppContext): HTMLElement {
       )
     : null;
 
+  const maintenance = app.outbox.items.length > 0 || problems.length > 0;
+  const initial = group || (maintenance ? 'maintenance' : !app.model ? 'data' : 'appearance');
+  const panel = (id: string, label: string, ...children: (HTMLElement | null)[]) =>
+    h('details', { class: 'setting-group', open: initial === id }, h('summary', null, label), children);
   return h(
     'div',
-    { class: 'view' },
+    { class: 'view preferences' },
     h('h1', null, 'Settings'),
     status,
-    outboxSection(app),
-    historySection(app),
-    problemList,
-    localFileSection(app),
-    form,
-    googleBooksSection(app),
-    exportSection(app),
-    h('h2', null, 'Other data'),
-    h(
-      'div',
-      { class: 'buttons' },
-      h('button', { type: 'button', class: 'button', onclick: () => { app.loadDemo(); location.hash = '#/next'; } }, 'Show the example data'),
+    panel(
+      'appearance',
+      'Appearance',
+      h('h2', null, 'Theme'),
+      themeOptions(app.storage),
+      h('div', { class: 'displaybar' }, 'Pile', layoutSwitch(app.storage, 'pile')),
+      h('div', { class: 'displaybar' }, 'Library', layoutSwitch(app.storage, 'library')),
+    ),
+    panel(
+      'data',
+      'Data & Sync',
+      localFileSection(app),
+      form,
+      googleBooksSection(app),
+      h('h2', null, 'Other data'),
       h(
-        'button',
-        {
-          type: 'button',
-          class: 'button danger',
-          onclick: () => {
-            if (app.outbox.items.length > 0 && !confirm(`${app.outbox.items.length} change${app.outbox.items.length === 1 ? ' is' : 's are'} not saved on GitHub yet and will be lost. Forget anyway?`)) return;
-            saveToken(app.storage, '');
-            saveGoogleBooksKey(app.storage, '');
-            void app.forgetData();
+        'div',
+        { class: 'buttons' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'button',
+            onclick: () => {
+              app.loadDemo();
+              location.hash = '#/today';
+            },
           },
-        },
-        'Forget the token, the local file and the saved files',
+          'Show the example data',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'button danger',
+            onclick: () => {
+              if (
+                app.outbox.items.length > 0 &&
+                !confirm(
+                  `${app.outbox.items.length} change${app.outbox.items.length === 1 ? ' is' : 's are'} not saved on GitHub yet and will be lost. Forget anyway?`,
+                )
+              )
+                return;
+              saveToken(app.storage, '');
+              saveGoogleBooksKey(app.storage, '');
+              void app.forgetData();
+            },
+          },
+          'Forget the token, the local file and the saved files',
+        ),
       ),
     ),
-    h('p', { class: 'muted' }, `Tsundoku PWA v${__APP_VERSION__}`, ' · ', h('a', { href: '#/privacy' }, 'Privacy')),
+    panel(
+      'import',
+      'Import & Export',
+      app.model
+        ? h('a', { href: '#/import', class: 'button' }, 'Import Kindle catalogue or ebook files')
+        : h('p', null, 'Open a library in Data & Sync to import or export books.'),
+      exportSection(app),
+    ),
+    panel(
+      'maintenance',
+      'Maintenance',
+      outboxSection(app),
+      historySection(app),
+      problemList,
+      !maintenance && !app.history.items.length ? h('p', null, 'No pending changes, recent edits or file problems.') : null,
+    ),
+    panel(
+      'about',
+      'About & Privacy',
+      h('p', { class: 'muted' }, `Tsundoku PWA v${__APP_VERSION__}`, ' · ', h('a', { href: '#/privacy' }, 'Privacy')),
+      app.model ? h('a', { href: '#/more' }, 'All shortcuts') : null,
+    ),
   );
 }
 

@@ -1,5 +1,5 @@
+import { shelfDisplay } from './layout';
 import { lastFinished, lastRating, parseFilterLine, type Book } from '@zeruhur/tsundoku-core';
-import { empty } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { findBooks, type PileSort, type Shelf } from '../queries';
@@ -38,8 +38,8 @@ function readLine(b: Book): string | undefined {
 /** Every book, in any state: the catalog, with the books already read first. */
 export function libraryView(app: AppContext): HTMLElement {
   const state = app.model!.state;
-  const grid = h('div', { class: 'grid' });
   const info = h('p', { class: 'muted' });
+  const layout = shelfDisplay(app.storage, 'library', info);
   const message = h('p', { class: 'form-error', role: 'alert' });
   const sel = selectable(app, ui.selection, () => render());
 
@@ -53,7 +53,7 @@ export function libraryView(app: AppContext): HTMLElement {
     const books = findBooks(state, ui.shelf, { text: ui.text, filter, sort: ui.sort });
     const total = findBooks(state, ui.shelf).length;
     info.textContent = books.length === total ? `${total} book${total === 1 ? '' : 's'}` : `${books.length} of ${total} books`;
-    grid.replaceChildren(...(books.length ? sel.tiles(books, readLine) : [empty('No books match.')]));
+    layout.show(books, sel.tiles(books, readLine));
   };
 
   const select = <T extends string>(value: T, options: [T, string][], label: string, onChange: (v: T) => void) =>
@@ -64,9 +64,9 @@ export function libraryView(app: AppContext): HTMLElement {
     { class: 'controls' },
     select(ui.shelf, SHELVES, 'Which books', (v) => (ui.shelf = v)),
     h('input', { type: 'search', value: ui.text, placeholder: 'Search title or author', 'aria-label': 'Search title or author', oninput: (e: Event) => { ui.text = (e.target as HTMLInputElement).value; render(); } }),
-    h('input', { type: 'text', value: ui.filter, placeholder: 'Filter: #essay, lang:it, format:ebook', 'aria-label': 'Filter conditions', autocapitalize: 'off', spellcheck: 'false', onchange: (e: Event) => { ui.filter = (e.target as HTMLInputElement).value; render(); } }),
+    h('input', { type: 'text', value: ui.filter, placeholder: 'Filter: #essay, lang:it, format:ebook', 'aria-label': 'Filter conditions', autocapitalize: 'off', spellcheck: 'false', oninput: (e: Event) => { ui.filter = (e.target as HTMLInputElement).value; render(); } }),
     select(ui.sort, SORTS, 'Sort', (v) => (ui.sort = v)),
   );
   render();
-  return h('div', { class: 'view' }, h('div', { class: 'title-row' }, h('h1', null, 'Library'), sel.toggle), controls, message, sel.bar, info, grid);
+  return h('div', { class: 'view' }, h('div', { class: 'title-row' }, h('h1', null, 'Library'), sel.toggle), controls, message, sel.bar, layout.bar, layout.grid);
 }

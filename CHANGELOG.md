@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 - 2026-12-20
+
+- Today brings ongoing reads, paused books, serials and Next suggestions together. The same five destinations appear on desktop and mobile.
+- Journeys opens thematic lists. Library includes Catalogue, Reading log and Stats. Old links including More still work.
+- Pile and Library remember separate grid or detailed list layouts. Switching keeps filters, ordering and selected books.
+- The web app follows the device theme by default and offers Light and Dark overrides. New local SVG covers fill in missing artwork.
+- Settings groups appearance, connections, import and export, maintenance and privacy. The header links pending writes and errors to Maintenance.
+- No changes to the text notation, CLI commands or sync protocol.
+
 ## 0.4.0 - 2026-12-20
 
 - Next in the web app supports keeping a book, dismissing one, refreshing the open slots and resetting a session. Try a shorter book, a shared tag or mood, a different author or a surprise draw.

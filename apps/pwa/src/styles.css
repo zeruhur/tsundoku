@@ -17,41 +17,12 @@
   background: var(--bg);
   color: var(--text);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1b1814;
-    --surface: #25211c;
-    --text: #ece5d8;
-    --muted: #a99d8b;
-    --accent: #e0c49c;
-    --accent-2: #c99a5e;
-    --line: #3a342c;
-    --bar: #c99a5e;
-    --ok: #8cbf86;
-    --warn: #f0926a;
-  }
-}
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: var(--accent); }
 h1 { font-size: 1.5rem; margin: 0.5rem 0 1rem; }
 h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
 
-.top {
-  position: sticky; top: 0; z-index: 2;
-  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
-  padding: 0.5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line);
-}
-.brand a { font-weight: 700; text-decoration: none; color: var(--text); }
-.nav { display: flex; gap: 0.25rem; flex: 1; overflow-x: auto; }
-.nav a { padding: 0.35rem 0.6rem; border-radius: 999px; text-decoration: none; color: var(--muted); white-space: nowrap; }
-.nav a.active { background: var(--accent); color: var(--surface); }
-.status { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
-.icon-button { border: 1px solid var(--line); background: none; color: var(--text); border-radius: 999px; width: 2rem; height: 2rem; display: inline-grid; place-items: center; text-decoration: none; cursor: pointer; font-size: 1rem; }
-.icon-button.active { background: var(--accent); color: var(--surface); }
-
-/* Bottom tab bar: only on narrow screens. */
-.tabbar { display: none; }
 .more-list { list-style: none; margin: 0; padding: 0; }
 .more-list a { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.8rem 0.25rem; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
 
@@ -151,11 +122,11 @@ ol.rows.numbered { padding-left: 1.5rem; }
 .member { display: flex; align-items: center; gap: 0.25rem; }
 .member > .book-row { flex: 1; min-width: 0; }
 .member > .button { flex: none; }
-.drag-handle { flex: none; width: 2rem; height: 2.75rem; border: none; background: none; color: var(--muted); cursor: grab; touch-action: none; font-size: 1.2rem; border-radius: 6px; }
+.drag-handle { flex: none; width: 2.75rem; height: 2.75rem; border: none; background: none; color: var(--muted); cursor: grab; touch-action: none; font-size: 1.2rem; border-radius: 6px; }
 .drag-handle:focus-visible { outline: 2px solid var(--accent-2); }
 .sortable li.dragging { opacity: 0.85; background: var(--surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); border-radius: var(--radius); }
 .sortable li.dragging .drag-handle { cursor: grabbing; }
-.sticky-actions { position: sticky; top: 3.5rem; z-index: 1; background: var(--bg); padding: 0.5rem 0; }
+.sticky-actions { position: sticky; top: var(--header-height); z-index: 1; background: var(--bg); padding: 0.5rem 0; }
 .new-list { margin: 1rem 0; }
 .new-list summary { cursor: pointer; color: var(--accent); }
 .candidate { width: 100%; font: inherit; text-align: left; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
@@ -170,7 +141,7 @@ ol.rows.numbered { padding-left: 1.5rem; }
 
 /* Library and batch edits */
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.batch-bar { position: sticky; top: 3.5rem; z-index: 1; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
+.batch-bar { position: sticky; top: var(--header-height); z-index: 1; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
 .batch-bar .controls { margin-bottom: 0.35rem; align-items: center; }
 .batch-bar .hint { margin: 0; }
 button.book-tile { font: inherit; text-align: left; background: none; border: 2px solid transparent; border-radius: var(--radius); padding: 0.25rem; cursor: pointer; position: relative; color: var(--text); }
@@ -198,27 +169,6 @@ pre.lines { white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; m
 /* Kept last: these rules override the ones above on phones. */
 /* Phones: header reduced to name, status and buttons; navigation at the bottom, within thumb reach. */
 @media (max-width: 640px) {
-  .top { gap: 0.5rem; padding: calc(0.4rem + env(safe-area-inset-top)) 0.75rem 0.4rem; flex-wrap: nowrap; }
-  .top .nav { display: none; }
-  .status { flex: 1; min-width: 0; justify-content: flex-end; }
-  .status .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 0.8rem; }
-  .icon-button { width: 2.5rem; height: 2.5rem; flex: none; }
-
-  .tabbar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
-    background: var(--surface); border-top: 1px solid var(--line);
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  }
-  .tabbar a {
-    flex: 1; min-height: 3.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
-    color: var(--muted); text-decoration: none; font-size: 0.7rem; -webkit-tap-highlight-color: transparent;
-  }
-  .tabbar a.active { color: var(--accent); font-weight: 600; }
-  .tab-icon { display: grid; place-items: center; width: 2.75rem; height: 1.75rem; border-radius: 999px; }
-  .tabbar a.active .tab-icon { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-  .tabbar a.tab-add .tab-icon { background: var(--accent); color: var(--surface); }
-  .tabbar a.tab-add.active .tab-icon { background: var(--accent); }
-
   main { padding: 0.75rem 0.75rem calc(5rem + env(safe-area-inset-bottom)); }
   h1 { font-size: 1.3rem; margin: 0.25rem 0 0.75rem; }
 

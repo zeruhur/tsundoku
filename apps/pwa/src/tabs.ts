@@ -1,19 +1,18 @@
-/**
- * Mobile navigation: which tab a screen belongs to. No DOM here, so it can be
- * tested; the tab bar and the More screen are drawn in views/more.ts.
- */
-
-export type TabId = 'next' | 'pile' | 'add' | 'reading' | 'more';
-
-export const TABS: { id: TabId; label: string; href: string }[] = [
-  { id: 'next', label: 'Next', href: '#/next' },
+export const TABS = [
+  { id: 'today', label: 'Today', href: '#/today' },
   { id: 'pile', label: 'Pile', href: '#/pile' },
   { id: 'add', label: 'Add', href: '#/add' },
-  { id: 'reading', label: 'Reading', href: '#/reading' },
-  { id: 'more', label: 'More', href: '#/more' },
-];
+  { id: 'journeys', label: 'Journeys', href: '#/journeys' },
+  { id: 'library', label: 'Library', href: '#/library' },
+] as const;
+export type TabId = (typeof TABS)[number]['id'];
 
-/** Screens reached from the More tab. */
+export const LIBRARY_LINKS = [
+  ['library', 'Catalogue'],
+  ['log', 'Reading log'],
+  ['stats', 'Stats'],
+] as const;
+
 export const MORE_ITEMS: { route: string; label: string; hint: string }[] = [
   { route: 'library', label: 'Library', hint: 'Every book, read first' },
   { route: 'lists', label: 'Lists', hint: 'Thematic lists and their progress' },
@@ -24,9 +23,20 @@ export const MORE_ITEMS: { route: string; label: string; hint: string }[] = [
   { route: 'privacy', label: 'Privacy', hint: 'What is kept where' },
 ];
 
-/** The tab shown as active for a screen; a book page belongs to no tab. */
 export function tabOf(route: string): TabId | null {
-  if (route === 'next' || route === 'pile' || route === 'add' || route === 'reading') return route;
-  if (route === 'book') return null;
-  return 'more';
+  switch (route) {
+    case 'next':
+    case 'reading':
+      return 'today';
+    case 'lists':
+    case 'list':
+      return 'journeys';
+    case 'log':
+    case 'stats':
+      return 'library';
+    case 'import':
+      return 'add';
+    default:
+      return TABS.find((t) => t.id === route)?.id ?? null;
+  }
 }

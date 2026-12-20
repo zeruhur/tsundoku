@@ -18,11 +18,11 @@ recipe: default (weighted)
 3. meditations  Marcus Aurelius | Meditations, 254p  score 1
 ```
 
-In the [web app](docs/PWA.md#choosing-your-next-book), keep a suggestion, set another aside or ask for something shorter. Open **Why this?** to see how a book made the list. Only **Start** writes a reading event.
+Open [Today](docs/PWA.md#navigation-and-appearance) in the web app to return to a current book or choose what to read next. You can keep a suggestion, set another aside or ask for something shorter. Open **Why this?** to see how a book made the list. Only **Start** writes a reading event.
 
 ## Status
 
-Version 0.4.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
+Version 0.5.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |
@@ -35,6 +35,7 @@ Version 0.4.0. Releases and their notes are on the [releases page](https://githu
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
+| Today, light and dark themes, grid and detailed list layouts | done (0.5.0) |
 | Web app (PWA), offline reading and interactive Next sessions | done (0.4.0) |
 | Web app, writing, barcode scanning | done, being tried on real data |
 | Corrections, merging duplicates, undo | done |

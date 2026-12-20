@@ -59,11 +59,13 @@ export function nextView(app: AppContext, ui: Selection): HTMLElement {
     renderResult(app, ui, out, result, run);
   }
 
+  const heading = h('h2', null, ui.kind === 'season' ? 'Your season' : 'What to read next');
   const select = (field: 'kind' | 'recipe' | 'season', options: string[][], label: string) =>
     h('select', { 'aria-label': label, onchange: (e: Event) => {
       const value = (e.target as HTMLSelectElement).value;
       if (field === 'kind') {
         ui.kind = value === 'season' ? 'season' : 'next';
+        heading.textContent = ui.kind === 'season' ? 'Your season' : 'What to read next';
         season.hidden = ui.kind !== 'season';
       } else {
         ui[field] = value;
@@ -105,7 +107,7 @@ export function nextView(app: AppContext, ui: Selection): HTMLElement {
     h('div', { class: 'controls' }, select('recipe', recipes.map((r) => [r, 'Recipe: ' + r]), 'Recipe'),
       moodInput, input('prefer', 'Prefer: #japanese, lang:it'), input('avoid', 'Avoid: pages>600')));
   run();
-  return h('div', { class: 'view next-view' }, h('h1', null, 'What to read next'),
+  return h('div', { class: 'view next-view' }, heading,
     h('div', { class: 'controls' }, select('kind', [['next', 'Next 3'], ['season', 'Season']], 'What to propose'), season),
     chips, fine, summary, message, out);
 }

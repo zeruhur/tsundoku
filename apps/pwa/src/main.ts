@@ -13,7 +13,7 @@ import { hasPermission, isAbort, localFileSupported, pickExistingFile, pickNewFi
 import { buildModel, todayLocal } from './model';
 import { Outbox } from './outbox';
 import { loadGoogleBooksKey, loadRepoConfig, loadToken, type KeyValueStorage } from './settings';
-import { moreView, tabBar } from './views/more';
+import { libraryTabs, moreView, tabBar } from './views/more';
 import { addView } from './views/add';
 import { importView } from './views/import';
 import { libraryView } from './views/library';
@@ -23,24 +23,15 @@ import { bookView } from './views/book';
 import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
 import { Selection, forgetPreferences } from './selection';
-import { nextView } from './views/next';
+import { todayView } from './views/today';
+import { applyTheme, clearAppearance, icon, themeToggle } from './appearance';
 import { pileView } from './views/pile';
 import { privacyView } from './views/privacy';
 import { readingView } from './views/reading';
 import { settingsView } from './views/settings';
 import { statsView } from './views/stats';
 import './styles.css';
-
-const NAV: [string, string][] = [
-  ['next', 'Next'],
-  ['add', 'Add'],
-  ['pile', 'Pile'],
-  ['reading', 'Reading'],
-  ['library', 'Library'],
-  ['lists', 'Lists'],
-  ['log', 'Log'],
-  ['stats', 'Stats'],
-];
+import './reader.css';
 
 function memoryStorage(): KeyValueStorage {
   const m = new Map<string, string>();
@@ -59,7 +50,7 @@ function browserStorage(): KeyValueStorage {
 
 function route(): { name: string; arg?: string } {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const name = parts[0] || 'next';
+  const name = parts[0] || 'today';
   const arg = parts[1] !== undefined ? decodeURIComponent(parts[1]) : undefined;
   return arg === undefined ? { name } : { name, arg };
 }
@@ -67,6 +58,8 @@ function route(): { name: string; arg?: string } {
 async function boot(): Promise<void> {
   const root = document.getElementById('app')!;
   const storage = browserStorage();
+  applyTheme(storage);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storage));
   const store = await openStore();
   const outbox = await Outbox.open(store);
   const history = await WriteHistory.open(store);
@@ -172,6 +165,8 @@ async function boot(): Promise<void> {
     async forgetData() {
       selection = undefined;
       forgetPreferences(storage);
+      clearAppearance(storage);
+      applyTheme(storage);
       await store.delete('files', 'selectionSource');
       await forgetSnapshot(store);
       await outbox.clear();
@@ -359,37 +354,66 @@ async function boot(): Promise<void> {
   function header(): HTMLElement {
     const current = route().name;
     const snap = app.model?.snapshot;
-    let status = '';
-    if (app.loading) status = 'loading...';
-    else if (snap?.origin === 'demo') status = 'example data';
-    else if (snap?.origin === 'local') status = app.localFileStatus === 'needs-permission' ? 'local file: reconnect in Settings' : `on this device, read ${new Date(snap.fetchedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
-    else if (snap) status = `${navigator.onLine ? '' : 'offline, '}read ${new Date(snap.fetchedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`;
     const errors = app.model?.problems.filter((p) => p.diagnostic.level === 'error').length ?? 0;
     const waiting = outbox.items.length;
     const blocked = outbox.blocked();
-    let queue: HTMLElement | null = null;
-    if (blocked) queue = h('a', { href: '#/settings', class: 'badge warn', title: blocked.error ?? '' }, 'not saved');
-    else if (waiting > 0) queue = h('span', { class: 'badge', title: navigator.onLine ? 'Saving to GitHub' : 'Offline: saved in this browser, sent when the connection returns' }, outbox.sending ? 'saving...' : navigator.onLine ? `${waiting} to save` : `${waiting} queued offline`);
+    const reconnect = snap?.origin === 'local' && app.localFileStatus === 'needs-permission';
+    let source = '';
+    if (app.loading) source = 'Loading';
+    else if (snap?.origin === 'demo') source = 'Demo';
+    else if (snap?.origin === 'local') source = reconnect ? 'Reconnect' : 'Local';
+    else if (snap) source = navigator.onLine ? 'GitHub' : 'Offline';
+
+    let pending = '';
+    if (blocked) pending = 'Not saved';
+    else if (outbox.sending) pending = 'Saving';
+    else if (waiting) pending = waiting + (navigator.onLine ? ' queued' : ' queued offline');
+    const status = snap ? 'Last read ' + new Date(snap.fetchedAt).toLocaleString() : source;
+    const issues = errors ? errors + (errors === 1 ? ' error' : ' errors') : '';
+    const alert = Boolean(blocked || errors || reconnect);
+    const sync = [pending || source, issues].filter(Boolean).join(' · ');
+    const canReload = (loadRepoConfig(storage) || snap?.origin === 'local') && snap?.origin !== 'demo';
+    const undo = Date.now() - lastWriteAt < UNDO_WINDOW_MS && history.last();
     return h(
       'header',
       { class: 'top' },
-      h('div', { class: 'brand' }, h('a', { href: '#/next' }, 'Tsundoku')),
-      h(
-        'nav',
-        { class: 'nav', 'aria-label': 'Screens' },
-        NAV.map(([id, label]) => h('a', { href: `#/${id}`, class: current === id ? 'active' : null, 'aria-current': current === id ? 'page' : null }, label)),
-      ),
       h(
         'div',
-        { class: 'status' },
-        errors ? h('a', { href: '#/settings', class: 'badge warn', title: 'Problems in the data files' }, `${errors} error${errors === 1 ? '' : 's'}`) : null,
-        queue,
-        Date.now() - lastWriteAt < UNDO_WINDOW_MS && history.last()
-          ? h('button', { type: 'button', class: 'button small', title: `Undo: ${history.last()!.label}`, onclick: () => void app.undo() }, 'Undo')
-          : null,
-        h('span', { class: 'muted' }, status),
-        (loadRepoConfig(storage) || snap?.origin === 'local') && snap?.origin !== 'demo' ? h('button', { type: 'button', class: 'icon-button', title: 'Read the file again', 'aria-label': 'Reload', disabled: app.loading, onclick: () => void app.reload() }, '↻') : null,
-        h('a', { href: '#/settings', class: `icon-button${current === 'settings' ? ' active' : ''}`, title: 'Settings', 'aria-label': 'Settings' }, '⚙'),
+        { class: 'mast' },
+        h('a', { class: 'logo', href: '#/today' }, icon('Pile'), 'Tsundoku'),
+        app.model ? tabBar(current) : null,
+        h(
+          'div',
+          { class: 'tools' },
+          sync
+            ? h(
+                'a',
+                {
+                  href: errors || waiting ? '#/settings/maintenance' : '#/settings/data',
+                  class: 'sync' + (alert ? ' warn' : waiting || !navigator.onLine ? ' pending' : ''),
+                  title: blocked?.error ?? status,
+                },
+                sync,
+              )
+            : null,
+          undo ? h('button', { type: 'button', class: 'tool', title: 'Undo: ' + undo.label, onclick: () => void app.undo() }, 'Undo') : null,
+          canReload
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'tool reload',
+                  title: 'Read the file again',
+                  'aria-label': 'Reload',
+                  disabled: app.loading,
+                  onclick: () => void app.reload(),
+                },
+                '↻',
+              )
+            : null,
+          themeToggle(storage),
+          h('a', { href: '#/settings', class: 'tool', title: 'Settings', 'aria-label': 'Settings' }, icon('settings')),
+        ),
       ),
     );
   }
@@ -407,7 +431,7 @@ async function boot(): Promise<void> {
           h(
             'div',
             { class: 'buttons' },
-            h('a', { href: '#/settings', class: 'button primary' }, 'Connect a GitHub repository'),
+            h('a', { href: '#/settings/data', class: 'button primary' }, 'Connect a GitHub repository'),
             app.localFileSupported
               ? h(
                   'button',
@@ -416,7 +440,7 @@ async function boot(): Promise<void> {
                     class: 'button',
                     onclick: () =>
                       void app.connectLocalFile('open').then((r) => {
-                        if (r.ok) location.hash = '#/next';
+                        if (r.ok) location.hash = '#/today';
                         else {
                           notice = { text: r.error, kind: 'error' };
                           render();
@@ -431,7 +455,7 @@ async function boot(): Promise<void> {
           h('p', { class: 'muted' }, h('a', { href: '#/privacy' }, 'Privacy')),
         );
       }
-      return settingsView(app);
+      return settingsView(app, r.arg);
     }
     switch (r.name) {
       case 'add':
@@ -441,23 +465,24 @@ async function boot(): Promise<void> {
       case 'reading':
         return readingView(app);
       case 'library':
-        return libraryView(app);
+        return libraryTabs(r.name, libraryView(app));
       case 'import':
         return importView(app);
+      case 'journeys':
       case 'lists':
         return listsView(app);
       case 'list':
         return listView(app, r.arg ?? '');
       case 'log':
-        return logView(app);
+        return libraryTabs(r.name, logView(app));
       case 'stats':
-        return statsView(app);
+        return libraryTabs(r.name, statsView(app));
       case 'book':
         return bookView(app, r.arg ?? '');
       case 'more':
         return moreView();
       default:
-        return nextView(app, selection!);
+        return todayView(app, selection!);
     }
   }
 
@@ -469,8 +494,7 @@ async function boot(): Promise<void> {
 
   function render(): void {
     const main = h('main', { id: 'main' }, notice ? h('p', { class: `notice ${notice.kind}`, role: 'status' }, notice.text) : null, screen());
-    // On narrow screens the tab bar at the bottom replaces the menu in the header.
-    root.replaceChildren(header(), main, ...(app.model ? [tabBar(route().name)] : []));
+    root.replaceChildren(header(), main);
   }
 
   window.addEventListener('hashchange', () => {

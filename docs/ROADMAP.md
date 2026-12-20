@@ -66,10 +66,12 @@ Before 0.4.0 [Next](../apps/pwa/src/views/next.ts) showed scores and factors. Th
 
 ## 0.5.0 · Today and navigation
 
-- [ ] Combine the active books from [Reading](../apps/pwa/src/views/reading.ts) and the three suggestions on Today. Put the current read first when present. Collapse paused and waiting titles separately. With no active book, lead with suggestions.
-- [ ] Use five mobile destinations. Today opens the reading dashboard, Pile browses candidates, Add captures books, Journeys initially opens lists, and Library groups the catalogue, log and stats. Keep Import, Settings, Privacy and pending changes reachable. Preserve old hash links and browser Back.
-- [ ] Prototype one candidate card and one compact row before changing every screen. Use warm paper, dark ink, a restrained green or oxide accent, serif book titles, sans-serif controls and monospace technical details. Provide light and dark themes with a saved preference and a system default.
-- [ ] Reserve cover space, supply a title fallback, keep controls at least 44 px high and preserve visible focus. Use locally available fonts or bundled assets.
+- [x] Combine the active books from [Reading](../apps/pwa/src/views/reading.ts) and the three suggestions on Today. Put the current read first when present. Collapse paused and waiting titles separately. With no active book, lead with suggestions.
+- [x] Use five mobile destinations. Today opens the reading dashboard, Pile browses candidates, Add captures books, Journeys initially opens lists, and Library groups the catalogue, log and stats. Keep Import, Settings, Privacy and pending changes reachable. Preserve old hash links and browser Back.
+- [x] Prototype one candidate card and one compact row before changing every screen. Use warm paper, dark ink, a restrained green or oxide accent, serif book titles, sans-serif controls and monospace technical details. Provide light and dark themes with a saved preference and a system default.
+- [x] Reserve cover space, supply a title fallback, keep controls at least 44 px high and preserve visible focus. Use locally available fonts or bundled assets.
+
+- [x] Remember separate grid and detailed list layouts for Pile and Library. Preserve the active filters, sort and batch selection.
 
 **Verify** at 320, 390, 640 and 1024 px, with large text, long titles, missing artwork and both themes. Check an empty library, a single ongoing book and several paused series. A reader can start a suggestion directly from Today and reach a current book in one tap.
 
