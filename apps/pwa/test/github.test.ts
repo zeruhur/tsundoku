@@ -135,6 +135,7 @@ describe('readDataFiles and snapshots', () => {
     expect(snap).toEqual({
       origin: 'github',
       repo: 'someone/tsundoku-data',
+      branch: cfg.branch, folder: cfg.folder,
       fetchedAt: '2026-12-03T10:00:00.000Z',
       tsundoku: '+ [a] Author | Title\n',
       recipes: 'recipe quick\n',

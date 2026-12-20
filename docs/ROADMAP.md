@@ -27,22 +27,22 @@ Start the storage feasibility check alongside 0.4. Collect voluntary field notes
 
 ## 0.4.0 · Choose a book
 
-Today [Next](../apps/pwa/src/views/next.ts) shows scores and factors. The [engine](../packages/core/src/engine.ts) breaks weighted ties by acquisition date and ID. Repeating the same weighted query can keep returning the same books. An unseeded draw can change on a view refresh.
+Before 0.4.0 [Next](../apps/pwa/src/views/next.ts) showed scores and factors. The [engine](../packages/core/src/engine.ts) breaks weighted ties by acquisition date and ID. Repeating the same weighted query can keep returning the same books. An unseeded draw could change on a view refresh.
 
-### PR 1 · Make the current result reliable
+### Part 1 · Make the current result reliable
 
-- [ ] Keep a generated seed for the active draw. Reuse it across view refreshes and visits to book details. Respect a recipe's explicit seed. Clear session state on source change and invalidate stale candidates after writes.
-- [ ] Show Start failures next to the button in an accessible alert. Keep the candidate available for retry. Prevent duplicate writes while a request is pending and distinguish queued offline changes from failed writes.
-- [ ] Distinguish an empty pile, no eligible matches and exhausted session choices. Offer Add, review filters or reset session as appropriate. Surface relevant series constraints and warnings.
-- [ ] Remember the last valid recipe and season duration per source. Fall back to the default if a recipe disappears. Keep transient preferences separate from these defaults.
+- [x] Keep a generated seed for the active draw. Reuse it across view refreshes and visits to book details. Respect a recipe's explicit seed. Clear session state on source change and invalidate stale candidates after writes.
+- [x] Show Start failures next to the button in an accessible alert. Keep the candidate available for retry. Prevent duplicate writes while a request is pending and distinguish queued offline changes from failed writes.
+- [x] Distinguish an empty pile, no eligible matches and exhausted session choices. Offer Add, review filters or reset session as appropriate. Surface relevant series constraints and warnings.
+- [x] Remember the last valid recipe and season duration per source. Fall back to the default if a recipe disappears. Keep transient preferences separate from these defaults.
 
 **Verify** with a seeded draw, a failed write, a queued write and a change of library. Opening a book and going back preserves the draw. Starting it removes it from subsequent eligible picks. A failed Start is readable without hover.
 
-### PR 2 · Allow a change of mind
+### Part 2 · Allow a change of mind
 
-- [ ] Model a session with the active query, seed, pinned IDs, dismissed IDs and current results. Reset it explicitly or when the source changes. Keep dismissals in memory.
-- [ ] Apply eligibility before ranking. Exclude dismissed IDs before filling slots. Revalidate pins and account for them when evaluating sequence rules and series order. Explain any invalidated pin. Preserve the existing generator output when session options are absent.
-- [ ] Implement the following actions in order. Ship the first three together. Add the remaining refinements once the basic flow works.
+- [x] Model a session with the active query, seed, pinned IDs, dismissed IDs and current results. Reset it explicitly or when the source changes. Keep dismissals in memory.
+- [x] Apply eligibility before ranking. Exclude dismissed IDs before filling slots. Revalidate pins and account for them when evaluating sequence rules and series order. Explain any invalidated pin. Preserve the existing generator output when session options are absent.
+- [x] Implement the following actions in order. Ship the first three together. Add the remaining refinements once the basic flow works.
 
 | Action | Behaviour |
 | --- | --- |
@@ -56,11 +56,11 @@ Today [Next](../apps/pwa/src/views/next.ts) shows scores and factors. The [engin
 
 **Verify** with five eligible books. Show A, B and C. Pin B, dismiss A and replace it with D. Request another round. Only B and E remain. Reset restores the original weighted result. The entire exercise produces zero log lines. Repeat with a series, a reread quota, a fixed seed and fewer than three eligible books.
 
-### PR 3 · Explain the choices
+### Part 3 · Explain the choices
 
-- [ ] Put the books and mood shortcuts first. Move recipe, mood text, Prefer and Avoid into **Fine-tune suggestions**. Show active constraints even when collapsed.
-- [ ] Derive one short explanation from known facts and active factors. For example, “On your shelf since 2023” requires a known acquisition date and ownership. Use a neutral fallback for ties or missing data.
-- [ ] Keep score, factors, seed, dropped rules and warnings under **Why this?** Identify a random draw as such. Avoid attributing a result to an inactive factor.
+- [x] Put the books and mood shortcuts first. Move recipe, mood text, Prefer and Avoid into **Fine-tune suggestions**. Show active constraints even when collapsed.
+- [x] Derive one short explanation from known facts and active factors. For example, “On your shelf since 2023” requires a known acquisition date and ownership. Use a neutral fallback for ties or missing data.
+- [x] Keep score, factors, seed, dropped rules and warnings under **Why this?** Identify a random draw as such. Avoid attributing a result to an inactive factor.
 
 **Verify** with missing dates, no mood presets, conflicting preferences and an ordered recipe. Compare the explanation with the actual core result. Confirm that advanced controls remain usable by keyboard.
 

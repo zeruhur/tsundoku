@@ -1,132 +1,219 @@
-import { findRecipe, findBook, generate, parseDuration, durationInMonths, parseFilterLine, resolveMoodTerm, type Condition, type GenerateResult } from '@zeruhur/tsundoku-core';
-import { bookRow, empty } from '../components';
+import {
+  findRecipe, findBook, parseDuration, durationInMonths, parseFilterLine, resolveMoodTerm,
+  formatCondition, type GenerateOptions, type GenerateResult, type Book,
+} from '@zeruhur/tsundoku-core';
+import { bookRow, bookHref, empty } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { bookLine } from '../actions';
-import { bookHref } from '../components';
-
-/** Choices kept while the app is open. */
-const ui = {
-  kind: 'next' as 'next' | 'season',
-  season: '3m',
-  recipe: 'default',
-  mood: '',
-  prefer: '',
-  avoid: '',
-};
+import { explain, similar, type Selection } from '../selection';
 
 function terms(s: string): string[] {
   return s.split(/[\s,]+/).filter(Boolean);
 }
 
-export function nextView(app: AppContext): HTMLElement {
+function button(label: string, action: () => void, style = 'button') {
+  return h('button', { type: 'button', class: style, onclick: action }, label);
+}
+
+export function nextView(app: AppContext, ui: Selection): HTMLElement {
   const model = app.model!;
   const recipes = model.recipes?.recipes.map((r) => r.name) ?? [];
   if (!recipes.includes('default')) recipes.unshift('default');
-  if (!recipes.includes(ui.recipe)) ui.recipe = 'default';
+  if (!recipes.includes(ui.recipe)) {
+    ui.recipe = 'default';
+    ui.reset();
+    ui.remember();
+  }
   const presets = model.state.moods.presets.map((p) => p.name);
-
   const out = h('div', { class: 'queue' });
   const message = h('p', { class: 'form-error', role: 'alert' });
+  const summary = h('p', { class: 'muted' });
 
-  const run = () => {
+  function run() {
     message.textContent = '';
     out.replaceChildren();
     const recipe = findRecipe(model.recipes, ui.recipe);
     if (!recipe) return;
+    const filters = recipe.filters.map((line) => line.map(formatCondition).join(', '));
+    summary.textContent = ['Recipe: ' + ui.recipe, ...filters, ui.mood && 'Mood: ' + ui.mood, ui.prefer && 'Prefer: ' + ui.prefer,
+      ui.avoid && 'Avoid: ' + ui.avoid].filter(Boolean).join(' · ');
     const mood = terms(ui.mood);
     const bad = mood.find((t) => resolveMoodTerm(t, model.state.moods) === null);
     if (bad) {
-      message.textContent = bad.startsWith('#') ? `"${bad}" is a tag, not a mood: put it in Prefer.` : `"${bad}" is not a preset or a mood word.`;
+      message.textContent = bad.startsWith('#') ? '"' + bad + '" is a tag. Put it in Prefer.' : 'Unknown mood: ' + bad;
       return;
     }
-    const lines = (s: string, what: string): Condition[][] | null => {
-      if (!s.trim()) return [];
-      const line = parseFilterLine(s);
+    const opts: GenerateOptions = { kind: ui.kind, mood, asOf: model.asOf };
+    for (const field of ['prefer', 'avoid'] as const) {
+      if (!ui[field].trim()) continue;
+      const line = parseFilterLine(ui[field]);
       if (!line) {
-        message.textContent = `${what}: malformed condition "${s}".`;
-        return null;
+        message.textContent = 'Malformed ' + field + ' condition: ' + ui[field];
+        return;
       }
-      return [line];
-    };
-    const prefer = lines(ui.prefer, 'Prefer');
-    const avoid = lines(ui.avoid, 'Avoid');
-    if (!prefer || !avoid) return;
-    const opts: Parameters<typeof generate>[2] = { kind: ui.kind, mood, prefer, avoid, asOf: model.asOf };
-    if (ui.kind === 'season') {
-      const d = parseDuration(ui.season);
-      if (d) opts.months = durationInMonths(d);
+      opts[field] = [line];
     }
-    if (recipe.mode === 'drawn' && recipe.seed === undefined) opts.seed = Math.random().toString(36).slice(2, 8);
-    renderResult(app, out, generate(model.state, recipe, opts));
-  };
+    if (ui.kind === 'season') opts.months = durationInMonths(parseDuration(ui.season)!);
+    const result = ui.run(model.state, recipe, opts);
+    renderResult(app, ui, out, result, run);
+  }
 
-  const select = (value: string, options: [string, string][], onChange: (v: string) => void, label: string) =>
-    h(
-      'select',
-      { 'aria-label': label, onchange: (e: Event) => { onChange((e.target as HTMLSelectElement).value); run(); } },
-      options.map(([v, text]) => h('option', { value: v, selected: v === value }, text)),
-    );
-  const input = (value: string, placeholder: string, onInput: (v: string) => void, label: string) =>
-    h('input', { type: 'text', value, placeholder, 'aria-label': label, autocapitalize: 'off', spellcheck: 'false', onchange: (e: Event) => { onInput((e.target as HTMLInputElement).value); run(); } });
-
-  const controls = h(
-    'div',
-    { class: 'controls' },
-    select(ui.kind, [['next', 'Next 3'], ['season', 'Season']], (v) => { ui.kind = v as 'next' | 'season'; seasonSel.hidden = ui.kind !== 'season'; }, 'What to propose'),
-    h('span', null),
-    select(ui.recipe, recipes.map((r) => [r, `Recipe: ${r}`]), (v) => (ui.recipe = v), 'Recipe'),
-    input(ui.mood, presets.length ? `Mood: ${presets.slice(0, 2).join(', ')}, cozy, short...` : 'Mood: light, short, familiar...', (v) => (ui.mood = v), 'Mood terms'),
-    input(ui.prefer, 'Prefer: #japanese, lang:it', (v) => (ui.prefer = v), 'Prefer conditions'),
-    input(ui.avoid, 'Avoid: pages>600', (v) => (ui.avoid = v), 'Avoid conditions'),
-  );
-  const seasonSel = select(ui.season, [['1m', '1 month'], ['3m', '3 months'], ['6m', '6 months'], ['1y', '1 year']], (v) => (ui.season = v), 'Season length');
-  seasonSel.hidden = ui.kind !== 'season';
-  controls.children[1]!.replaceWith(seasonSel);
-
-  const presetChips = presets.length
-    ? h(
-        'div',
-        { class: 'chips' },
-        presets.map((p) =>
-          h('button', { type: 'button', class: `chip${terms(ui.mood).includes(p) ? ' on' : ''}`, onclick: () => { const t = terms(ui.mood); ui.mood = (t.includes(p) ? t.filter((x) => x !== p) : [...t, p]).join(' '); app.refresh(); } }, p),
-        ),
-      )
-    : null;
-
-  const view = h('div', { class: 'view' }, h('h1', null, 'What to read next'), controls, presetChips, message, out);
+  const select = (field: 'kind' | 'recipe' | 'season', options: string[][], label: string) =>
+    h('select', { 'aria-label': label, onchange: (e: Event) => {
+      const value = (e.target as HTMLSelectElement).value;
+      if (field === 'kind') {
+        ui.kind = value === 'season' ? 'season' : 'next';
+        season.hidden = ui.kind !== 'season';
+      } else {
+        ui[field] = value;
+        if (field === 'recipe') ui.reset();
+        ui.remember();
+      }
+      run();
+    } }, options.map(([value, name]) => h('option', { value, selected: value === ui[field] }, name)));
+  const season = select('season', [['1m', '1 month'], ['3m', '3 months'], ['6m', '6 months'], ['1y', '1 year']], 'Season length');
+  season.hidden = ui.kind !== 'season';
+  const input = (field: 'mood' | 'prefer' | 'avoid', label: string) =>
+    h('input', { type: 'text', value: ui[field], placeholder: label, 'aria-label': label, autocapitalize: 'off', spellcheck: 'false',
+      oninput: (e: Event) => {
+        ui[field] = (e.target as HTMLInputElement).value;
+        ui.round();
+        updateChips();
+        run();
+      } });
+  const moodInput = input('mood', 'Mood: light, short, familiar');
+  const chips = h('div', { class: 'chips' });
+  function updateChips() {
+    chips.replaceChildren(...(presets.length ? presets : ['short', 'light', 'familiar']).map((p) => {
+      const active = terms(ui.mood).includes(p);
+      const chip = button(p, () => {
+        const words = terms(ui.mood);
+        ui.mood = moodInput.value = (active ? words.filter((x) => x !== p) : [...words, p]).join(' ');
+        ui.round();
+        updateChips();
+        run();
+        Array.from(chips.children).find((el) => el.textContent === p)?.closest('button')?.focus();
+      }, active ? 'chip on' : 'chip');
+      chip.setAttribute('aria-pressed', String(active));
+      return chip;
+    }));
+  }
+  updateChips();
+  const fine = h('details', { open: ui.advanced, ontoggle: () => { ui.advanced = fine.open; } },
+    h('summary', null, 'Fine-tune suggestions'),
+    h('div', { class: 'controls' }, select('recipe', recipes.map((r) => [r, 'Recipe: ' + r]), 'Recipe'),
+      moodInput, input('prefer', 'Prefer: #japanese, lang:it'), input('avoid', 'Avoid: pages>600')));
   run();
-  return view;
+  return h('div', { class: 'view next-view' }, h('h1', null, 'What to read next'),
+    h('div', { class: 'controls' }, select('kind', [['next', 'Next 3'], ['season', 'Season']], 'What to propose'), season),
+    chips, fine, summary, message, out);
 }
 
-function renderResult(app: AppContext, out: HTMLElement, r: GenerateResult): void {
+function renderResult(app: AppContext, ui: Selection, out: HTMLElement, r: GenerateResult, run: () => void) {
   const model = app.model!;
-  const head: string[] = [`${r.recipe} (${r.mode})`];
-  if (r.seed !== undefined) head.push(`seed ${r.seed}`);
-  if (r.kind === 'season' && r.pace) {
-    const src = r.pace.source === 'history' ? 'from your history' : r.pace.source === 'given' ? 'given' : 'default, no history';
-    head.push(`pace ${Math.round(r.pace.pagesPerMonth)} pages a month (${src}), ${r.totalPages} of ${Math.round(r.targetPages!)} pages`);
+  const next = r.kind === 'next';
+  const exhausted = r.selection && r.selection.eligible > 0 && !r.selection.remaining;
+  const books = r.queue.map((q) => findBook(model.state, q.id)!);
+  const refresh = (action: () => void) => () => {
+    action();
+    run();
+    out.focus({ preventScroll: true });
+  };
+  out.tabIndex = -1;
+  if (next) {
+    const active = h('div', { class: 'chips' });
+    for (const c of ui.refinements) active.append(button('Prefer ' + formatCondition(c) + ' ×', refresh(() => ui.refine(c)), 'chip on'));
+    if (ui.different.length) active.append(button('Avoid this round: ' + ui.different.map(formatCondition).join(', ') + ' ×', refresh(() => ui.round()), 'chip on'));
+    if (ui.surprise) active.append(button('Surprise draw ×', refresh(() => ui.round()), 'chip on'));
+    if (ui.dismissed.size) active.append(h('span', { class: 'muted' }, ui.dismissed.size + ' set aside'));
+    if (active.childElementCount || ui.pins.size || exhausted) active.append(button('Reset session', refresh(() => ui.reset()), 'chip'));
+    if (active.childElementCount) out.append(active);
+    if (ui.notice) out.append(h('p', { role: 'status' }, ui.notice));
   }
-  out.append(h('p', { class: 'muted' }, head.join(' · ')));
-  if (r.queue.length === 0) out.append(empty('No candidates: the pile is empty, or the recipe filters out every book.'));
-  const list = h('ol', { class: 'queue-list' });
-  for (const q of r.queue) {
-    const book = findBook(model.state, q.id);
-    if (!book) continue;
-    const factors = Object.entries(q.factors).map(([k, v]) => `${k} x${v}`).join(', ');
-    const start = h('button', {
-      type: 'button',
-      class: 'button',
-      onclick: async () => {
+  if (r.pace) {
+    const src = r.pace.source === 'history' ? 'from your history' : 'default, no history';
+    out.append(h('p', { class: 'muted' }, Math.round(r.pace.pagesPerMonth) + ' pages a month (' + src + '), ' +
+      r.totalPages + ' of ' + Math.round(r.targetPages!) + ' pages'));
+  }
+  const diagnostics = () => [
+    ...r.droppedRules.map((d) => h('p', null, 'Rule dropped at position ' + d.position + ': ' + d.rule)),
+    ...r.warnings.map((w) => h('p', null, w)),
+  ];
+  if (!books.length) {
+    if (!model.state.books.some((b) => b.state === 'available')) {
+      out.append(empty('Your pile is empty.'), h('a', { href: '#/add' }, 'Add a book'));
+    } else if (exhausted) out.append(empty('You have seen all the matches. Reset the session to see them again.'));
+    else out.append(empty(r.selection?.blockedBySeries
+      ? 'Earlier volumes in a series must be read or removed first.'
+      : 'No eligible matches. Check the recipe filters and reread policy.'),
+      button('Review filters', () => { ui.advanced = true; app.refresh(); }));
+    out.append(...diagnostics());
+    return;
+  }
+  if (r.mode === 'ordered') out.append(h('p', { class: 'muted' }, 'Recipe order takes priority over preferences.'));
+  const list = h('ol', { class: next ? 'picks' : 'queue-list' });
+  for (const [index, q] of r.queue.entries()) {
+    const book = books[index]!;
+    const pinned = ui.pins.has(q.id);
+    const error = h('div', { role: 'alert', class: 'form-error' }, ui.failure?.id === q.id ? ui.failure.message : '');
+    const start = button('Start', async () => {
+      if (ui.busy) return;
+      start.disabled = ui.busy = true;
+      delete ui.failure;
+      error.textContent = '';
+      try {
         const built = bookLine(book.id, model.asOf, { kind: 'start' });
-        const r = built.ok ? await app.write([built.line], `Start ${book.title}`) : built;
-        if (r.ok) location.hash = bookHref(book.id);
-        else start.title = r.error;
-      },
-    }, 'Start');
-    list.append(h('li', null, h('div', { class: 'member' }, bookRow(app, book, h('div', { class: 'score' }, `score ${q.score}${q.reread ? ' · reread' : ''}`, factors ? h('span', { class: 'factors' }, ` (${factors})`) : null)), start)));
+        const saved = built.ok ? await app.write([built.line], 'Start ' + book.title) : built;
+        if (saved.ok) location.hash = bookHref(book.id);
+        else ui.failure = { id: q.id, message: saved.error };
+      } catch (e) {
+        ui.failure = { id: q.id, message: (e as Error).message || 'Could not save this change.' };
+      } finally {
+        start.disabled = ui.busy = false;
+        if (ui.failure) app.refresh();
+      }
+    }, 'button primary');
+    const why = h('details', { class: 'score' }, h('summary', null, 'Why this?'),
+      h('p', null, [r.recipe, r.mode, r.seed !== undefined && 'seed ' + r.seed, 'score ' + q.score,
+        ...Object.entries(q.factors).map(([k, v]) => k + ' ×' + v)].filter(Boolean).join(' · ')), diagnostics());
+    const row = bookRow(app, book, h('div', { class: 'pick-reason' }, q.reread ? 'Reread · ' : '', explain(q, book, r.mode)));
+    if (!next) {
+      list.append(h('li', null, h('div', { class: 'member' }, row, start), error, why));
+      continue;
+    }
+    const keep = button(pinned ? 'Unpin' : 'Keep this one', refresh(() => {
+      if (pinned) ui.pins.delete(q.id);
+      else ui.pins.add(q.id);
+    }), pinned ? 'chip on' : 'button');
+    keep.setAttribute('aria-pressed', String(pinned));
+    list.append(h('li', { class: 'pick' }, row, h('div', { class: 'buttons' }, start, keep,
+      pinned ? null : button('Not now', refresh(() => ui.dismiss(q.id)))), error,
+      h('div', { class: 'pick-tools' }, why, r.mode === 'ordered' ? null : refinements(ui, book, q.pages, refresh))));
   }
   out.append(list);
-  for (const d of r.droppedRules) out.append(h('p', { class: 'muted' }, `Rule dropped at position ${d.position}: ${d.rule}`));
-  for (const w of r.warnings) out.append(h('p', { class: 'muted' }, w));
+  if (!next) return;
+  const count = books.length - ui.pins.size;
+  if (!count) {
+    out.append(h('p', { class: 'muted' }, 'Unpin a book to change your picks.'));
+    return;
+  }
+  const replacements = Math.min(count, (r.selection?.remaining ?? 0) - books.length);
+  if (!replacements) out.append(h('p', { class: 'muted' }, 'These are all the remaining matches.'));
+  out.append(h('div', { class: 'buttons' },
+    replacements > 0 ? button(replacements === 3 ? 'Give me another three' : 'Show ' + replacements + ' more', refresh(() => ui.dismiss())) : null,
+    r.mode === 'ordered' ? null : button('Something different', refresh(() => ui.vary(books))),
+    button('Surprise me', refresh(() => ui.draw()))));
+}
+
+function refinements(ui: Selection, book: Book, pages: number | undefined, refresh: (action: () => void) => () => void) {
+  const conditions = similar(book);
+  const limit = h('input', { type: 'number', min: 1, required: true, 'aria-label': 'Maximum length, exclusive', placeholder: 'Pages' });
+  const shorter = button('Something shorter', () => {
+    if (pages === undefined && !limit.reportValidity()) return;
+    refresh(() => ui.refine({ kind: 'pages', op: '<', value: pages ?? limit.valueAsNumber, negate: false }))();
+  }, 'chip');
+  return h('details', null, h('summary', null, 'More like this'),
+    h('div', { class: 'chips' }, conditions.map((c) => button(formatCondition(c), refresh(() => ui.refine(c)), 'chip'))),
+    h('div', { class: 'controls' }, pages === undefined ? limit : null, shorter));
 }

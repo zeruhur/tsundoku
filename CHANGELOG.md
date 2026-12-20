@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+
+- Next in the web app supports keeping a book, dismissing one, refreshing the open slots and resetting a session. Try a shorter book, a shared tag or mood, a different author or a surprise draw.
+- **Why this?** shows the recipe, score, factors, seed when present and any relaxed rules. **Fine-tune suggestions** holds the full controls. The app remembers the recipe and season duration per library.
+- Draws stay stable when opening a book and going back. Next distinguishes an empty pile, filters, blocked series and exhausted choices.
+- Start reports errors inline and guards against repeated taps. The header labels offline writes as queued.
+- Core supports optional Next session constraints and counts. CLI behaviour, Season, Path and the file format stay unchanged.
+
 ## 0.3.0 - 2026-12-12
 
 On npm this is the first version after 0.2.0: it also brings the changes of 0.2.1 (series ids, issue #14) and 0.2.2 (web app).

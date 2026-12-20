@@ -658,6 +658,16 @@ Public deployment and GDPR (owner's request, after evaluating Netlify and Vercel
 - A Privacy screen (`#/privacy`, no data needed to reach it, linked from the welcome screen and Settings): what stays only in the visitor's own browser, which third parties their browser talks to directly (with the same host list as `connect-src`, checked against it by a test so the two cannot drift apart), and what the hosting provider can see on its own (ordinary request logs). No cookie banner: the only browser storage is strictly necessary for features the visitor asked for, and nothing is tracked.
 - `docs/PWA.md`, "Deploying it for the public": Netlify and Vercel setup, and what is left for whoever deploys it (their own contact address for privacy questions, their own data processing agreement with the host, no analytics).
 
+#### Interactive Next sessions (0.4.0)
+
+- A session belongs to one open data source. The PWA persists the last valid recipe name and season duration per source. A GitHub source includes repository, branch and folder. A local connection uses an opaque identifier. Fall back to the default recipe when the saved recipe disappears. Forget clears these preferences.
+- Keep the current query, picks, pins, dismissed IDs and generated seed in memory. Revalidate against the current state on each render. Changing libraries or recipes clears session choices. Start uses the ordinary writer. All other selection actions produce zero events.
+- An optional `GenerateOptions.session` applies only to Next. Rank candidates as usual, including seeded draws. Apply the series gate against the whole state and exclude dismissed IDs before filling slots. Report counts for eligible titles, remaining titles and titles blocked by the gate. Omit those counts when no session is supplied.
+- Slots contain IDs or null. Discard invalid or duplicate reservations. Keep valid reservations in position where capacity permits, closing gaps in a short queue. Try compatible replacements before relaxing sequence rules, taking adjacent reservations and future reread quotas into account. Preserve the hard series gate. Explain invalidated pins and report dropped rules.
+- A single dismissal reserves the other visible titles. A new round reserves only pins. A replacement round also dismisses the outgoing unpinned titles. The displayed replacement count is bounded by the number of unseen eligible titles.
+- A shorter-book preference uses the effective length or an explicit exclusive page threshold. Each selected tag or effective mood adds a separate preference. A different round adds one avoidance line matching any current author or tag. A surprise round overrides the mode and seed for one draw. Keep the normal seed across navigation and retain any explicit recipe seed outside surprise rounds.
+- Keep evidence for each suggestion visible through **Why this?**. Ordered recipes follow the declared order. Only display dates known from the book. Separate a failed Start from a queued offline write. Prevent duplicate writes while Start is pending.
+
 ### 7.5 Git and conflicts
 
 - Local clones use `.gitattributes` with `tsundoku.txt merge=union`, so parallel appends never conflict.

@@ -231,3 +231,17 @@ pre.lines { white-space: pre-wrap; word-break: break-word; font-size: 0.85rem; m
   .cover-large { width: 140px; height: 210px; }
   .more-list a { min-height: 3.5rem; }
 }
+
+/* Next: keep the book link separate from its actions. */
+.next-view summary { cursor: pointer; padding: 0.6rem 0; }
+.next-view .chip { min-height: 2.75rem; white-space: normal; }
+.next-view { overflow-wrap: anywhere; }
+.next-view input, .next-view select { min-width: 0; max-width: 100%; }
+.picks { padding: 0; list-style: none; }
+.pick { padding: 0.8rem; margin-bottom: 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.pick .buttons { margin-bottom: 0; }
+.pick-reason { font-size: 0.9rem; margin-top: 0.25rem; }
+.pick-tools { display: flex; flex-wrap: wrap; column-gap: 1.25rem; color: var(--muted); font-size: 0.9rem; }
+.pick-tools details[open] { width: 100%; }
+.pick-tools summary { min-height: 2.75rem; }
+.next-view .queue:focus { outline: none; }

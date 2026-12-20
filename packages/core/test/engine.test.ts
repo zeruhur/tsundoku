@@ -241,3 +241,46 @@ describe('capacity', () => {
     expect(generate(pool(), recipe('mode: weighted'), { kind: 'next' }).queue).toHaveLength(3);
   });
 });
+
+describe('Next session constraints', () => {
+  it('never unlocks the next volume by dismissing the first, even with a stale pin', () => {
+    const state = load('+ [xaa] A | First | series:saga/1\n+ [xbb] A | Second | series:saga/2', ASOF);
+    const session = { dismissed: ['xaa'], slots: ['xbb'] };
+    expect(ids(state, recipe('mode: weighted'), { kind: 'next', session })).toEqual([]);
+    expect(ids(state, recipe('mode: weighted\nseries: free'), { kind: 'next', session })).toEqual(['xbb']);
+  });
+
+  it('checks a pinned neighbour before relaxing sequence rules', () => {
+    const state = load('+ [xaa] A | First | it\n+ [xbb] A | Second | it\n+ [xcc] A | Third | en', ASOF);
+    const result = generate(state, recipe('mode: weighted\nsequence: alternate language'), {
+      kind: 'next', session: { dismissed: [], slots: [null, 'xbb'] },
+    });
+    expect(result.queue.map((q) => q.id)).toEqual(['xcc', 'xbb', 'xaa']);
+    expect(result.droppedRules).toEqual([{ position: 3, rule: 'sequence: alternate language' }]);
+  });
+
+  it('counts pinned rereads toward the quota and ignores duplicate or stale IDs', () => {
+    const state = load(['+ [xaa] A | First', '+ [xbb] B | Second', '+ [xcc] C | Third', '+ [xdd] D | Fourth',
+      '= 2025-01-01 xaa', '^ 2025-02-01 xaa', '= 2025-01-01 xbb', '^ 2025-02-01 xbb'].join('\n'), ASOF);
+    const result = generate(state, recipe('mode: weighted\nrereads: quota 1/3'), {
+      kind: 'next', session: { dismissed: [], slots: ['gone', 'xbb', 'xbb'] },
+    });
+    expect(result.queue.map((q) => q.id)).toEqual(['xcc', 'xbb', 'xdd']);
+    expect(result.droppedRules).toEqual([]);
+  });
+});
+
+it('reserves quota across an open slot and preserves CLI draw order with a series gate', () => {
+  const state = load(['+ [one] A | One | series:abc/1', '+ [two] A | Two | series:abc/2',
+    '+ [red] A | Red', '+ [sky] B | Sky', '+ [sea] C | Sea',
+    '= 2025-01-01 sky', '^ 2025-02-01 sky', '= 2025-01-01 one', '^ 2025-02-01 one'].join('\n'), ASOF);
+  const rec = recipe('mode: drawn\nseed: stable\nrereads: allow');
+  const first = generate(state, rec, { kind: 'next', session: { dismissed: [], slots: [] } });
+  expect(first.queue).toEqual(generate(state, rec, { kind: 'next' }).queue);
+  expect(first.selection).toEqual({ eligible: 4, remaining: 4, blockedBySeries: 1 });
+  const result = generate(state, recipe('mode: weighted\nrereads: quota 1/3'), {
+    kind: 'next', session: { dismissed: [], slots: [null, null, 'sky'] },
+  });
+  expect(result.queue.map((q) => q.id)).toEqual(['red', 'sea', 'sky']);
+  expect(result.droppedRules).toEqual([]);
+});
