@@ -43,6 +43,7 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
+- [Reading roadmap](docs/ROADMAP.md): proposed milestones, dependencies and acceptance checks from 0.4.0 to 1.0.0.
 - [CLI manual](docs/CLI.md): install, every command, recipes, import, metadata, troubleshooting.
 - [Web app](docs/PWA.md): run it, connect your data repository, screens, offline use.
 - [The notation](docs/NOTATION.md): the `tsundoku.txt` format on its own, for readers and for anyone writing a tool.
