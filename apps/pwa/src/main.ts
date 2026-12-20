@@ -32,6 +32,9 @@ import { settingsView } from './views/settings';
 import { statsView } from './views/stats';
 import './styles.css';
 import './reader.css';
+import './journeys.css';
+import { Planner } from './planner';
+import { planView } from './views/plan';
 
 function memoryStorage(): KeyValueStorage {
   const m = new Map<string, string>();
@@ -70,13 +73,18 @@ async function boot(): Promise<void> {
   const lookupCache = new Map<string, CachedResponse>();
   let localHandle = await loadLocalFileHandle(store);
 
+  const plans = new Map<string, Planner>();
   let selection: Selection | undefined;
   let localId = await store.get<string>('files', 'selectionSource');
   const setSnapshot = (snap: Snapshot) => {
     const source = snap.origin === 'github'
       ? JSON.stringify([snap.repo, snap.branch ?? '', snap.folder ?? ''])
       : snap.origin === 'demo' ? 'demo' : 'local:' + localId;
-    if (selection?.source !== source) selection = new Selection(source, storage);
+    if (selection?.source !== source) {
+      selection = new Selection(source, storage);
+      app.planner = plans.get(source) ?? new Planner();
+      plans.set(source, app.planner);
+    }
     app.model = buildModel(snap, todayLocal(), snap.origin === 'github' ? outbox.lines() : []);
   };
   const rebuild = () => {
@@ -103,6 +111,7 @@ async function boot(): Promise<void> {
 
   const app: AppContext = {
     model: null,
+    planner: new Planner(),
     covers: new CoverLoader(browserCoverDeps(store, storage)),
     storage,
     store,
@@ -164,6 +173,8 @@ async function boot(): Promise<void> {
     },
     async forgetData() {
       selection = undefined;
+      plans.clear();
+      app.planner = new Planner();
       forgetPreferences(storage);
       clearAppearance(storage);
       applyTheme(storage);
@@ -468,6 +479,8 @@ async function boot(): Promise<void> {
         return libraryTabs(r.name, libraryView(app));
       case 'import':
         return importView(app);
+      case 'plan':
+        return planView(app);
       case 'journeys':
       case 'lists':
         return listsView(app);
@@ -497,6 +510,12 @@ async function boot(): Promise<void> {
     root.replaceChildren(header(), main);
   }
 
+  const hasDraft = () => [...plans.values()].some(p => p.draft);
+  window.addEventListener('beforeunload', (event) => {
+    if (!hasDraft()) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
   window.addEventListener('hashchange', () => {
     render();
     window.scrollTo(0, 0);
@@ -531,7 +550,7 @@ async function boot(): Promise<void> {
       }
       if (reloading) return;
       const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+      if (hasDraft() || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
         notice = { text: 'A new version of the app is ready: reload the page to use it.', kind: 'info' };
         render();
         return;

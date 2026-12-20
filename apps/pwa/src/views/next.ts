@@ -5,6 +5,7 @@ import {
 import { bookRow, bookHref, empty } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
+import { editSeason } from './plan';
 import { bookLine } from '../actions';
 import { explain, similar, type Selection } from '../selection';
 
@@ -57,6 +58,7 @@ export function nextView(app: AppContext, ui: Selection): HTMLElement {
     if (ui.kind === 'season') opts.months = durationInMonths(parseDuration(ui.season)!);
     const result = ui.run(model.state, recipe, opts);
     renderResult(app, ui, out, result, run);
+    if (ui.kind === 'season') out.prepend(editSeason(app, recipe.name, opts, result));
   }
 
   const heading = h('h2', null, ui.kind === 'season' ? 'Your season' : 'What to read next');

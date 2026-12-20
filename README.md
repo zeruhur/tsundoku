@@ -22,7 +22,7 @@ Open [Today](docs/PWA.md#navigation-and-appearance) in the web app to return to 
 
 ## Status
 
-Version 0.5.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
+Version 0.6.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |
@@ -35,6 +35,7 @@ Version 0.5.0. Releases and their notes are on the [releases page](https://githu
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
+| [Journeys](docs/PWA.md#planning-in-journeys), editable paths and seasonal page budgets | done (0.6.0) |
 | Today, light and dark themes, grid and detailed list layouts | done (0.5.0) |
 | Web app (PWA), offline reading and interactive Next sessions | done (0.4.0) |
 | Web app, writing, barcode scanning | done, being tried on real data |

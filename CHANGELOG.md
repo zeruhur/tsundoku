@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 - 2026-12-20
+
+- Journeys builds paths and seasons from the pile or a list. Read next from a list follows the same eligibility and order as the CLI.
+- Edit the order, pin, remove or replace books and see series conflicts and page estimates before saving a named list.
+- Plan with a custom pace and reserve pages for current reads. The CLI adds `season --pace-override N` and `--reserve N`. Existing `--pace` still supplies a fallback.
+- Saved plans use ordinary list events and the existing offline queue. No migration is required.
+
 ## 0.5.0 - 2026-12-20
 
 - Today brings ongoing reads, paused books, serials and Next suggestions together. The same five destinations appear on desktop and mobile.

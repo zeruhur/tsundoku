@@ -154,6 +154,7 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
                 )
               )
                 return;
+              if (app.planner.draft && !confirm('Forget the unsaved journey too?')) return;
               saveToken(app.storage, '');
               saveGoogleBooksKey(app.storage, '');
               void app.forgetData();

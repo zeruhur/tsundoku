@@ -12,6 +12,7 @@ export type WriteResult = { ok: true; warnings: Diagnostic[] } | { ok: false; er
 
 /** What every screen can read and do. */
 export interface AppContext {
+  planner: import('./planner').Planner;
   model: Model | null;
   covers: CoverLoader;
   storage: KeyValueStorage;

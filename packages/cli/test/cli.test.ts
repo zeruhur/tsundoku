@@ -573,3 +573,15 @@ describe('moods (SPEC 11.7)', () => {
     expect(lastLine()).toBe('@ 2026-12-02 elf ~quiet -~cozy');
   });
 });
+
+describe('planned capacity', () => {
+  it('distinguishes an explicit override from a fallback', async () => {
+    const historical = await run(['season', '3m', '--pace', '600', '--json']);
+    expect(JSON.parse(historical.stdout).pace.source).toBe('history');
+    const planned = await run(['season', '3m', '--pace-override', '600', '--reserve', '200', '--json']);
+    expect(JSON.parse(planned.stdout)).toMatchObject({targetPages:1600,pace:{source:'override',pagesPerMonth:600}});
+    for (const args of [['--pace-override', '0'], ['--pace-override','Infinity'], ['--reserve','1.2']]) {
+      expect((await run(['season','3m',...args])).code).toBe(2);
+    }
+  });
+});

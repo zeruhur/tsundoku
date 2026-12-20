@@ -3,7 +3,7 @@ import { parseFilterLine, starterFromConditions } from '@zeruhur/tsundoku-core';
 import type { AppContext } from '../context';
 import { h } from '../dom';
 import { pileBooks, type PileSort } from '../queries';
-import { createList } from './lists';
+import { createList } from '../create-list';
 import { newSelection, selectable } from './selection';
 
 const ui = { text: '', filter: '', sort: 'added-desc' as PileSort, selection: newSelection() };

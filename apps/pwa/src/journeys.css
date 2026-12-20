@@ -1,0 +1,127 @@
+.journey {
+  max-width: 52rem;
+  margin: 1.5rem auto;
+}
+.journey-launch,
+.plan-save {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(1rem, 3vw, 1.6rem);
+  margin: 1.25rem 0;
+  overflow-wrap: anywhere;
+}
+.journey-launch {
+  border-top: 4px solid var(--accent);
+}
+.journey-launch h2,
+.plan-save h2 {
+  margin: 0 0 0.65rem;
+}
+.journey-launch small {
+  display: block;
+  margin-bottom: 0.6rem;
+  color: var(--accent);
+  font-weight: bold;
+  letter-spacing: 0.06em;
+}
+.journey-launch p {
+  margin: 0.45rem 0;
+}
+.journey-launch progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 0.8rem;
+}
+.plan-facts,
+.plan-warnings {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.plan-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0;
+}
+.plan-fields label {
+  font-size: 0.92rem;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.plan-fields select,
+.plan-fields input {
+  font:
+    1rem Arial,
+    sans-serif;
+  width: 100%;
+  min-width: 0;
+}
+.plan-rows {
+  padding-left: 1.55rem;
+}
+.plan-rows li {
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+.plan-rows li::marker {
+  color: var(--muted);
+  font-family: Georgia, serif;
+}
+.plan-rows .book-row {
+  padding-inline: 0;
+}
+.plan-actions,
+.plan-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.plan-actions .button {
+  min-width: 44px;
+  padding-inline: 0.65rem;
+}
+.plan-picker summary,
+.plan-editor summary {
+  color: var(--accent);
+  font-weight: 600;
+}
+.plan-options {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0.5rem 0;
+}
+.plan-options button {
+  text-align: left;
+}
+.plan-picker input {
+  width: 100%;
+}
+.plan-save .check {
+  display: flex;
+}
+.list-next {
+  flex-basis: 100%;
+  max-width: 100%;
+  order: 1;
+}
+.journey a:focus-visible {
+  outline-offset: 1px;
+}
+@media (min-width: 740px) {
+  .plan-rows li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 1rem;
+  }
+  .plan-rows .plan-picker {
+    grid-column: 1/-1;
+  }
+}

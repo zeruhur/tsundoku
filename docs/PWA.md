@@ -63,7 +63,7 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Pile | Every book you can start, with search, a filter line as in a recipe (`#essay, lang:it`, `pages<300`) and sort. Make a list from the filter. |
 | Reading (also on Today) | Books being read, paused while reading, and works in progress waiting for new chapters. |
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
-| Journeys | Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
+| Journeys | Build a path or season. Read next from a list. Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
 | Library → Reading log | Every line of the file as an event, newest first, with search. |
 | Library → Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
@@ -115,6 +115,16 @@ Remove a quick preference with its × button. One-round changes end when you rem
 The app remembers the last recipe and season duration for each library. Reloading the page, switching libraries or changing recipes clears temporary picks. **Forget** clears the saved preferences too. Season ignores session pins and dismissals.
 
 **Start** records the reading. If a change fails, check the message beside the book. When offline with a GitHub library, the header shows how many writes are queued. Check Settings if the app later reports a blocked write.
+
+## Planning in Journeys
+
+Use **Build a path** to start with the whole pile or a thematic list. Choose a recipe, filter (such as `#fiction`) and optional book count. The default for a list follows its order and excludes rereads. For a quick suggestion, open the list and choose **Read next from this list**.
+
+Choose **Plan a season** for one to twelve months, or edit the season proposed on Today. Leave the pace blank for automatic capacity. At 600 pages per month for three months, reserving 200 pages for ongoing reads leaves 1,600 for new books. **Adjust budget** keeps your selection intact. Check estimated lengths and any overshoot before saving.
+
+Use the arrows by touch or keyboard. Pin protects a book from removal and replacement. Replace appears when there are other candidates. Fix any series conflicts before saving. Use **Resume draft** after visiting another screen. Drafts live in memory per library during this tab session. Save before closing or reloading the app.
+
+**Save as list** captures the order. Include the optional summary for a record of the budget. A rejected edit leaves the draft open. Once accepted offline, the pending write appears in Maintenance and syncs on reconnection. Open the saved list to export Markdown or CSV.
 
 ## Writing
 
