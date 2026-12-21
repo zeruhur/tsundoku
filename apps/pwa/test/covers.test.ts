@@ -250,6 +250,16 @@ describe('remembered cover sources', () => {
     expect(await knownCover(book, h.deps)).toBeUndefined();
   });
 
+  it('tries again a direct source remembered before 1.0.1, and caches it once CORS works', async () => {
+    const h = harness({ answers: { [OL(book.isbn)]: 200 } });
+    // Remembered by 1.0.0, when the CSP blocked the archive.org redirect.
+    await h.deps.misses.set('covers', coverKey(book), { url: OL(book.isbn), credit: 'Open Library', direct: true, at: h.clock.t });
+    expect(await knownCover(book, h.deps)).toBeUndefined();
+    expect(await resolveCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
+    expect(h.cache.has(OL(book.isbn))).toBe(true);
+    expect(await knownCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
+  });
+
   it('does not use the limiter for remembered covers', async () => {
     const h = harness({ answers: { [OL(book.isbn)]: 200 }, max: 1 });
     await resolveCover(book, h.deps);

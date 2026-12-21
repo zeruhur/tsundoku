@@ -37,7 +37,7 @@ import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
 import { Selection, forgetPreferences } from './selection';
 import { todayView } from './views/today';
-import { recordVisit } from './version';
+import { dismissNotice, forgetVersion, recordVisit } from './version';
 import { applyTheme, clearAppearance, icon, themeToggle } from './appearance';
 import { pileView } from './views/pile';
 import { privacyView } from './views/privacy';
@@ -347,6 +347,8 @@ async function boot(): Promise<void> {
       app.planner = new Planner();
       forgetPreferences(storage);
       clearAppearance(storage);
+      forgetVersion(storage);
+      upgrade = null;
       applyTheme(storage);
 
       outbox.items = [];
@@ -792,6 +794,7 @@ async function boot(): Promise<void> {
     if (!upgrade) return null;
     const dismiss = h('button', { type: 'button', class: 'button', onclick: () => {
       upgrade = null;
+      dismissNotice(storage);
       banner.remove();
     } }, 'Dismiss');
     const banner = h('aside', { class: 'release-notice' },

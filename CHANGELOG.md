@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 - 2026-12-21
+
+- The upgrade notice stays until dismissed: the automatic reload that installs an update no longer hides it. Forget in Settings also removes the remembered app version.
+- Fixed: Open Library covers were shown but never cached, and loaded again on every visit. Open Library now redirects covers to `archive.org` before the `*.archive.org` servers, and `connect-src` allowed only the latter. The CSP (also in `vercel.json` and on the Privacy page) now allows `https://archive.org`; sources remembered as plain images under the old policy are tried again once.
+- The favicon and the installed app icons now show the Pile mark of the header logo on its accent color.
+
 ## 1.0.0 - 2026-12-21
 
 - The version appears under Tsundoku on every screen. Returning readers see a dismissible update notice with a link to the changelog once per newer version.
