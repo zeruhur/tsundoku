@@ -26,7 +26,7 @@ There is no server of its own (SPEC 7.4): each visitor's GitHub token, repositor
 
 **Vercel**: set the project's Root Directory to `apps/pwa`. `apps/pwa/vercel.json` is checked in with the build command, the output directory, and the same security headers; Vercel reads it from the repository.
 
-**Security headers**: both are generated from one policy (`apps/pwa/src/sw-source.ts`, `CSP` and `SECURITY_HEADERS`), kept in sync with `apps/pwa/vercel.json` by a test. `connect-src` is limited to the hosts the app actually calls (`api.github.com`, `openlibrary.org`, `covers.openlibrary.org`, `*.archive.org` where Open Library serves many covers, `www.googleapis.com`): a compromised dependency could not exfiltrate a token to an arbitrary host. `frame-ancestors` and the other headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) only work as response headers, not in the `<meta>` tag the built `index.html` also carries, which is why Netlify and Vercel get them on top of that.
+**Security headers**: both are generated from one policy (`apps/pwa/src/sw-source.ts`, `CSP` and `SECURITY_HEADERS`), kept in sync with `apps/pwa/vercel.json` by a test. `connect-src` is limited to the hosts the app actually calls (`api.github.com`, `openlibrary.org`, `covers.openlibrary.org`, `archive.org` and `*.archive.org` where Open Library serves many covers, `www.googleapis.com`): a compromised dependency could not exfiltrate a token to an arbitrary host. `frame-ancestors` and the other headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) only work as response headers, not in the `<meta>` tag the built `index.html` also carries, which is why Netlify and Vercel get them on top of that.
 
 **GDPR and privacy**: the in-app Privacy screen (`#/privacy`, linked from the welcome screen and from Settings) states what stays on the visitor's device, which third parties their browser talks to directly, and what the hosting provider can see (ordinary server logs: IP address and the files requested). Before publishing:
 
@@ -109,7 +109,7 @@ The header shows the data source, offline or pending state and errors. Select th
 
 ### Version and updates
 
-The version below **Tsundoku** and in **Settings → About & Privacy** identifies the code currently running, even offline. On the first visit after an upgrade, a banner shows the previous and current versions. **What’s new** opens the changelog on GitHub in a new tab. **Dismiss** closes the notice. This works without push permissions or an account.
+The version below **Tsundoku** and in **Settings → About & Privacy** identifies the code currently running, even offline. On the first visit after an upgrade, a banner shows the previous and current versions. **What’s new** opens the changelog on GitHub in a new tab. **Dismiss** closes the notice; until then it stays, also across the automatic reload that installs the update. **Forget** in Settings removes the remembered version. This works without push permissions or an account.
 
 Earlier versions did not record their number. A browser with an existing library gets a one-time notice showing only the new version. A fresh profile starts quietly. Private browsing or clearing site data can remove the version history.
 

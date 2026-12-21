@@ -130,7 +130,16 @@ export interface FoundCover {
   direct: boolean;
   /** When it was found; after MISS_TTL_MS the sources are tried again, since a better one may have the cover by then. */
   at: number;
+  /** DIRECT_VERSION when `direct` was decided under the current CSP. */
+  v?: number;
 }
+
+/**
+ * Raised when a change lets more covers be read with CORS (1.0.1: `archive.org`
+ * in `connect-src`): a source remembered as direct under an older policy is
+ * tried again, so its image can reach the Cache API.
+ */
+export const DIRECT_VERSION = 2;
 
 /** A book's key for the remembered source: a new `cover:` or ISBN means a new search. */
 export function coverKey(book: CoverBook): string {
@@ -145,6 +154,7 @@ export async function knownCover(book: CoverBook, deps: CoverDeps): Promise<Reso
   const key = coverKey(book);
   const found = await deps.misses.get<FoundCover>('covers', key);
   if (!found || typeof found.at !== 'number' || deps.now() - found.at >= MISS_TTL_MS) return undefined;
+  if (found.direct && found.v !== DIRECT_VERSION) return undefined;
   if (found.direct) {
     return {
       src: found.url,
@@ -175,7 +185,7 @@ async function trySource(deps: CoverDeps, url: string, credit: CoverCredit, limi
   const found = await trySourceOnce(deps, url, credit, limited);
   if (found.kind === 'found') {
     const direct = found.cover.onError !== undefined;
-    await deps.misses.set<FoundCover>('covers', key, { url, credit, direct, at: deps.now() }).catch(() => undefined);
+    await deps.misses.set<FoundCover>('covers', key, { url, credit, direct, at: deps.now(), v: DIRECT_VERSION }).catch(() => undefined);
     if (direct) {
       const onError = found.cover.onError!;
       found.cover.onError = () => {
