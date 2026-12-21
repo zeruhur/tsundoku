@@ -22,7 +22,7 @@ Open [Today](docs/PWA.md#navigation-and-appearance) in the web app to return to 
 
 ## Status
 
-Version 0.9.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
+Version 1.0.0. The web app shows the running version under its name and announces upgrades on your next visit. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |

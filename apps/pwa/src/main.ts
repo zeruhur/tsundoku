@@ -37,6 +37,7 @@ import { listsView, listView } from './views/lists';
 import { logView } from './views/log';
 import { Selection, forgetPreferences } from './selection';
 import { todayView } from './views/today';
+import { recordVisit } from './version';
 import { applyTheme, clearAppearance, icon, themeToggle } from './appearance';
 import { pileView } from './views/pile';
 import { privacyView } from './views/privacy';
@@ -54,13 +55,15 @@ function memoryStorage(): KeyValueStorage {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
 }
 
+const volatile = memoryStorage();
+
 function browserStorage(): KeyValueStorage {
   try {
     localStorage.setItem('tsundoku.probe', '1');
     localStorage.removeItem('tsundoku.probe');
     return localStorage;
   } catch {
-    return memoryStorage();
+    return volatile;
   }
 }
 
@@ -78,6 +81,8 @@ async function boot(): Promise<void> {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storage));
   const store = await openStore();
   const cached = await cachedSnapshot(store);
+  let upgrade: string | null = null;
+  let updateReady = false;
   const outbox = await Outbox.open(store, (cached && destination(cached)) ?? null);
   const history = await WriteHistory.open(store);
   /** Time of the last write: the header offers Undo for 10 seconds (SPEC 13.6). */
@@ -662,7 +667,8 @@ async function boot(): Promise<void> {
       h(
         'div',
         { class: 'mast' },
-        h('a', { class: 'logo', href: '#/today' }, icon('Pile'), 'Tsundoku'),
+        h('a', { class: 'logo', href: '#/today' }, icon('Pile'),
+          h('span', { class: 'wordmark' }, 'Tsundoku', h('small', null, 'v' + __APP_VERSION__))),
         app.model ? tabBar(current) : null,
         h(
           'div',
@@ -780,10 +786,26 @@ async function boot(): Promise<void> {
     else render();
   }
 
+  function releaseNotice() {
+    if (updateReady) return h('p', { class: 'notice info', role: 'status' },
+      'An update is ready. Save your changes and reload to use it.');
+    if (!upgrade) return null;
+    const dismiss = h('button', { type: 'button', class: 'button', onclick: () => {
+      upgrade = null;
+      banner.remove();
+    } }, 'Dismiss');
+    const banner = h('aside', { class: 'release-notice' },
+      h('strong', { role: 'status' }, upgrade),
+      h('a', { href: 'https://github.com/zeruhur/tsundoku/blob/main/CHANGELOG.md', target: '_blank', rel: 'noopener noreferrer' },
+        'What’s new'), dismiss);
+    return banner;
+  }
+
   function render(): void {
     const main = h(
       'main',
       { id: 'main' },
+      h('div', { id: 'release' }, releaseNotice()),
       notice ? h('p', { class: `notice ${notice.kind}`, role: 'status' }, notice.text) : null,
       app.device?.dirty && app.model?.snapshot.origin === 'device' && route().name !== 'settings'
         ? h('aside', { class: 'backup-reminder' }, 'Changes since your last backup', backupButton(app, app.device))
@@ -812,6 +834,8 @@ async function boot(): Promise<void> {
   });
   window.addEventListener('offline', () => render());
 
+  // Read only the installed bundle version. No remote version check is needed.
+  upgrade = recordVisit(storage, __APP_VERSION__, Boolean((cached || localHandle) && storage !== volatile));
   if (cached && (!localHandle || cached.origin === 'local')) setSnapshot(cached.origin === 'device' ? app.device! : cached);
   render();
   if (localHandle) {
@@ -834,8 +858,9 @@ async function boot(): Promise<void> {
       if (reloading) return;
       const el = document.activeElement;
       if (hasDraft() || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
-        notice = { text: 'A new version of the app is ready: reload the page to use it.', kind: 'info' };
-        render();
+        updateReady = true;
+        // Leave the active form and caret intact while an update waits.
+        root.querySelector('#release')?.replaceChildren(releaseNotice()!);
         return;
       }
       reloading = true;

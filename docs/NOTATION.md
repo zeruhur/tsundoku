@@ -1,6 +1,6 @@
 # The Tsundoku notation
 
-Version 0.1. Status: stable for v0.1 tools.
+Stable for Tsundoku 1.x. Existing reading logs need no migration. See the [compatibility policy](SPEC.md#17-compatibility-and-updates).
 
 The Tsundoku notation is a plain-text, append-only format for a personal reading log: the books you might read (the pile), what you are reading, what you finished or abandoned, and curated reading lists. One file holds everything. Every line is an event; the current state of every book is obtained by replaying the events in date order.
 

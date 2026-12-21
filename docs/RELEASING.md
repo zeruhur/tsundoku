@@ -18,7 +18,7 @@ The web app (`apps/pwa`) is private: it is published on GitHub Pages, not on npm
 1. Raise the version in the `package.json` of every package (the four above and `apps/pwa`), all to the same value.
 2. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z - YYYY-MM-DD`.
 3. Check the packages without uploading anything: `pnpm release:check`. It builds from scratch, runs the tests, packs the four packages and runs `npm publish --dry-run` on each.
-4. Merge into `main`.
+4. Before merging, open the production build with a clean profile and with a library created under the previous version. Verify the header, one-time upgrade notice, dismissal and offline reload. Confirm that a focused form retains its contents when a worker update arrives. Merge into `main` after review.
 5. On GitHub: Actions, **Release**, Run workflow, with the version. The workflow creates the tag and the GitHub release with the notes from the changelog, then stages the four packages on npm from the tagged commit (`npm stage publish`), with provenance.
 
 6. Approve the packages on npm (see below), when npm stages them.

@@ -107,7 +107,13 @@ The theme button cycles between System, Light and Dark. System follows device ch
 
 The header shows the data source, offline or pending state and errors. Select the indicator to open connection settings or review a problem in Maintenance. Reload and the temporary Undo button remain available when applicable.
 
-When a new version of the app is published, it arrives the next time you open the app or bring it back to the front: the page reloads by itself once. If you are typing in a field at that moment, it does not reload; a notice asks you to reload when you are done.
+### Version and updates
+
+The version below **Tsundoku** and in **Settings → About & Privacy** identifies the code currently running, even offline. On the first visit after an upgrade, a banner shows the previous and current versions. **What’s new** opens the changelog on GitHub in a new tab. **Dismiss** closes the notice. This works without push permissions or an account.
+
+Earlier versions did not record their number. A browser with an existing library gets a one-time notice showing only the new version. A fresh profile starts quietly. Private browsing or clearing site data can remove the version history.
+
+When the service worker installs an update, the page normally reloads automatically. If you have a journey draft or are typing in a field, save your work and reload when ready. The version in the header changes only after the new code loads.
 
 The reference date is today, in your local time.
 
