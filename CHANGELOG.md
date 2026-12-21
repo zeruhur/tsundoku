@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: covers stayed placeholders after 1.0.1. Up to 1.0.0, covers loaded on every visit could exceed the Open Library rate limit; each refused image was then remembered as missing for 30 days. Misses from earlier versions are tried again once, a refused image now waits one day instead of 30, and a placeholder caused by the rate limit or by being offline is tried again the next time the book is shown.
+- After a 429 from Google Books (shared quota without an API key), Google Books lookups pause for 10 minutes instead of one request per visible book.
+
 ## 1.0.1 - 2026-12-21
 
 - The upgrade notice stays until dismissed: the automatic reload that installs an update no longer hides it. Forget in Settings also removes the remembered app version.

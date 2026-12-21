@@ -238,6 +238,6 @@ With a local file: the app writes it right away, since there is no connection to
 
 ## Covers
 
-Covers come from, in order: a `cover:URL` on the book, Open Library by ISBN, the Google Books thumbnail, and a generated placeholder. They load only when the book is on screen, two at a time, and stay below the Open Library limit. A book without a cover is not asked for again for 30 days. The book page credits the source ("Cover: Open Library").
+Covers come from, in order: a `cover:URL` on the book, Open Library by ISBN, the Google Books thumbnail, and a generated placeholder. They load only when the book is on screen, two at a time, and stay below the Open Library limit. A book without a cover is not asked for again for 30 days; an image refused for a while, for one day. Without a Google Books API key (Settings), Google Books often refuses lookups (shared quota): books that Open Library has no cover for then keep the generated placeholder. The book page credits the source ("Cover: Open Library").
 
 If a cover is wrong (an ISBN of another edition, for example), set your own with "Edit tokens" on the book page: `cover:https://...`.
