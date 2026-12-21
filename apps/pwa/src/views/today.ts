@@ -1,3 +1,5 @@
+import { rediscover, type Book } from '@zeruhur/tsundoku-core';
+import { discoveryEnabled, discoveryLabels } from '../appearance';
 import { bookHref, bookRow, coverImg, lengthText } from '../components';
 import type { AppContext } from '../context';
 import { h } from '../dom';
@@ -73,7 +75,33 @@ export function todayView(app: AppContext, selection: Selection) {
       );
   }
   if (active.length && folds.childElementCount) root.append(folds);
-  root.append(nextView(app, selection));
+  const extra = h('section', { class: 'rediscover', 'aria-label': 'Rediscover' });
+  const update = (ids: string[]) => {
+    extra.replaceChildren();
+    extra.hidden = true;
+    if (!discoveryEnabled(app.storage, 'enabled')) return;
+    const { forgotten, unfinished } = rediscover(state, {
+      exclude: [...ids, ...selection.dismissed, ...selection.pins],
+      forgotten: discoveryEnabled(app.storage, 'forgotten'),
+      unfinished: discoveryEnabled(app.storage, 'unfinished'),
+    });
+    if (!forgotten && !unfinished) return;
+    extra.hidden = false;
+    const groups = h('div', { class: 'discover-groups' });
+    extra.append(h('h2', null, 'Rediscover'), groups);
+    function group(label: string, book: Book, reason: string) {
+      groups.append(h('div', null, h('h3', null, label), bookRow(app, book, h('div', { class: 'reason' }, reason))));
+    }
+    if (forgotten) group(discoveryLabels.forgotten, forgotten,
+      'Unread since you added it in ' + dateText(forgotten.addedOn!, { month: 'long', year: 'numeric' }));
+    if (unfinished?.series) {
+      const { id, number } = unfinished.series;
+      group(discoveryLabels.unfinished, unfinished,
+        'Continue ' + (state.seriesNames[id] ?? id) + ' · Volume ' + number + (unfinished.status === 'wanted' ? ' · Wanted' : ''));
+    }
+  };
+  root.append(nextView(app, selection, update));
   if (!active.length && folds.childElementCount) root.append(folds);
+  root.append(extra);
   return root;
 }

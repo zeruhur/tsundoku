@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - 2026-12-21
+
+- Today shows up to two weekly suggestions below the regular picks. Forgotten treasures finds unread books long on the pile. Unfinished journeys highlights the next volume after an earlier finish.
+- Each suggestion explains its selection and opens the book. Rediscover skips current picks, dismissed books, abandoned readings, rereads and blocked volumes. Empty groups stay hidden.
+- Settings → Appearance can hide either group or all of Rediscover. No new reading events, tracking, recipe weights or CLI changes.
+
 ## 0.7.0 - 2026-12-21
 
 - **On this device** starts an offline library in browser storage, including on phones without direct file access. It replays the original text on startup.

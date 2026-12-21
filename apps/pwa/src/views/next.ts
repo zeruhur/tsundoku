@@ -17,7 +17,7 @@ function button(label: string, action: () => void, style = 'button') {
   return h('button', { type: 'button', class: style, onclick: action }, label);
 }
 
-export function nextView(app: AppContext, ui: Selection): HTMLElement {
+export function nextView(app: AppContext, ui: Selection, onQueue: (ids: string[]) => void): HTMLElement {
   const model = app.model!;
   const recipes = model.recipes?.recipes.map((r) => r.name) ?? [];
   if (!recipes.includes('default')) recipes.unshift('default');
@@ -34,8 +34,9 @@ export function nextView(app: AppContext, ui: Selection): HTMLElement {
   function run() {
     message.textContent = '';
     out.replaceChildren();
+
     const recipe = findRecipe(model.recipes, ui.recipe);
-    if (!recipe) return;
+    if (!recipe) return onQueue([]);
     const filters = recipe.filters.map((line) => line.map(formatCondition).join(', '));
     summary.textContent = ['Recipe: ' + ui.recipe, ...filters, ui.mood && 'Mood: ' + ui.mood, ui.prefer && 'Prefer: ' + ui.prefer,
       ui.avoid && 'Avoid: ' + ui.avoid].filter(Boolean).join(' · ');
@@ -43,7 +44,7 @@ export function nextView(app: AppContext, ui: Selection): HTMLElement {
     const bad = mood.find((t) => resolveMoodTerm(t, model.state.moods) === null);
     if (bad) {
       message.textContent = bad.startsWith('#') ? '"' + bad + '" is a tag. Put it in Prefer.' : 'Unknown mood: ' + bad;
-      return;
+      return onQueue([]);
     }
     const opts: GenerateOptions = { kind: ui.kind, mood, asOf: model.asOf };
     for (const field of ['prefer', 'avoid'] as const) {
@@ -51,12 +52,13 @@ export function nextView(app: AppContext, ui: Selection): HTMLElement {
       const line = parseFilterLine(ui[field]);
       if (!line) {
         message.textContent = 'Malformed ' + field + ' condition: ' + ui[field];
-        return;
+        return onQueue([]);
       }
       opts[field] = [line];
     }
     if (ui.kind === 'season') opts.months = durationInMonths(parseDuration(ui.season)!);
     const result = ui.run(model.state, recipe, opts);
+    onQueue(result.queue.map(q => q.id));
     renderResult(app, ui, out, result, run);
     if (ui.kind === 'season') out.prepend(editSeason(app, recipe.name, opts, result));
   }

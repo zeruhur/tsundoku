@@ -15,7 +15,20 @@ export function loadLayout(storage: KeyValueStorage, section: ShelfName): Layout
 export function saveLayout(storage: KeyValueStorage, section: ShelfName, mode: Layout) {
   storage.setItem('tsundoku.layout.' + section, mode);
 }
+export const discoveryLabels = {
+  enabled: 'Show Rediscover on Today',
+  forgotten: 'Forgotten treasures',
+  unfinished: 'Unfinished journeys',
+};
+export type DiscoverySetting = keyof typeof discoveryLabels;
+export function discoveryEnabled(storage: KeyValueStorage, key: DiscoverySetting) {
+  return storage.getItem('tsundoku.rediscover.' + key) !== 'off';
+}
+export function saveDiscovery(storage: KeyValueStorage, key: DiscoverySetting, enabled: boolean) {
+  storage.setItem('tsundoku.rediscover.' + key, enabled ? 'on' : 'off');
+}
 export function clearAppearance(storage: KeyValueStorage) {
+  for (const key of Object.keys(discoveryLabels)) storage.removeItem('tsundoku.rediscover.' + key);
   for (const key of ['theme', 'layout.pile', 'layout.library']) storage.removeItem('tsundoku.' + key);
 }
 const paths = {

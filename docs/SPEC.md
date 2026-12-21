@@ -665,6 +665,15 @@ Local file, easier onboarding, and version (owner's request, after evaluating al
 - The Google Books API key moved out of the GitHub form into its own section, independent of GitHub or a local file, with copy that states plainly that lookups and search already work without one (SPEC 9.1) and that the key only helps with heavy use.
 - The welcome screen offers On this device, GitHub, direct file access where supported and demo data.
 
+#### Rediscover on Today (0.8.0)
+
+The pure core function `rediscover(state, options)` returns at most one book per enabled group. Only available books with no recorded readings qualify. For each series, only the lowest volume among books other than read and removed can qualify, regardless of recipe overrides. An excluded or paused volume cannot expose its successor.
+
+1. Unfinished journeys requires a finished reading of a lower volume in the same series. Prefer this group when both match.
+2. Forgotten treasures requires owned status and a known addition date whose 36-month anniversary has passed or falls today. Use calendar months with month-end clamping.
+
+Order each pool by the existing unsigned hash of the group and book ID, breaking ties by ID. Advance the starting index by one per Monday relative to 1970-01-05 using the local reference date. Walk circularly past excluded IDs. The PWA excludes the visible queue, Next pins and dismissals. Recompute on queue updates and replay. No saved selection, analytics or changes to generator weights. The master and individual visibility preferences default to on, persist in browser storage and reset on Forget.
+
 #### Browser library and recovery (0.7.0)
 
 - Keep a separate device record in IndexedDB with the original text, optional files, revision and backup reminder. Replay with the current local date. Use the same append and undo checks as other writers. Refuse volatile storage for device saves. Commit text, revision and history together. Report success only after transaction completion. Reject stale device revisions.

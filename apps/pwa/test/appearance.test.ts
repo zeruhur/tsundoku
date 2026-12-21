@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { load } from '@zeruhur/tsundoku-core';
-import { loadTheme, loadLayout, saveLayout, clearAppearance } from '../src/appearance';
+import { loadTheme, loadLayout, saveLayout, clearAppearance, discoveryEnabled, saveDiscovery } from '../src/appearance';
 import { detailLines } from '../src/book-details';
 import { readingBooks } from '../src/queries';
 
@@ -72,4 +72,17 @@ describe('detailed books and Today', () => {
   it('puts the most recently started book first, then other readings, paused readings and serials', () => {
     expect(readingBooks(state).map((x) => x.book.id)).toEqual(['latest', 'now', 'old', 'new']);
   });
+});
+
+it('remembers Rediscover and each group independently until Forget', () => {
+  const s = storage();
+  expect(discoveryEnabled(s, 'enabled')).toBe(true);
+  saveDiscovery(s, 'forgotten', false);
+  saveDiscovery(s, 'enabled', false);
+  expect(discoveryEnabled(s, 'enabled')).toBe(false);
+  saveDiscovery(s, 'enabled', true);
+  expect(discoveryEnabled(s, 'forgotten')).toBe(false);
+  expect(discoveryEnabled(s, 'unfinished')).toBe(true);
+  clearAppearance(s);
+  expect(discoveryEnabled(s, 'forgotten')).toBe(true);
 });
