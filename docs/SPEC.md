@@ -323,10 +323,18 @@ Every term multiplies matching books by the mood factor (default x2) and opposit
 
 ### 4.6 Capacity
 
+For Season, a positive finite `paceOverride` (CLI `--pace-override N`) takes priority over history. With no override use history, then the existing `pace` fallback (CLI `--pace N` or interactive answer), then the default. The source of a forced pace is `override`. A non-negative whole number of reserved pages (`reservePages`, CLI `--reserve N`) reduces the budget for new books to a minimum of zero. It records no reading progress. An override and a fallback may coexist. No interactive question is needed with an override.
+
 - **Pace** = sum of pages of readings finished in the window, divided by the window length in months. Default window: 6 months, changed with `--window` (for example `3m`, `12m`).
 - Readings without page count use the median page count of the pool.
-- If the window has no finished reading with a page count, there is no history: the CLI asks for a pace interactively; in non-interactive mode, or if the user gives no value, use 500 pages per month.
-- A `season` queue of N months adds books until the cumulative page count reaches or exceeds `pace * N`. The book that crosses the threshold is included.
+- If the window has no finished reading with an effective length and no pace is supplied, the CLI prompts interactively. An empty answer or non-interactive use defaults to 500 pages per month.
+- A `season` queue of N months adds books until the cumulative page count reaches or exceeds `max(0, pace * N - reservePages)`. The book that crosses the threshold is included.
+
+#### Editable plans
+
+Journeys uses the same generator and list filters as the CLI. Review edits against the current library and recipe, checking availability, membership, reread policy, duplicates and required series predecessors in order. Sequence preferences can relax with a warning. A missing length uses the same pile median or default as generation. Show word-derived lengths and substitutions as estimates. Remaining capacity can be negative.
+
+A draft starts on the preview date. Its last day is one day before the date obtained by adding the selected calendar months. Pins protect against removal and replacement. Recheck before saving. Submit creation and ordered membership together as ordinary list events (§8). Only an explicitly requested note or summary adds text. Discarding a draft writes nothing.
 
 ### 4.7 Three ways to use it
 
@@ -608,7 +616,7 @@ Global options: `--file PATH` (default `./tsundoku.txt`), `--recipes PATH` (defa
 
 - The five primary routes are Today, Pile, Add, Journeys and Library. At widths up to 960 px the same links form a bottom bar. Preserve hash navigation and browser history. The default route and `#/next` open Today. Keep `#/reading` for the standalone reading list, `#/lists` for Journeys, and `#/more` for the original shortcuts.
 - Today combines the existing reading order and Next session. Show the most recently started active book first and link directly to each book. Collapse paused readings and works waiting for chapters separately. With no active reading, lead with suggestions. Preserve Season, the current draw and direct Start. Reserve a 2:3 cover area and generate local illustrated SVG placeholders with escaped title and author until real covers are available.
-- Journeys uses thematic lists. Library groups Catalogue, Reading log and Stats. Add retains its import shortcut. Keep source, pending changes, offline status, errors, reload, undo and Settings in the header as applicable.
+- Journeys uses thematic lists. In 0.6.0, `#/plan` also previews and edits paths and seasons (§4.6). Library groups Catalogue, Reading log and Stats. Add retains its import shortcut. Keep source, pending changes, offline status, errors, reload, undo and Settings in the header as applicable.
 - Settings groups Appearance, Data & Sync, Import & Export, Maintenance and About & Privacy. The status indicator links to connection settings or Maintenance. Preserve the existing storage, import, export, diagnostic, retry and undo semantics.
 - Save System (default), Light or Dark and independent Pile and Library layouts in browser storage. Follow live media-query changes in System mode. Default both shelves to a grid. Switching to a detailed list preserves query, order, shelf, selected IDs and pending batch input. Keep these preferences out of the reading log. Forget clears them.
 

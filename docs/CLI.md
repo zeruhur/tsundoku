@@ -258,7 +258,9 @@ season 3m: pace 27 pages/month (from history), target 82 pages, queue 320 pages
 1. lefthand  Le Guin | The Left Hand of Darkness, 320p  score 1.5 (status x1.5)
 ```
 
-Without history, `tsdku` asks for a pace on a terminal; otherwise it uses 500 pages a month. `--pace N` sets it directly.
+With no history or supplied pace, `tsdku` prompts on a terminal and defaults to 500 pages a month. `--pace N` supplies a fallback only when history is missing. To set a pace even with history, use `--pace-override N`. The order is override, history, fallback, default. Both pace values must be finite and positive. The JSON pace source for an override is `override`.
+
+`tsdku season 3m --pace-override 600 --reserve 200` allows 1,600 pages for new books. The reserve is a whole number of pages set aside once for the entire season, for example to finish current books. A reserve that consumes the entire budget returns an empty queue. Both new options are specific to Season.
 
 ### Options
 
@@ -269,6 +271,8 @@ Without history, `tsdku` asks for a pace on a terminal; otherwise it uses 500 pa
 | `--mood TERM` | see above; repeatable |
 | `--prefer "CONDITIONS"`, `--avoid "CONDITIONS"` | raise or lower matching books; repeatable |
 | `--seed TEXT` | repeat a random draw (recipes with `mode: drawn`) |
+| `--pace N`, `--pace-override N` | seasonal fallback and explicit monthly pace, respectively |
+| `--reserve N` | pages set aside for the whole season |
 
 ### Series
 

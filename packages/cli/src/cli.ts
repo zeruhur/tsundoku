@@ -97,7 +97,7 @@ const USAGE = `Usage: tsdku <command> [options]
 Commands:
   check                                  validate tsundoku.txt, recipes.txt and moods.txt
   next [--recipe NAME] [--list ID] [--mood TERM...]   3 candidates
-  season DURATION [--recipe NAME] [--list ID] [--mood TERM...] [--window DURATION] [--pace N]
+  season DURATION [--recipe NAME] [--list ID] [--mood TERM...] [--window DURATION] [--pace N] [--pace-override N] [--reserve N]
   path --recipe NAME | --list ID         ordered list
   next, season and path also take --prefer "CONDITIONS" and --avoid "CONDITIONS" (repeatable)
   add "Author | Title" [tokens...] [--id ID] [--note TEXT]
@@ -269,6 +269,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         moods: { type: 'string' },
         window: { type: 'string' },
         pace: { type: 'string' },
+        'pace-override': { type: 'string' },
+        reserve: { type: 'string' },
         seed: { type: 'string' },
         rating: { type: 'string' },
         note: { type: 'string' },
@@ -512,15 +514,20 @@ async function cmdGenerate(ctx: Ctx, kind: 'next' | 'season' | 'path', rest: str
     window = w;
   }
 
+  const forced = ctx.values['pace-override'];
+  const reserve = ctx.values.reserve;
+  if (kind !== 'season' && (forced !== undefined || reserve !== undefined)) throw new CliError('--pace-override and --reserve require season', 2);
+  if (forced !== undefined && (!(Number(forced) > 0) || !Number.isFinite(Number(forced) * (months ?? 1)))) throw new CliError('invalid --pace-override', 2);
+  if (reserve !== undefined && (!/^\d+$/.test(String(reserve)) || !Number.isSafeInteger(Number(reserve)))) throw new CliError('invalid --reserve', 2);
   let pace: number | undefined;
   if (ctx.values.pace !== undefined) {
     pace = Number(ctx.values.pace);
-    if (!(pace > 0)) throw new CliError(`invalid --pace "${ctx.values.pace}"`, 2);
-  } else if (kind === 'season' && !ctx.json && ctx.io.prompt && computePace(state, window, ctx.asOf) === null) {
+    if (!(pace > 0) || !Number.isFinite(pace * (months ?? 1))) throw new CliError(`invalid --pace "${ctx.values.pace}"`, 2);
+  } else if (forced === undefined && kind === 'season' && !ctx.json && ctx.io.prompt && computePace(state, window, ctx.asOf) === null) {
     const answer = (await ctx.io.prompt(`No finished readings with pages in the window. Pages per month? [${CONFIG.defaultPace}] `)).trim();
     if (answer !== '') {
       pace = Number(answer);
-      if (!(pace > 0)) throw new CliError(`invalid pace "${answer}"`, 2);
+      if (!(pace > 0) || !Number.isFinite(pace * (months ?? 1))) throw new CliError(`invalid pace "${answer}"`, 2);
     }
   }
 
@@ -530,6 +537,8 @@ async function cmdGenerate(ctx: Ctx, kind: 'next' | 'season' | 'path', rest: str
   const opts: Parameters<typeof generate>[2] = { kind, mood, prefer, avoid, window, asOf: ctx.asOf };
   if (months !== undefined) opts.months = months;
   if (pace !== undefined) opts.pace = pace;
+  if (forced !== undefined) opts.paceOverride = Number(forced);
+  if (reserve !== undefined) opts.reservePages = Number(reserve);
   if (seed !== undefined) opts.seed = seed;
   const result = generate(state, recipe, opts);
 
@@ -543,7 +552,8 @@ function printQueue(ctx: Ctx, r: GenerateResult, seasonArg?: string): void {
   if (r.seed !== undefined) head.push(`seed: ${r.seed}`);
   out(ctx, head.join(', '));
   if (r.kind === 'season' && r.pace) {
-    const src = r.pace.source === 'history' ? 'from history' : r.pace.source === 'given' ? 'given' : 'default, no history';
+    const src = r.pace.source === 'override' ? 'override' : r.pace.source === 'history' ? 'from history' : r.pace.source === 'given' ? 'given' : 'default, no history';
+    if (ctx.values.reserve !== undefined) out(ctx, `reserved: ${ctx.values.reserve} pages`);
     out(ctx, `season ${seasonArg}: pace ${Math.round(r.pace.pagesPerMonth)} pages/month (${src}), target ${Math.round(r.targetPages!)} pages, queue ${r.totalPages} pages`);
   }
   if (r.queue.length === 0) out(ctx, 'no candidates');

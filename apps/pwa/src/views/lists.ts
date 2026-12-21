@@ -1,3 +1,5 @@
+import {createList} from '../create-list';
+import {launchPlan, readNext} from './plan';
 import { exportList, findBook, findList, progress, type ListExportFormat, type ReadingList } from '@zeruhur/tsundoku-core';
 import { listLine, move, suggestListId } from '../actions';
 import { bookRow, empty, listHref, stateBadge } from '../components';
@@ -13,25 +15,6 @@ const ui = {
   newId: '',
   newNote: '',
 };
-
-/** Creates a list, optionally with members (SPEC 8.1, 8.6). Returns an error or null. */
-export async function createList(app: AppContext, title: string, id: string, note: string, members: string[] = []): Promise<string | null> {
-  const state = app.model!.state;
-  const listId = id.trim() || suggestListId(title, state.lists.map((l) => l.id));
-  const date = app.model!.asOf;
-  const create = listLine(listId, date, { kind: 'new', title }, note);
-  if (!create.ok) return create.error;
-  const lines = [create.line];
-  if (members.length > 0) {
-    const add = listLine(listId, date, { kind: 'add', ids: members });
-    if (!add.ok) return add.error;
-    lines.push(add.line);
-  }
-  const r = await app.write(lines, `New list ${title.trim()}`);
-  if (!r.ok) return r.codes.includes('E_DUPLICATE_LIST') ? `${r.error}: choose another id` : r.error;
-  location.hash = listHref(listId);
-  return null;
-}
 
 function newListForm(app: AppContext): HTMLElement {
   const message = h('p', { class: 'form-error', role: 'alert' });
@@ -95,7 +78,14 @@ export function listsView(app: AppContext): HTMLElement {
     );
   }
   const toggle = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: ui.all, onchange: (e: Event) => { ui.all = (e.target as HTMLInputElement).checked; app.refresh(); } }), ' show archived lists');
-  return h('div', { class: 'view' }, h('h1', null, 'Journeys'), toggle, lists.length ? rows : empty(state.lists.length ? 'No open lists.' : 'No lists yet.'), newListForm(app));
+  return h('div', { class: 'view' }, h('h1', null, 'Journeys'),
+    h('div', {class:'journey-launch'},
+      h('h2',null,app.planner.draft ? 'Your unfinished plan' : 'Plan your reading'),
+      h('p',null,app.planner.draft ? (app.planner.draft.title || 'Untitled') + ' · ' + app.planner.draft.ids.length + ' books' : 'Follow a theme or choose books for the months ahead.'),
+      h('div',{class:'buttons'},
+        app.planner.draft ? h('a',{href:'#/plan',class:'button primary'},'Resume draft') : null,
+        launchPlan(app,'path'),launchPlan(app,'season'))),
+    h('h2',null,'My lists'), toggle, lists.length ? rows : empty(state.lists.length ? 'No open lists.' : 'No lists yet.'), newListForm(app));
 }
 
 /**
@@ -271,6 +261,7 @@ export function listView(app: AppContext, id: string): HTMLElement {
     h('p', { class: 'muted' }, `${p.label} read${list.status === 'archived' ? ` · archived${list.archivedOn ? ` on ${list.archivedOn}` : ''}` : ''}`),
     progressBar(p.done.length, p.total, `${list.title}: ${p.label}`),
     message,
+    list.members.length ? h('div',{class:'buttons'},readNext(app,list.id),launchPlan(app,'path',list.id),launchPlan(app,'season',list.id)) : null,
     saveOrder,
     list.members.length ? members : empty('No books in this list yet. Add them from their page.'),
     toGet.length ? h('p', { class: 'muted' }, `Still to get: ${toGet.join(', ')}`) : null,

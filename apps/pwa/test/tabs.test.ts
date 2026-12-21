@@ -9,7 +9,7 @@ describe('reader navigation', () => {
   it('retains the old shortcuts and groups subpages', () => {
     expect(MORE_ITEMS.map((m) => m.route)).toEqual(['library', 'lists', 'log', 'stats', 'import', 'settings', 'privacy']);
     for (const r of ['next', 'reading']) expect(tabOf(r)).toBe('today');
-    for (const r of ['lists', 'list']) expect(tabOf(r)).toBe('journeys');
+    for (const r of ['lists', 'list', 'plan']) expect(tabOf(r)).toBe('journeys');
     for (const [id] of LIBRARY_LINKS) expect(tabOf(id)).toBe('library');
     expect(tabOf('import')).toBe('add');
   });

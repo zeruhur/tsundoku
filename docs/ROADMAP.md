@@ -79,25 +79,25 @@ Before 0.4.0 [Next](../apps/pwa/src/views/next.ts) showed scores and factors. Th
 
 ### PR 1 · Paths and lists
 
-- [ ] Expose the core path mode and list scope in the PWA. Add **Read next from this list** and preserve the CLI's default list order and eligibility rules.
-- [ ] Offer publication order, length and manual order. Use recipe sequence rules for alternation where supported. Preview missing values, skipped volumes and relaxed rules. Keep manual order available when metadata is incomplete.
-- [ ] Save the preview as a named list with an optional note. Reuse [list editing and export](../apps/pwa/src/views/lists.ts). Keep the saved order stable when recipes change.
+- [x] Expose the core path mode and list scope in the PWA. Add **Read next from this list** and preserve the CLI's default list order and eligibility rules.
+- [x] Offer publication order, length and manual order. Use recipe sequence rules for alternation where supported. Preview missing values, skipped volumes and relaxed rules. Keep manual order available when metadata is incomplete.
+- [x] Save the preview as a named list with an optional note. Reuse [list editing and export](../apps/pwa/src/views/lists.ts). Keep the saved order stable when recipes change.
 
 **Verify** on a synthetic “Wolves and winter” list containing a finished title, a paused book, a missing year and two series volumes. Compare CLI and PWA IDs and order on the same date. Export the saved list as Markdown and CSV.
 
 ### PR 2 · Season capacity
 
-- [ ] Keep the existing pace fallback for callers that supply no override. Add a distinct explicit override for a planned season, since historical pace currently takes precedence over the supplied fallback. Document precedence in SPEC and CLI before implementation.
-- [ ] Show the date range, monthly pace and source, page budget, known pages, estimated pages and remaining capacity. Mark each median substitution. Flag overshoot and offer to remove the final book. Never silently remove a pinned title.
-- [ ] Keep the initial plan scoped to new candidates. Let readers reserve pages for ongoing books manually, without inventing reading progress.
+- [x] Keep the existing pace fallback for callers that supply no override. Add a distinct explicit override for a planned season, since historical pace currently takes precedence over the supplied fallback. Document precedence in SPEC and CLI before implementation.
+- [x] Show the date range, monthly pace and source, page budget, known pages, estimated pages and remaining capacity. Mark each median substitution. Flag overshoot and offer to remove the final book. Never silently remove a pinned title.
+- [x] Keep the initial plan scoped to new candidates. Let readers reserve pages for ongoing books manually, without inventing reading progress.
 
 **Verify** a three-month plan at 600 pages per month. A 1,768-page selection leaves 32 pages. Replacing a 240-page title with a 300-page one puts the plan 28 pages over budget. Test zero history, missing lengths, invalid overrides and a first book longer than the budget.
 
 ### PR 3 · Edit and save
 
-- [ ] Pin titles, replace one, reorder with touch or keyboard and recalculate totals after each edit. Recheck series constraints. Preserve the draft during navigation and warn before discarding it.
-- [ ] Save the ordered IDs through existing list events in one write. Explain that the saved list captures the books and order. Keep temporary pins and capacity settings out of the notation. Offer a summary in the list note.
-- [ ] Retain the draft on failure. Revalidate against the latest library before retrying and avoid duplicate memberships.
+- [x] Pin titles, replace one, reorder with touch or keyboard and recalculate totals after each edit. Recheck series constraints. Preserve the draft during navigation and warn before discarding it.
+- [x] Save the ordered IDs through existing list events in one write. Explain that the saved list captures the books and order. Keep temporary pins and capacity settings out of the notation. Offer a summary in the list note.
+- [x] Retain the draft on failure. Revalidate against the latest library before retrying and avoid duplicate memberships.
 
 **Verify** by saving offline, reconnecting, reopening the list in the CLI and checking its order and progress. Cancelled drafts leave the log unchanged.
 

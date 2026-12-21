@@ -27,6 +27,10 @@ export interface GenerateOptions {
   asOf?: string;
   /** Pace to use when there is no history (pages per month). Default 500. */
   pace?: number;
+  /** Explicit seasonal plan, independent of the historical pace. */
+  paceOverride?: number;
+  /** Total pages set aside across the entire season. */
+  reservePages?: number;
   /** Number of candidates for `next` (default 3). */
   count?: number;
   /** Transient Next choices. Slots are zero-based, with null for an open slot. */
@@ -52,7 +56,7 @@ export interface DroppedRule {
 
 export interface Pace {
   pagesPerMonth: number;
-  source: 'history' | 'given' | 'default';
+  source: 'history' | 'given' | 'default' | 'override';
 }
 
 export interface GenerateResult {
@@ -106,6 +110,24 @@ export function computePace(state: State, window: Duration = CONFIG.defaultPaceW
   }
   if (withPages === 0) return null;
   return sum / durationInMonths(window);
+}
+
+/** The preview and the editor use the same pace, including fractional history. */
+export function seasonBudget(state: State, opts: Omit<GenerateOptions, 'kind'>) {
+  const { paceOverride, pace: fallback, reservePages = 0, months = 1 } = opts;
+  for (const n of [paceOverride, fallback]) {
+    if (n !== undefined && (!Number.isFinite(n) || n <= 0)) throw new RangeError('Pace must be positive and finite.');
+  }
+  if (!Number.isSafeInteger(reservePages) || reservePages < 0) throw new RangeError('Reserve whole pages, zero or more.');
+  const history = paceOverride === undefined ? computePace(state, opts.window, opts.asOf) : null;
+  let pace: Pace;
+  if (paceOverride !== undefined) pace = { pagesPerMonth: paceOverride, source: 'override' };
+  else if (history !== null) pace = { pagesPerMonth: history, source: 'history' };
+  else if (fallback !== undefined) pace = { pagesPerMonth: fallback, source: 'given' };
+  else pace = { pagesPerMonth: CONFIG.defaultPace, source: 'default' };
+  const total = pace.pagesPerMonth * months;
+  if (!Number.isFinite(total)) throw new RangeError('Season budget is too large.');
+  return { pace, total, reserved: reservePages, target: Math.max(0, total - reservePages) };
 }
 
 const norm = (a: string) => a.trim().toLowerCase();
@@ -556,14 +578,9 @@ export function generate(state: State, recipe: Recipe, opts: GenerateOptions): G
     const count = opts.count ?? CONFIG.nextCount;
     done = (q) => q.length >= count;
   } else if (opts.kind === 'season') {
-    const history = computePace(state, opts.window ?? CONFIG.defaultPaceWindow, asOf);
-    pace =
-      history !== null
-        ? { pagesPerMonth: history, source: 'history' }
-        : opts.pace !== undefined
-          ? { pagesPerMonth: opts.pace, source: 'given' }
-          : { pagesPerMonth: CONFIG.defaultPace, source: 'default' };
-    const target = pace.pagesPerMonth * (opts.months ?? 1);
+    const budget = seasonBudget(state, opts);
+    pace = budget.pace;
+    const target = budget.target;
     targetPages = target;
     done = (q) => q.reduce((s, c) => s + (effectiveLength(c.book) ?? median), 0) >= target;
   } else {
@@ -610,4 +627,46 @@ function round(n: number): number {
 
 function roundAll(r: Record<string, number>): Record<string, number> {
   return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, round(v)]));
+}
+
+/** Recheck an edited order against the current library. Never silently reorder it. */
+export function reviewPlan(state: State, recipe: Recipe, ids: readonly string[]) {
+  const median = poolMedianPages(state);
+  const knownLengths = state.books.some(b => b.state === 'available' && effectiveLength(b) !== undefined);
+  const byId = new Map(state.books.map(b => [b.id, b]));
+  const manual = recipe.mode === 'ordered' && recipe.order?.kind === 'manual' ? new Set(recipe.order.ids) : null;
+  const pool = state.books.filter(b => b.state === 'available' && (!manual || manual.has(b.id))
+    && passesFilters(recipe, b, state.moods) && (recipe.rereads.kind !== 'exclude' || !isReread(b)));
+  const eligible = new Set(pool.map(b => b.id));
+  const seen = new Set<string>();
+  const gate = seriesGate(state, recipe, 'path');
+  const prefix: Candidate[] = [];
+  const rules = recipe.sequence.map(r => toRule(r, state.moods));
+  if (recipe.rereads.kind === 'quota') rules.unshift(quotaRule(recipe.rereads.n, recipe.rereads.m));
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  let known = 0, estimated = 0;
+  const rows = ids.map((id, i) => {
+    const book = byId.get(id);
+    if (!book) {
+      errors.push(`Book "${id}" is missing or was merged. Remove it or replace it.`);
+      return {id, book, pages: 0, estimate: false};
+    }
+    const length = effectiveLength(book);
+    const pages = length ?? median;
+    const estimate = book.pages === undefined;
+    if (estimate) estimated += pages;
+    else known += pages;
+    if (!eligible.has(id)) errors.push(`${book.title} is no longer eligible. Remove it or replace it.`);
+    if (seen.has(id)) errors.push(`${book.title} occurs more than once.`);
+    if (!gate(prefix, book)) errors.push(`${book.title} needs an earlier volume first.`);
+    const c = { book, reread: isReread(book), score: 1, factors: {} };
+    for (const rule of rules) if (!rule.ok(prefix, c)) warnings.push(`Position ${i+1} breaks ${rule.text}.`);
+    if (eligible.has(id)) prefix.push(c);
+    seen.add(id);
+    return {id,book,pages,estimate};
+  });
+  const blocked = pool.filter(b => !seen.has(b.id) && !gate(prefix,b));
+  return {rows, known, estimated, pages:known + estimated, median, knownLengths, errors, warnings, blocked,
+    alternatives:pool.filter(b => !seen.has(b.id))};
 }
