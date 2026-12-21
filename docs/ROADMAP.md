@@ -125,19 +125,19 @@ The production build ran on localhost. Tests used a synthetic book, an open read
 
 ## 0.8.0 · Rediscover
 
-Start with two optional groups on Today. Introduce the others after reviewing results on varied libraries. Hide empty groups and allow the entire section to be disabled.
+Shipped the first two optional groups on Today. See [Rediscover](PWA.md#rediscover). Introduce the others after reviewing results on varied libraries. Hide empty groups and allow the entire section to be disabled.
 
 | Group | Proposed selection rule |
 | --- | --- |
-| Forgotten treasures | Owned, unread, known acquisition date at least three years ago |
+| Forgotten treasures | Owned, unread, known pile addition date at least three years ago |
 | Unfinished journeys | Next eligible volume in a series the reader started |
 | Old intentions | Books acquired in this month in earlier years |
 | A second chance | Previously abandoned titles, opt-in only, with an explicit return to the pile |
 | Beyond your habits | Tags present in the pile but rare among recent finishes |
 | Back to an old friend | Highly rated past reads eligible under the reread policy |
 
-- [ ] Respect pauses, removals and series order. Suppress duplicates across groups and tonight's picks. Keep previously abandoned titles separate from ordinary candidates.
-- [ ] Rotate equal candidates with a reproducible weekly seed. Show the reason for each selection. Handle sparse history by omitting unsupported claims.
+- [x] Respect pauses, removals and series order. Suppress duplicates across groups and tonight's picks. Keep previously abandoned titles separate from ordinary candidates.
+- [x] Rotate equal candidates with a reproducible weekly seed. Show the reason for each selection. Handle sparse history by omitting unsupported claims.
 - [ ] For several weeks, keep optional private notes on repeated suggestions, useful surprises, misleading explanations and rounds needed to choose. Collect no automatic analytics.
 - [ ] Compare proposed [weight defaults](../packages/core/src/config.ts) against the current ones using the same synthetic libraries, dates and seeds. Change one factor at a time. Record the tradeoff and keep current defaults when evidence is weak.
 

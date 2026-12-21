@@ -112,6 +112,15 @@ The reference date is today, in your local time.
 
 Problems in the files (the same diagnostics as `tsdku check`) are listed in Settings. Errors also show a badge in the header.
 
+## Rediscover
+
+Below the main suggestions on Today, Rediscover can show one extra book in each of two groups. Tap a title to open its book page. Opening a suggestion leaves your log untouched.
+
+- **Forgotten treasures** finds owned books added at least three years ago with no reading recorded. The displayed date comes from the addition to your pile. Undated books are skipped.
+- **Unfinished journeys** finds the next available volume in a series where you finished an earlier book. A paused earlier volume still blocks later ones. A wanted title is labelled. A book meeting both rules goes here first.
+
+The rotation advances on Mondays. Rediscover uses the whole library independently of the active recipe and skips books already proposed in Next or Season, pinned or set aside. A change to your library can affect eligibility during the week. Empty groups disappear. Use **Settings → Appearance → Rediscover** to hide the section or either group. Preferences stay in this browser.
+
 ## Choosing your next book
 
 Open **Today** and choose a mood shortcut or use **Fine-tune suggestions** for recipe, Mood, Prefer and Avoid. You can combine shortcuts. Books with an unknown page count can still match your recipe. **Why this?** shows the mode, score, active multipliers, draw seed when applicable and any rules relaxed to fill the queue.

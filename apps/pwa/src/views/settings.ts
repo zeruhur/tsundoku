@@ -1,5 +1,5 @@
 import { devicePanel, companionPanel, backupButton } from './device';
-import {themeOptions} from '../appearance';
+import { themeOptions, discoveryEnabled, discoveryLabels, saveDiscovery, type DiscoverySetting } from '../appearance';
 import {layoutSwitch} from './layout';
 import { exportCsv, exportGoodreads, exportJson, formatDiagnostic } from '@zeruhur/tsundoku-core';
 import { download } from '../dom';
@@ -116,6 +116,14 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
       themeOptions(app.storage),
       h('div', { class: 'displaybar' }, 'Pile', layoutSwitch(app.storage, 'pile')),
       h('div', { class: 'displaybar' }, 'Library', layoutSwitch(app.storage, 'library')),
+      h('h2', null, 'Rediscover'),
+      h('p', { class: 'hint' }, 'One extra book per group each week, when available.'),
+      ...(Object.keys(discoveryLabels) as DiscoverySetting[]).map((key) =>
+        h('label', { class: 'check' }, h('input', {
+          type: 'checkbox', checked: discoveryEnabled(app.storage, key),
+          onchange: (e: Event) => saveDiscovery(app.storage, key, (e.target as HTMLInputElement).checked),
+        }), discoveryLabels[key]),
+      ),
     ),
     panel(
       'data',
