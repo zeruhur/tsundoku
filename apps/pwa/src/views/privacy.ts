@@ -53,7 +53,7 @@ export function privacyView(): HTMLElement {
       null,
       h('li', null, 'Your GitHub token, repository settings, and Google Books API key, if you set one.'),
       h('li', null, 'The last recipe and season duration for each library. Pins and dismissals last only for the open session.'),
-      h('li', null, 'The latest app version opened in this browser, the theme and separate display choices for Pile and Library.'),
+      h('li', null, 'The latest app version opened in this browser, the theme, separate display choices for Pile and Library, and the order of the lists in Journeys.'),
       h('li', null, 'A copy of tsundoku.txt, recipes.txt and moods.txt, and any change not sent yet.'),
       h('li', null, 'Book covers already shown, and a note of the ones that were not found.'),
       h('li',null,'On this device stores your original reading log and optional file copies in IndexedDB. Clearing site data removes them. Download backups before clearing storage.'),

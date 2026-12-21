@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { load } from '@zeruhur/tsundoku-core';
-import { loadTheme, loadLayout, saveLayout, clearAppearance, discoveryEnabled, saveDiscovery } from '../src/appearance';
+import { loadTheme, loadLayout, saveLayout, clearAppearance, discoveryEnabled, saveDiscovery, loadListOrder, saveListOrder, sortLists } from '../src/appearance';
 import { detailLines } from '../src/book-details';
 import { readingBooks } from '../src/queries';
 
@@ -85,4 +85,37 @@ it('remembers Rediscover and each group independently until Forget', () => {
   expect(discoveryEnabled(s, 'unfinished')).toBe(true);
   clearAppearance(s);
   expect(discoveryEnabled(s, 'forgotten')).toBe(true);
+});
+
+describe('order of the lists in Journeys', () => {
+  const lists = [
+    { id: 'b', title: 'bauhaus', createdOn: '2025-03-01', line: 5 },
+    { id: 'a', title: 'Antiquity', createdOn: '2026-01-10', line: 9 },
+    { id: 'c', title: 'Classics 10', createdOn: '2025-03-01', line: 7 },
+    { id: 'd', title: 'Classics 9', createdOn: '2024-06-01', line: 12 },
+  ];
+  const ids = (o: Parameters<typeof sortLists>[1]) => sortLists(lists, o).map((l) => l.id);
+
+  it('sorts by creation date, ties in file order, both ways', () => {
+    expect(ids('oldest')).toEqual(['d', 'b', 'c', 'a']);
+    expect(ids('newest')).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('sorts by title, ignoring case and comparing numbers, both ways', () => {
+    expect(ids('az')).toEqual(['a', 'b', 'd', 'c']);
+    expect(ids('za')).toEqual(['c', 'd', 'b', 'a']);
+  });
+
+  it('remembers the choice, defaults to oldest first, and is forgotten with the other display choices', () => {
+    const s = storage();
+    expect(loadListOrder(s)).toBe('oldest');
+    saveListOrder(s, 'za');
+    expect(loadListOrder(s)).toBe('za');
+    s.setItem('tsundoku.journeys.order', 'junk');
+    expect(loadListOrder(s)).toBe('oldest');
+    saveListOrder(s, 'newest');
+    clearAppearance(s);
+    expect(loadListOrder(s)).toBe('oldest');
+    expect(lists.map((l) => l.id)).toEqual(['b', 'a', 'c', 'd']);
+  });
 });

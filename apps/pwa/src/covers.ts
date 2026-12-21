@@ -53,6 +53,22 @@ export interface CoverDeps {
 }
 
 export const MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * An image that failed in an `<img>` may only have been refused for a while
+ * (Open Library answers 403 over its rate limit): try it again after a day.
+ */
+export const SHORT_MISS_TTL_MS = 24 * 60 * 60 * 1000;
+/** After a 429 from Google Books (shared quota without a key), leave it alone for this long. */
+export const GOOGLE_PAUSE_MS = 10 * 60 * 1000;
+
+/**
+ * A remembered miss. Up to 1.0.1 a miss was a bare timestamp, and an image
+ * refused for a while counted as missing for 30 days: those are tried again once.
+ */
+export interface Miss {
+  at: number;
+  ttl: number;
+}
 
 /**
  * Open Library allows 100 cover requests by ISBN per IP every 5 minutes
@@ -161,7 +177,7 @@ export async function knownCover(book: CoverBook, deps: CoverDeps): Promise<Reso
       credit: found.credit,
       onError: () => {
         void deps.misses.delete('covers', key);
-        void remember(deps, found.url);
+        void remember(deps, found.url, SHORT_MISS_TTL_MS);
       },
     };
   }
@@ -171,12 +187,13 @@ export async function knownCover(book: CoverBook, deps: CoverDeps): Promise<Reso
 }
 
 async function isMiss(deps: CoverDeps, key: string): Promise<boolean> {
-  const t = await deps.misses.get<number>('misses', key);
-  return t !== undefined && deps.now() - t < MISS_TTL_MS;
+  const m = await deps.misses.get<Miss | number>('misses', key);
+  if (m === undefined || typeof m !== 'object' || typeof m.at !== 'number' || typeof m.ttl !== 'number') return false;
+  return deps.now() - m.at < m.ttl;
 }
 
-function remember(deps: CoverDeps, key: string): Promise<void> {
-  return deps.misses.set('misses', key, deps.now());
+function remember(deps: CoverDeps, key: string, ttl = MISS_TTL_MS): Promise<void> {
+  return deps.misses.set<Miss>('misses', key, { at: deps.now(), ttl });
 }
 
 type Attempt = { kind: 'found'; cover: ResolvedCover } | { kind: 'next' } | { kind: 'stop' };
@@ -208,7 +225,7 @@ async function trySourceOnce(deps: CoverDeps, url: string, credit: CoverCredit, 
     res = await deps.fetch(url);
   } catch {
     // No CORS (or a network error): let an <img> try the URL itself.
-    return { kind: 'found', cover: { src: url, credit, onError: () => void remember(deps, url) } };
+    return { kind: 'found', cover: { src: url, credit, onError: () => void remember(deps, url, SHORT_MISS_TTL_MS) } };
   }
   if (res.ok) {
     if (deps.cache) await deps.cache.put(url, res.clone()).catch(() => undefined);
@@ -260,6 +277,7 @@ export { coverCreditLine };
 export function browserCoverDeps(misses: KvStore, storage: KeyValueStorage | null): CoverDeps {
   const gb = googleBooks();
   const now = () => Date.now();
+  let googlePausedUntil = 0;
   let cachePromise: Promise<Cache | null> | undefined;
   const openCache = () => (cachePromise ??= typeof caches === 'undefined' ? Promise.resolve(null) : caches.open('tsundoku-covers').catch(() => null));
   return {
@@ -273,8 +291,11 @@ export function browserCoverDeps(misses: KvStore, storage: KeyValueStorage | nul
     misses,
     limiter: new RateLimiter(OPEN_LIBRARY_LIMIT.max, OPEN_LIBRARY_LIMIT.windowMs, storage, 'tsundoku.olCoverRequests', now),
     googleThumbnail: async (isbn) => {
+      // One 429 means the quota is gone for now: do not send one request per visible book.
+      if (now() < googlePausedUntil) throw new Error('Google Books paused');
       const found = await gb.byIsbn(isbn, async (url) => {
         const res = await fetch(url);
+        if (res.status === 429) googlePausedUntil = now() + GOOGLE_PAUSE_MS;
         if (res.status === 429 || res.status >= 500) throw new Error(`Google Books ${res.status}`);
         return res;
       });
@@ -314,7 +335,11 @@ export class CoverLoader {
           );
   }
 
-  /** The cover of a book, resolved once per page load. */
+  /**
+   * The cover of a book, resolved once per page load when found. A placeholder
+   * (rate limit, offline, a source paused) is not kept: the next time the book
+   * is shown, it is tried again.
+   */
   resolve(book: CoverBook): Promise<ResolvedCover | null> {
     const key = `${book.id}|${book.cover ?? ''}|${book.isbn ?? ''}`;
     let p = this.memo.get(key);
@@ -323,7 +348,11 @@ export class CoverLoader {
       p = knownCover(book, this.deps)
         .catch(() => undefined)
         .then((known) => known ?? this.run(() => resolveCover(book, this.deps)))
-        .catch(() => null);
+        .catch(() => null)
+        .then((c) => {
+          if (!c) this.memo.delete(key);
+          return c;
+        });
       this.memo.set(key, p);
     }
     return p;

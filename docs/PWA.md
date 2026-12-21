@@ -82,7 +82,7 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Pile | Every book you can start, with search, a filter line as in a recipe (`#essay, lang:it`, `pages<300`) and sort. Make a list from the filter. |
 | Reading (also on Today) | Books being read, paused while reading, and works in progress waiting for new chapters. |
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
-| Journeys | Build a path or season. Read next from a list. Your thematic lists with progress; each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
+| Journeys | Build a path or season. Read next from a list. Your thematic lists with progress, sorted oldest or newest first, or by title A to Z or Z to A (the choice is remembered in this browser); each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
 | Library → Reading log | Every line of the file as an event, newest first, with search. |
 | Library → Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
@@ -238,6 +238,6 @@ With a local file: the app writes it right away, since there is no connection to
 
 ## Covers
 
-Covers come from, in order: a `cover:URL` on the book, Open Library by ISBN, the Google Books thumbnail, and a generated placeholder. They load only when the book is on screen, two at a time, and stay below the Open Library limit. A book without a cover is not asked for again for 30 days. The book page credits the source ("Cover: Open Library").
+Covers come from, in order: a `cover:URL` on the book, Open Library by ISBN, the Google Books thumbnail, and a generated placeholder. They load only when the book is on screen, two at a time, and stay below the Open Library limit. A book without a cover is not asked for again for 30 days; an image refused for a while, for one day. Without a Google Books API key (Settings), Google Books often refuses lookups (shared quota): books that Open Library has no cover for then keep the generated placeholder. The book page credits the source ("Cover: Open Library").
 
 If a cover is wrong (an ISBN of another edition, for example), set your own with "Edit tokens" on the book page: `cover:https://...`.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStore } from '../src/db';
-import { coverKey, createQueue, knownCover, MISS_TTL_MS, placeholderUrl, RateLimiter, resolveCover, type CoverDeps, type CoverResponse } from '../src/covers';
+import { CoverLoader, coverKey, createQueue, knownCover, MISS_TTL_MS, SHORT_MISS_TTL_MS, placeholderUrl, RateLimiter, resolveCover, type CoverDeps, type CoverResponse } from '../src/covers';
 
 const OL = (isbn13: string) => `https://covers.openlibrary.org/b/isbn/${isbn13}-M.jpg?default=false`;
 
@@ -142,7 +142,25 @@ describe('resolveCover', () => {
     expect(c?.src).toBe('https://example.org/c.jpg');
     c!.onError!();
     await new Promise((r) => setTimeout(r, 0));
-    expect(await h.deps.misses.get('misses', 'https://example.org/c.jpg')).toBe(h.clock.t);
+    expect(await h.deps.misses.get('misses', 'https://example.org/c.jpg')).toEqual({ at: h.clock.t, ttl: SHORT_MISS_TTL_MS });
+  });
+
+  it('tries an image refused in an <img> again after a day, not after 30', async () => {
+    const url = 'https://example.org/c.jpg';
+    const h = harness({ answers: { [url]: 'cors' } });
+    const c = await resolveCover({ ...book, cover: url }, h.deps);
+    c!.onError!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await resolveCover({ ...book, cover: url }, h.deps)).toBeNull();
+    h.clock.t += SHORT_MISS_TTL_MS;
+    expect(await resolveCover({ ...book, cover: url }, h.deps)).toMatchObject({ src: url });
+  });
+
+  it('tries again once the misses written up to 1.0.1, which may have been a rate limit', async () => {
+    const h = harness({ answers: { [OL(book.isbn)]: 200 } });
+    await h.deps.misses.set('misses', OL(book.isbn), h.clock.t);
+    expect(await resolveCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
+    expect(h.fetched).toEqual([OL(book.isbn)]);
   });
 
   it('returns null for a book without ISBN or cover', async () => {
@@ -258,6 +276,16 @@ describe('remembered cover sources', () => {
     expect(await resolveCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
     expect(h.cache.has(OL(book.isbn))).toBe(true);
     expect(await knownCover(book, h.deps)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
+  });
+
+  it('does not keep a placeholder for the page: the next render tries again', async () => {
+    const h = harness({ answers: { [OL(book.isbn)]: 200 } });
+    let online = false;
+    h.deps.online = () => online;
+    const loader = new CoverLoader(h.deps);
+    expect(await loader.resolve(book)).toBeNull();
+    online = true;
+    expect(await loader.resolve(book)).toEqual({ src: 'blob:cover', credit: 'Open Library' });
   });
 
   it('does not use the limiter for remembered covers', async () => {
