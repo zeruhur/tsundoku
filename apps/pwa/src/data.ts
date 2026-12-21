@@ -3,7 +3,10 @@ import { readDataFiles, type HttpFetch, type RepoConfig } from './github';
 
 /** The data files as last read, with where they came from. */
 export interface Snapshot {
-  origin: 'github' | 'demo' | 'local';
+  origin: 'github' | 'demo' | 'local' | 'device';
+  revision?: string;
+  dirty?: boolean;
+  libraryId?: string;
   /** "owner/repo" for GitHub snapshots. */
   repo?: string;
   branch?: string;
@@ -20,7 +23,7 @@ export interface Snapshot {
 const SNAPSHOT_KEY = 'snapshot';
 
 /** Reads the files from GitHub and keeps them for offline use (SPEC 7.4). */
-export async function loadFromGitHub(cfg: RepoConfig, token: string, fetch: HttpFetch, store: KvStore, now = new Date()): Promise<Snapshot> {
+export async function loadFromGitHub(cfg: RepoConfig, token: string, fetch: HttpFetch, store: KvStore | null, now = new Date()): Promise<Snapshot> {
   const files = await readDataFiles(cfg, token, fetch);
   const snap: Snapshot = {
     origin: 'github',
@@ -33,7 +36,7 @@ export async function loadFromGitHub(cfg: RepoConfig, token: string, fetch: Http
     moods: files.moods?.text ?? null,
     sha: files.tsundoku.sha,
   };
-  await store.set('files', SNAPSHOT_KEY, snap);
+  if (store) await store.set('files', SNAPSHOT_KEY, snap);
   return snap;
 }
 
@@ -44,7 +47,8 @@ export async function saveSnapshot(store: KvStore, snap: Snapshot): Promise<void
 
 /** The last snapshot read from GitHub, if any. */
 export async function cachedSnapshot(store: KvStore): Promise<Snapshot | undefined> {
-  return store.get<Snapshot>('files', SNAPSHOT_KEY);
+  const snap=await store.get<Snapshot>('files', SNAPSHOT_KEY);
+  return snap?.origin==='device' ? store.get<Snapshot>('files','device') : snap;
 }
 
 export async function forgetSnapshot(store: KvStore): Promise<void> {
@@ -55,7 +59,7 @@ export function demoSnapshot(files: { tsundoku: string; recipes: string; moods: 
   return { origin: 'demo', fetchedAt: now.toISOString(), ...files };
 }
 
-/** A snapshot read from a file on this device (no GitHub, no account). Recipes and moods are not read from a local file yet. */
+/** A snapshot read from a file on this device (no GitHub, no account). */
 export function localSnapshot(tsundoku: string, now = new Date()): Snapshot {
   return { origin: 'local', fetchedAt: now.toISOString(), tsundoku, recipes: null, moods: null };
 }

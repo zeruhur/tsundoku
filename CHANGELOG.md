@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 - 2026-12-21
+
+- **On this device** starts an offline library in browser storage, including on phones without direct file access. It replays the original text on startup.
+- Download `tsundoku.txt`, confirm backups and preview a restore before replacing the browser copy. Device edits and undo commit together with their history. Failed transactions and stale revisions keep the previous data.
+- Choose, remove and export optional local copies of `recipes.txt` and `moods.txt` independently. Direct file editing checks for external changes.
+- Settings shows the source and pending count. Queued writes stay bound to the original GitHub repository, branch and folder. Resolve them before switching.
+- Existing text notation and CLI commands are unchanged.
+
 ## 0.6.0 - 2026-12-20
 
 - Journeys builds paths and seasons from the pile or a list. Read next from a list follows the same eligibility and order as the CLI.

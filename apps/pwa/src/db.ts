@@ -1,5 +1,8 @@
 /** A small key-value store on IndexedDB, with a memory fallback (tests, private windows). */
+export type Change = [StoreName, string, unknown?];
 export interface KvStore {
+  persistent: boolean;
+  commit(changes: Change[], guard?: [string, string | undefined]): Promise<void>;
   get<T>(store: StoreName, key: string): Promise<T | undefined>;
   set<T>(store: StoreName, key: string, value: T): Promise<void>;
   delete(store: StoreName, key: string): Promise<void>;
@@ -14,6 +17,14 @@ const STORES: StoreName[] = ['files', 'misses', 'queue', 'covers'];
 export function memoryStore(): KvStore {
   const maps = new Map<StoreName, Map<string, unknown>>(STORES.map((s) => [s, new Map()]));
   return {
+    persistent: false,
+    async commit(changes, guard) {
+      if (guard && maps.get('files')!.get(guard[0]) !== guard[1]) throw stale();
+      for (const [s, k, v] of changes) {
+        if (v === undefined) maps.get(s)!.delete(k);
+        else maps.get(s)!.set(k, v);
+      }
+    },
     async get<T>(store: StoreName, key: string) {
       return maps.get(store)!.get(key) as T | undefined;
     },
@@ -48,16 +59,50 @@ export async function openStore(): Promise<KvStore> {
   } catch {
     return memoryStore();
   }
-  const tx = (store: StoreName, mode: IDBTransactionMode) => db.transaction(store, mode).objectStore(store);
+  // A request may succeed and the enclosing transaction still abort (quota, I/O).
+  const commit: KvStore['commit'] = (changes, guard) =>
+    new Promise((resolve, reject) => {
+      const stores = new Set(changes.map(([s]) => s));
+      if (guard) stores.add('files');
+      const tx = db.transaction([...stores], 'readwrite');
+      let reason: unknown;
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(reason ?? tx.error ?? Error('Storage interrupted.'));
+      function write() {
+        try {
+          for (const [s, k, v] of changes) {
+            const bucket = tx.objectStore(s);
+            if (v === undefined) bucket.delete(k);
+            else bucket.put(v, k);
+          }
+        } catch (e) {
+          reason = e;
+          try {
+            tx.abort();
+          } catch {
+            /* Already aborted. */
+          }
+        }
+      }
+      if (!guard) return write();
+      const read = tx.objectStore('files').get(guard[0]);
+      read.onsuccess = () => {
+        if (read.result !== guard[1]) {
+          reason = stale();
+          tx.abort();
+        } else write();
+      };
+    });
   return {
+    persistent: true,
+    commit,
     async get<T>(store: StoreName, key: string) {
-      return (await request(tx(store, 'readonly').get(key))) as T | undefined;
+      return (await request(db.transaction(store).objectStore(store).get(key))) as T | undefined;
     },
-    async set<T>(store: StoreName, key: string, value: T) {
-      await request(tx(store, 'readwrite').put(value, key));
-    },
-    async delete(store: StoreName, key: string) {
-      await request(tx(store, 'readwrite').delete(key));
-    },
+    set: (s, k, v) => commit([[s, k, v]]),
+    delete: (s, k) => commit([[s, k]]),
   };
+}
+function stale() {
+  return Error('The library changed in another tab. Reload before trying again.');
 }

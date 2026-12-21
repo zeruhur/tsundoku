@@ -5,6 +5,7 @@ import { RefusedError } from './writer';
 /** Lines waiting to be saved on GitHub, as one commit (SPEC 7.4, offline queue). */
 export interface PendingWrite {
   key: string;
+  destination?: string;
   lines: string[];
   /** What the user did, for the screen and the commit message ("Start The Glass Orchard"). */
   label: string;
@@ -37,9 +38,17 @@ export class Outbox {
 
   private constructor(private store: KvStore) {}
 
-  static async open(store: KvStore): Promise<Outbox> {
+  static async open(store: KvStore, legacyDestination?: string | null): Promise<Outbox> {
     const box = new Outbox(store);
     box.items = (await store.get<PendingWrite[]>('queue', QUEUE_KEY)) ?? [];
+    if (legacyDestination !== undefined && box.items.some((i) => !i.destination)) {
+      for (const item of box.items) {
+        if (item.destination) continue;
+        item.destination = legacyDestination ?? 'unknown';
+        if (!legacyDestination) item.error = 'Original repository unknown. Copy these lines before discarding this change.';
+      }
+      await box.save();
+    }
     return box;
   }
 
@@ -53,10 +62,16 @@ export class Outbox {
     return this.items.find((i) => i.error !== undefined);
   }
 
-  async add(lines: string[], label: string, now = new Date()): Promise<PendingWrite> {
+  async add(lines: string[], label: string, now = new Date(), destination?: string): Promise<PendingWrite> {
     const item: PendingWrite = { key: `${now.getTime()}-${this.counter++}`, lines, label, createdAt: now.toISOString() };
+    if (destination) item.destination = destination;
     this.items.push(item);
-    await this.save();
+    try {
+      await this.save();
+    } catch (e) {
+      this.items = this.items.filter((i) => i !== item);
+      throw e;
+    }
     return item;
   }
 

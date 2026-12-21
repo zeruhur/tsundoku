@@ -1,10 +1,11 @@
+import { devicePanel, companionPanel, backupButton } from './device';
 import {themeOptions} from '../appearance';
 import {layoutSwitch} from './layout';
 import { exportCsv, exportGoodreads, exportJson, formatDiagnostic } from '@zeruhur/tsundoku-core';
 import { download } from '../dom';
 import type { AppContext } from '../context';
 import { h } from '../dom';
-import { githubTokenCreateUrl, loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey, saveRepoConfig, saveToken } from '../settings';
+import { githubTokenCreateUrl, loadGoogleBooksKey, loadRepoConfig, loadToken, parseRepoInput, saveGoogleBooksKey } from '../settings';
 
 export function settingsView(app: AppContext, group?: string): HTMLElement {
   const cfg = loadRepoConfig(app.storage);
@@ -32,12 +33,8 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
           message.textContent = 'Paste a token: the data repository is private.';
           return;
         }
-        saveRepoConfig(app.storage, parsed);
-        if (token.value) saveToken(app.storage, token.value.trim());
-        token.value = '';
-        location.hash = '#/today';
-        // A local file and a GitHub repository are not used at the same time: switching to GitHub disconnects it.
-        void (app.localFileStatus === 'none' ? Promise.resolve() : app.disconnectLocalFile()).then(() => app.reload());
+        void app.connectRepo(parsed,token.value.trim() || loadToken(app.storage));
+        token.value='';
       },
     },
     h('h2', null, 'GitHub repository'),
@@ -84,11 +81,11 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
     ? h(
         'p',
         null,
-        snap.origin === 'demo'
+        snap.origin==='device' ? 'Using the library stored in this browser.' : snap.origin === 'demo'
           ? 'Showing the example data bundled with the app.'
           : snap.origin === 'local'
             ? `Reading ${app.localFileName ?? 'a file'} on this device, last read ${new Date(snap.fetchedAt).toLocaleString()}.`
-            : `Loaded from ${snap.repo} on ${new Date(snap.fetchedAt).toLocaleString()}.`,
+            : `Loaded from ${snap.repo} (${snap.branch || 'default branch'}, ${snap.folder || 'root'}) on ${new Date(snap.fetchedAt).toLocaleString()}.`,
       )
     : h('p', null, 'No data loaded yet.');
 
@@ -111,6 +108,7 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
     { class: 'view preferences' },
     h('h1', null, 'Settings'),
     status,
+    h('p',{class:'hint'},app.outbox.items.length+' pending GitHub changes'+(app.outbox.items.length?' · Resolve them in Maintenance before switching.':'')),
     panel(
       'appearance',
       'Appearance',
@@ -122,6 +120,8 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
     panel(
       'data',
       'Data & Sync',
+      devicePanel(app),
+      companionPanel(app),
       localFileSection(app),
       form,
       googleBooksSection(app),
@@ -135,8 +135,7 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
             type: 'button',
             class: 'button',
             onclick: () => {
-              app.loadDemo();
-              location.hash = '#/today';
+              void app.loadDemo();
             },
           },
           'Show the example data',
@@ -155,9 +154,8 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
               )
                 return;
               if (app.planner.draft && !confirm('Forget the unsaved journey too?')) return;
-              saveToken(app.storage, '');
-              saveGoogleBooksKey(app.storage, '');
-              void app.forgetData();
+              if (app.device && !confirm('Permanently erase the device library and optional files too? Download a backup first.')) return;
+              void app.forgetData().catch(e=>{message.textContent=String(e);});
             },
           },
           'Forget the token, the local file and the saved files',
@@ -170,6 +168,7 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
       app.model
         ? h('a', { href: '#/import', class: 'button' }, 'Import Kindle catalogue or ebook files')
         : h('p', null, 'Open a library in Data & Sync to import or export books.'),
+      snap ? backupButton(app,snap) : null,
       exportSection(app),
     ),
     panel(
@@ -196,7 +195,7 @@ function localFileSection(app: AppContext): HTMLElement {
       'section',
       { class: 'section' },
       h('h2', null, 'Local file'),
-      h('p', { class: 'hint' }, 'Not available in this browser. Open this app in Chrome or Edge to read and write a tsundoku.txt file on this device, without GitHub.'),
+      h('p', { class: 'hint' }, 'Direct file access is unavailable here. Use On this device to import and download text files.'),
     );
   }
   const message = h('p', { class: 'form-error', role: 'alert' });
@@ -204,7 +203,6 @@ function localFileSection(app: AppContext): HTMLElement {
     void app.connectLocalFile(mode).then((r) => {
       if (!r.ok) {
         message.textContent = r.error;
-        app.refresh();
       }
     });
   if (app.localFileStatus === 'connected') {
@@ -240,12 +238,12 @@ function localFileSection(app: AppContext): HTMLElement {
               void app.reconnectLocalFile().then((r) => {
                 if (!r.ok) {
                   message.textContent = r.error;
-                  app.refresh();
                 }
               }),
           },
           'Reconnect',
         ),
+        h('button',{class:'button',onclick:()=>void app.disconnectLocalFile()},'Disconnect this file'),
       ),
       message,
     );

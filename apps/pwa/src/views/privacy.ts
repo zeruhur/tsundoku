@@ -56,6 +56,7 @@ export function privacyView(): HTMLElement {
       h('li', null, 'The theme and separate display choices for Pile and Library.'),
       h('li', null, 'A copy of tsundoku.txt, recipes.txt and moods.txt, and any change not sent yet.'),
       h('li', null, 'Book covers already shown, and a note of the ones that were not found.'),
+      h('li',null,'On this device stores your original reading log and optional file copies in IndexedDB. Clearing site data removes them. Download backups before clearing storage.'),
       h('li', null, 'If you use a local file instead of GitHub: the file itself, and the browser’s permission to read and write it.'),
     ),
     h(

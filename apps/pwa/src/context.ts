@@ -25,7 +25,12 @@ export interface AppContext {
   /** Reads the files from GitHub again. */
   reload(): Promise<void>;
   /** Loads the synthetic example files bundled with the app. */
-  loadDemo(): void;
+  loadDemo(): Promise<void>;
+  device: import('./data').Snapshot | undefined;
+  useDevice(text?:string, expected?:string):Promise<void>;
+  markBackup(snapshot:import('./data').Snapshot):Promise<void>;
+  companion(key:import('./device').Companion,text:string|null,source:import('./data').Snapshot):Promise<void>;
+  connectRepo(cfg:import('./github').RepoConfig,token:string):Promise<void>;
   /** Forgets the cached files and shows the settings. */
   forgetData(): Promise<void>;
   /** True when this browser supports a local file (the File System Access API). */
