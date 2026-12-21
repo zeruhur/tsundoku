@@ -42,9 +42,10 @@ Choose **Start on this device** on the welcome screen or in **Settings → Data 
 
 ### Back up and restore
 
-1. After an edit, choose **Download tsundoku.txt**. Check the file in Downloads or Files before choosing **I saved the backup**. The app cannot verify a download. **Settings → Import & Export** also exports the active library, including queued lines. Keep optional files separately.
-2. On another browser, open **On this device → Restore from a text file**. Choose the UTF-8 text file. Review book, list, event, warning and error counts. Correct errors outside the app and select the file again.
-3. Choose **Import on this device**. If a browser library exists, download it first and explicitly confirm **Replace device library**. Replacement resets the optional files and undo history. Use the optional file controls to restore those copies. No events are written to the selected file or to GitHub.
+1. In **Settings → Import & Export**, choose **Download full backup** for the active library. The browser builds `tsundoku-backup.json` with the original log, including visible queued edits, and any recipes and moods. Keep this readable file private. It contains notes and reading history. No tokens, source connections, browser preferences or undo history are transferred.
+2. Check Downloads or Files before choosing **I saved the backup**. The app cannot verify the download. **Download tsundoku.txt** still saves just the log. When optional files are present, use the full backup to acknowledge the reminder.
+3. On the welcome screen or in **Settings → Data & Sync**, open **On this device → Restore a backup**. Select a full backup from the app or [CLI](CLI.md#portable-backups), or a UTF-8 log. Review included files, book, list, event, warning and error counts. Correct errors outside the app and select the file again.
+4. Choose **Import on this device**. If a browser library exists, download it first and explicitly confirm **Replace device library**. Replacement clears undo history and replaces optional files with the supplied copies. Absent files are removed. The selected file and GitHub remain untouched.
 
 Switching sources keeps the device library. To return to it, choose **Open device library**. Switching resets undo history. If the app reports another tab changed your library, reload before reapplying your edit. **Forget** erases the browser copy after confirmation.
 
@@ -212,7 +213,7 @@ The files are read in the browser and never uploaded. All the books go in one co
 A single list has its own export, at the bottom of the list page: **Markdown** (a checklist to read, share or keep in your notes) and **CSV** (one row per book in list order). The file is named after the list, such as `le-guin.md`.
 
 
-**Settings → Import & Export** has three buttons: **JSON** (everything), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
+**Settings → Import & Export** also offers three reports: **JSON** (derived library state), **CSV** (one row per book, for a spreadsheet) and **Goodreads CSV** (for Goodreads or StoryGraph). The file is built in the browser from the data on screen and downloaded; nothing is sent anywhere. The formats are described in [CLI.md](CLI.md#15-exporting).
 
 ### How saving works
 

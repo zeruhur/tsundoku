@@ -176,7 +176,9 @@ export function settingsView(app: AppContext, group?: string): HTMLElement {
       app.model
         ? h('a', { href: '#/import', class: 'button' }, 'Import Kindle catalogue or ebook files')
         : h('p', null, 'Open a library in Data & Sync to import or export books.'),
-      snap ? backupButton(app,snap) : null,
+      snap ? h('h2', null, 'Backup') : null,
+      snap ? h('p', { class: 'hint' }, 'A full backup keeps the original log, recipes and moods together for restore.') : null,
+      snap ? backupButton(app, snap) : null,
       exportSection(app),
     ),
     panel(
@@ -386,7 +388,7 @@ function exportSection(app: AppContext): HTMLElement | null {
     'section',
     null,
     h('h2', null, 'Export'),
-    h('p', { class: 'hint' }, 'A copy of what the app shows, built in this browser. tsundoku.txt stays the source of truth.'),
+    h('p', { class: 'hint' }, 'Use these reports for analysis or other apps. For restore, choose Download full backup above.'),
     h(
       'div',
       { class: 'buttons' },

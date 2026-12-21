@@ -1,10 +1,6 @@
 import {
   appendText,
-  derive,
-  parse,
-  parseMoods,
-  parseRecipes,
-  checkMoods,
+  replayLibrary,
   type Diagnostic,
   type Event,
   type MoodsParseResult,
@@ -32,16 +28,8 @@ export interface Model {
 
 export function buildModel(snapshot: Snapshot, asOf: string, pending: string[] = []): Model {
   const text = appendText(snapshot.tsundoku, pending);
-  const parsed = parse(text);
-  const moods = snapshot.moods !== null ? parseMoods(snapshot.moods) : undefined;
-  const state = derive(parsed, asOf, moods?.config);
-  const recipes = snapshot.recipes !== null ? parseRecipes(snapshot.recipes) : undefined;
-  const problems: Model['problems'] = [
-    ...state.diagnostics.map((d) => ({ file: 'tsundoku.txt', diagnostic: d })),
-    ...(recipes?.diagnostics ?? []).map((d) => ({ file: 'recipes.txt', diagnostic: d })),
-    ...(moods ? [...moods.diagnostics, ...checkMoods(state, moods.config)] : []).map((d) => ({ file: 'moods.txt', diagnostic: d })),
-  ];
-  const model: Model = { snapshot, asOf, text, pending, state, events: parsed.events, problems };
+  const { state, events, recipes, moods, problems } = replayLibrary({ ...snapshot, tsundoku: text }, asOf);
+  const model: Model = { snapshot, asOf, text, pending, state, events, problems };
   if (recipes) model.recipes = recipes;
   if (moods) model.moods = moods;
   return model;

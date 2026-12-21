@@ -13,6 +13,7 @@ Proposed on 2026-12-20 against the [0.3.0 changelog](../CHANGELOG.md). Version n
 | 0.6.0 | Build and save a reading path or season | 0.4 selection controls, existing lists | Large |
 | 0.7.0 | Begin on a phone without a repository or file picker | Existing storage, writer and replay | Large |
 | 0.8.0 | Rediscover books and tune suggestions | 0.4 explanations, 0.5 Today, field notes | Medium |
+| 0.9.0 | Restore the same source files in the browser or CLI | Device storage, replay and export | Medium |
 | 1.0.0 | Move a library between interfaces with confidence | Compatibility and recovery checks across all milestones | Large |
 
 Start the storage feasibility check alongside 0.4. Collect voluntary field notes from the first working selection session. Neither task needs to wait for the visual redesign.
@@ -143,10 +144,16 @@ Shipped the first two optional groups on Today. See [Rediscover](PWA.md#rediscov
 
 **Verify** with a new library, a large same-day import, a library with no tags and a reader who excludes rereads. Check stable results within a week and eligibility after a midweek write.
 
+## 0.9.0 · Portable backup
+
+- [x] Preserve source text and optional files in a versioned backup shared by both interfaces.
+- [x] Validate before restoring, reject unsupported versions and keep existing data safe.
+- [x] Compare source files, replay and seeded Next results with the [synthetic reference library](../packages/cli/test/portable) and exercise undo against its last edit.
+
 ## 1.0.0 · Compatibility and release
 
 - [ ] Document stable notation, error codes, replay semantics, recipe defaults and the policy for future incompatible changes. Resolve outstanding decisions in SPEC.
-- [ ] Maintain synthetic reference files covering older notation, corrections, merges, undo, lists, goals, series, moods and mixed formats. Compare replay and generated queues across CLI and PWA with fixed inputs.
+- [x] Maintain synthetic reference files covering older notation, corrections, merges, undo, lists, goals, series, moods and mixed formats. Compare replay and generated queues across CLI and PWA with fixed inputs.
 - [ ] Exercise local backup and restore, offline editing, remote conflicts, source switching and recovery after an interrupted update. Verify that every supported storage mode has an exit to plain text.
 - [ ] Check the welcome flow and manuals from a clean installation. Align README, package versions, changelog, examples and [release instructions](RELEASING.md).
 

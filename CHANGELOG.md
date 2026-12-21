@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 - 2026-12-21
+
+- Download a portable backup of the reading log, recipes and moods together. Restore it on the welcome screen or in Data & Sync. Plain text remains available.
+- The CLI adds `backup` and `restore`, including a preview with `--dry-run`. Each command requires a new destination for writes.
+- Browser and CLI share replay and validation. A synthetic reference library checks source text, reading state, undo and seeded suggestions across interfaces.
+- Reading notation and existing report formats are unchanged. Browser undo history, credentials and settings stay out of the backup.
+
 ## 0.8.0 - 2026-12-21
 
 - Today shows up to two weekly suggestions below the regular picks. Forgotten treasures finds unread books long on the pile. Unfinished journeys highlights the next volume after an earlier finish.

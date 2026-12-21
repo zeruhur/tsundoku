@@ -27,7 +27,7 @@ export interface AppContext {
   /** Loads the synthetic example files bundled with the app. */
   loadDemo(): Promise<void>;
   device: import('./data').Snapshot | undefined;
-  useDevice(text?:string, expected?:string):Promise<void>;
+  useDevice(files?: import('@zeruhur/tsundoku-core').LibraryFiles, expected?: string): Promise<void>;
   markBackup(snapshot:import('./data').Snapshot):Promise<void>;
   companion(key:import('./device').Companion,text:string|null,source:import('./data').Snapshot):Promise<void>;
   connectRepo(cfg:import('./github').RepoConfig,token:string):Promise<void>;

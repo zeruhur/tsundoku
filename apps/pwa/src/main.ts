@@ -173,17 +173,17 @@ async function boot(): Promise<void> {
   }
   const app: AppContext = {
     device: await store.get<Snapshot>('files', 'device'),
-    async useDevice(text, expected) {
+    async useDevice(files, expected) {
       guard();
       const old = app.device;
-      if (text !== undefined && old?.revision !== expected) throw Error('Library changed. Preview the import again.');
-      const snap = text === undefined && old ? old : { ...makeDevice(text ?? ''), revision: old?.revision };
-      if (text !== undefined && buildModel(snap, todayLocal()).problems.some((p) => p.diagnostic.level === 'error'))
+      if (files !== undefined && old?.revision !== expected) throw Error('Library changed. Preview the import again.');
+      const snap = files === undefined && old ? old : { ...makeDevice(files?.tsundoku ?? ''), ...files, revision: old?.revision };
+      if (files !== undefined && buildModel(snap, todayLocal()).problems.some((p) => p.diagnostic.level === 'error'))
         throw Error('Fix file errors before importing.');
       app.loading = true;
       try {
-        await commitDevice(snap, app.model?.snapshot.origin === 'device' && text === undefined ? history.items : []);
-        if (old && text !== undefined) plans.delete('device:' + old.libraryId);
+        await commitDevice(snap, app.model?.snapshot.origin === 'device' && files === undefined ? history.items : []);
+        if (old && files !== undefined) plans.delete('device:' + old.libraryId);
         detach();
         location.hash = '#/today';
       } finally {
@@ -202,7 +202,7 @@ async function boot(): Promise<void> {
       if (source !== app.model?.snapshot || app.loading) throw Error('Library changed. Select the file again.');
       if (text !== null) validateCompanion(key, text);
       const next = { ...source, [key]: text };
-      if (source.origin === 'device') await commitDevice(next);
+      if (source.origin === 'device') await commitDevice({ ...next, dirty: true });
       else if (source.origin === 'local') {
         await saveSnapshot(store, next);
         setSnapshot(next);

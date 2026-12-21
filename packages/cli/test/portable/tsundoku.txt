@@ -1,0 +1,15 @@
+; A synthetic legacy entry with no known date.
++ [mist] Iris | The Mist | owned 150p
++ 2020-01-01 [dawn] A | Dawn | owned 180p series:winter/1 format:paper
++ 2020-01-02 [copy] A | Dawn | owned format:ebook
++ 2021-01-02 [noon] A | Noon | owned 240p #snow series:winter/2
++ 2021-01-03 [moon] Bea | Moon | owned 300p #snow
++ 2021-01-04 [sun] Sol | Sun | owned 100p
+= 2024-01-10 dawn *4
+% 2025-01-01 moon Béa | Moonrise
+< 2025-01-02 dawn copy
+/ 2025-01-03 winter Winter light
+! 2026-01-01 2026 12
+& 2026-01-02 [cold] Cold days
+& 2026-01-02 cold + dawn noon moon
+@ 2026-01-03 sun #short | last edit
