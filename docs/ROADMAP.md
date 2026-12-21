@@ -16,6 +16,7 @@ Proposed on 2026-12-20 against the [0.3.0 changelog](../CHANGELOG.md). Version n
 | 0.9.0 | Restore the same source files in the browser or CLI | Device storage, replay and export | Medium |
 | 1.0.0 | Move a library between interfaces with confidence | Compatibility and recovery checks across all milestones | Large |
 | 1.1.0 | Build and test a reusable reading recipe visually | Existing generator, device and GitHub storage | Medium |
+| 1.2.0 | Keep the library in a cloud folder the reader already has, with no repository or token | A feasibility spike, existing writer, outbox and undo | Large |
 
 Start the storage feasibility check alongside 0.4. Collect voluntary field notes from the first working selection session. Neither task needs to wait for the visual redesign.
 
@@ -172,3 +173,37 @@ For each change, update [SPEC.md](SPEC.md) with the intended behaviour, add regr
 - [x] Use the existing parser and generator to validate and preview Next and Season.
 - [x] Manage saved recipes, including source editing and duplication; preserve unrelated blocks when saving.
 - [x] Save through the active library source without migrating existing data; keep GitHub changes safe from conflicting writes.
+
+## 1.2.0 · Sync without GitHub (proposed)
+
+**Reader outcome:** a reader with no technical background keeps the same library on a phone and a computer by signing in to a storage service they already use. They never see a repository, a branch or a token. GitHub stays available as an advanced option with its current behaviour.
+
+**Principles:** no Tsundoku backend, no central database and no Tsundoku account. The files stay `tsundoku.txt`, `recipes.txt` and `moods.txt` in plain text, in a folder the reader owns. The CLI keeps working on the same files through the provider's desktop sync. Each provider gets the narrowest access it offers.
+
+### Feasibility findings (checked 2026-12-21, to confirm in the spike)
+
+| | Dropbox | Google Drive | OneDrive |
+| --- | --- | --- | --- |
+| Browser-only sign-in | Code flow with PKCE, no secret | Google Identity Services token model, no secret | Code flow with PKCE (MSAL), no secret |
+| Staying signed in | Unclear: the OAuth guide lists single-page apps as "short-lived access tokens with PKCE (no refresh tokens)", while Dropbox staff on the forum say a PKCE refresh token (`token_access_type=offline`) is refreshed with the app key only | No refresh token in the browser. Each new access token (about one hour) needs a user gesture such as a button press | Refresh token fixed at 24 hours, not sliding: an interactive sign-in about once a day |
+| Narrow access | App folder (`Apps/Tsundoku` only) | `drive.file` (files the app created or opened), non-sensitive scope | `Files.ReadWrite.AppFolder` |
+| Safe append (write only if unchanged) | Documented: upload with mode `update` and the last `rev`; a mismatch fails with a conflict when `autorename` is false | Not documented for `files.update`; `If-Match` reportedly answers 412, to be tested | Documented: `If-Match` with the eTag answers 412 on a mismatch |
+| Publishing the app | Development status allows up to 500 users; after 50 linked users, two weeks to obtain production approval or linking freezes | Verification not mandatory with non-sensitive scopes only | Microsoft Entra app registration |
+
+**Risk for every provider: installed web apps on iPhone.** A home screen app does not share storage with Safari, and sign-in redirects have often come back to Safari instead of the installed app. The reports are several years old. Test the sign-in on the current iOS, installed and in the browser, before choosing.
+
+**Provisional choice:** Dropbox first, if the spike confirms that a PKCE refresh token works from the browser without the secret. Otherwise compare how often each provider makes the reader sign in again, since that is the barrier this release removes. Google Drive, with a new consent about every hour, should come only with a clear "Reconnect" button and a queue that waits for it.
+
+### Scope
+
+- [ ] Spike, one or two days, in a throwaway app outside this repository: Dropbox PKCE with `offline` refresh and no secret, the real token lifetimes, sign-in in an installed PWA on iPhone and Android, and a conditional write on each provider.
+- [ ] A storage interface in the web app: read the three files with a version, append lines only if the version is unchanged (else report a conflict and let the existing retry loop read again), sign in, sign out and report the connection state.
+- [ ] Move GitHub, the device library and the local file behind the interface with no change in behaviour. This is the test that the interface holds.
+- [ ] Rework the parts written around GitHub: undo (today one more commit), the check that the lines to undo are still the last ones, error messages and the connection indicator.
+- [ ] One cloud provider, chosen by the spike. On first connection it creates the three files with the content of `init`.
+- [ ] A start screen, **Where do you want to keep your library?**: this device (default), the cloud provider, GitHub (advanced). Switching source keeps pending changes or exports them first.
+- [ ] CSP `connect-src`, the Privacy page and the privacy notice list the new hosts. Update SPEC 7.4, PWA.md and the changelog.
+
+**Not in 1.2.0:** a second cloud provider (after the interface has carried one), a Tsundoku server, a GitHub App.
+
+**Release criterion:** a reader installs the app on a phone and a computer, connects the same cloud account on both, and adds, finishes and undoes readings on either device, also offline, with no lost or duplicated line and without seeing a token or a repository.
