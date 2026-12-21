@@ -925,3 +925,32 @@ main {
   color: var(--accent);
   overflow-wrap: anywhere;
 }
+
+.wordmark {
+  display: grid;
+  line-height: 1;
+  gap: 2px;
+}
+.wordmark small {
+  color: var(--muted);
+  font: 500 12px/1.1 system-ui, sans-serif;
+  letter-spacing: .025em;
+  font-variant-numeric: tabular-nums;
+}
+.release-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  padding: .5rem .85rem;
+  margin: .75rem 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: .95rem;
+}
+.release-notice button { margin-left: auto; }
+@media (max-width: 520px) {
+  .release-notice strong { flex-basis: 100%; }
+}

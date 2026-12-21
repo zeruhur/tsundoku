@@ -152,10 +152,11 @@ Shipped the first two optional groups on Today. See [Rediscover](PWA.md#rediscov
 
 ## 1.0.0 · Compatibility and release
 
-- [ ] Document stable notation, error codes, replay semantics, recipe defaults and the policy for future incompatible changes. Resolve outstanding decisions in SPEC.
+- [x] Display the running version and notify returning readers once after an upgrade. Preserve focused forms while an update waits.
+- [x] Document stable notation, error codes, replay semantics, recipe defaults and the policy for future incompatible changes. Resolve outstanding decisions in SPEC.
 - [x] Maintain synthetic reference files covering older notation, corrections, merges, undo, lists, goals, series, moods and mixed formats. Compare replay and generated queues across CLI and PWA with fixed inputs.
-- [ ] Exercise local backup and restore, offline editing, remote conflicts, source switching and recovery after an interrupted update. Verify that every supported storage mode has an exit to plain text.
-- [ ] Check the welcome flow and manuals from a clean installation. Align README, package versions, changelog, examples and [release instructions](RELEASING.md).
+- [x] Exercise local backup and restore, offline editing, remote conflicts, source switching and recovery after an interrupted update. Verify that every supported storage mode has an exit to plain text.
+- [x] Check the welcome flow and manuals from a clean installation. Align README, package versions, changelog, examples and [release instructions](RELEASING.md).
 
 **Release criterion:** a reader can create, edit, export, restore and continue the same library across supported interfaces without losing events or silently changing their meaning.
 

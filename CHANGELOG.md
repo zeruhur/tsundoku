@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 - 2026-12-21
+
+- The version appears under Tsundoku on every screen. Returning readers see a dismissible update notice with a link to the changelog once per newer version.
+- When a service worker update arrives during typing or with an open journey draft, a separate reminder leaves the active form intact.
+- Document the 1.x compatibility policy for reading logs, recipe defaults, diagnostics and portable backups. Existing libraries need no migration.
+
 ## 0.9.0 - 2026-12-21
 
 - Download a portable backup of the reading log, recipes and moods together. Restore it on the welcome screen or in Data & Sync. Plain text remains available.

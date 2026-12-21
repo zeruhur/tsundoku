@@ -1,6 +1,6 @@
-# Tsundoku: Specification v0.1
+# Tsundoku: Specification v1.0
 
-Status: draft, ready for implementation. Date: 2026-12-02.
+Compatibility baseline for 1.x. Updated 2026-12-21.
 
 Tsundoku answers one question: **what should I read now, and over the next months?** It keeps a reading log, keeps the pool of candidate books, and generates reading lists from rules declared in recipes.
 
@@ -226,7 +226,7 @@ interface Reading {
 
 Computed helpers: `finishedCount`, `abandonedCount`, `lastFinished` (date), `lastRating`, `isReread` (`available` and `finishedCount >= 1`).
 
-Rereads have no separate structure: they are several `>` / `=` pairs on the same id. Partial rereads are out of scope for v0.1.
+Rereads have no separate structure: they are several `>` / `=` pairs on the same id. Partial rereads are out of scope for v1.0.
 
 ### 3.5 Validation
 
@@ -583,11 +583,11 @@ Hand-written lines do not need to be canonical.
 
 ### 7.3 CLI
 
-Commands for v0.1:
+Core commands (see [CLI.md](CLI.md) for all options)
 
 | Command | Action |
 | --- | --- |
-| `tsdku check` | validate `tsundoku.txt` and `recipes.txt` |
+| `tsdku check` | validate `tsundoku.txt`, `recipes.txt` and `moods.txt` |
 | `tsdku next` | 3 candidates |
 | `tsdku season DURATION` | queue for a period |
 | `tsdku path --recipe NAME` | ordered list |
@@ -1515,12 +1515,17 @@ An existing file is never overwritten. An existing `.gitattributes` without the 
 - Kindle highlights and notes (`My Clippings.txt`): excluded from the project scope (2026-12-07).
 - A desktop app (for example with Tauri): excluded from the project scope (2026-12-07); the CLI and the web app are the two interfaces.
 
-## 16. Open questions
-
-- [ ] Default weight values: tune after a few weeks of real use.
-
-## 15. Portable backup (0.9.0)
+## 16. Portable backup (0.9.0)
 
 The UTF-8 JSON object has exactly five fields. `format` is `tsundoku-backup`, `version` is 1, `tsundoku` is the complete log string, and `recipes` and `moods` are strings or null. Preserve original text, including comments, IDs, newlines and empty files. Null means absent. Never serialize credentials, connection settings, queue metadata, session history or covers. The PWA includes pending lines visible in the current log. This is separate from the derived JSON export in §14.3.
 
 Validate the envelope and replay all supplied files before restoration. Report counts and file-specific diagnostics. Errors block restoration. A new incompatible schema requires a new version. Reject unsupported versions and unknown fields. The PWA accepts either a log or a bundle, requires confirmation before replacing device data and commits the files together. CLI backup creates an exclusive new file. CLI restore validates without writing with `--dry-run` and otherwise creates only a new output directory with fixed file names. Neither command overwrites existing data.
+
+## 17. Compatibility and updates
+
+- Keep the existing notation, event meanings and replay order defined in [NOTATION.md](NOTATION.md) throughout 1.x. Preserve legacy undated additions, merge aliases, date ordering and line order for ties. Never rewrite a log on startup.
+- Keep diagnostic codes and their meanings stable. New diagnostics may be added. Consumers should use codes and levels instead of matching human-readable explanations.
+- Retain the built-in weighted default with rereads excluded and the loan-due, recent-author, recent-abandon and status weights (§4.7). Keep the 0.9 defaults for 1.0. There is insufficient field evidence for tuning. Compare candidate changes with fixed dates, files and seeds before considering them for a later release.
+- Incompatible changes require a major release, documented migration and an opportunity to back up the original data. Keep portable backup v1 readable in 1.x. Exported reports and backups have separate schema identities.
+- Show the running package version in the PWA header. Remember the highest stable version opened per browser profile, separately from library data. Compare numeric components. Announce a higher version once, with a dismiss action and a changelog link. Remain silent on a fresh install, a repeat visit, a rollback or unavailable preference storage. On migration, a cached snapshot or file handle establishes a previous visit without inferring the old version.
+- Service worker readiness is distinct from an installed version change. An active form or journey draft defers automatic reload. Update the notice without rebuilding the form.
