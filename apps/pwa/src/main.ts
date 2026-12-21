@@ -5,11 +5,24 @@ import type { AppContext } from './context';
 import { browserCoverDeps, CoverLoader } from './covers';
 import { checkAppend } from '@zeruhur/tsundoku-core';
 import { defaultProviders, throttle, withCache, type CachedResponse } from '@zeruhur/tsundoku-metadata';
-import { cachedSnapshot, clearLocalFileHandle, demoSnapshot, forgetSnapshot, loadFromGitHub, loadLocalFileHandle, localSnapshot, saveLocalFileHandle, saveSnapshot, type Snapshot } from './data';
+import { cachedSnapshot, demoSnapshot, loadFromGitHub, loadLocalFileHandle, localSnapshot, saveSnapshot, type Snapshot } from './data';
+import { destination, canSwitch, makeDevice, persistDevice, validateCompanion } from './device';
+import { devicePanel, backupButton } from './views/device';
+import { saveRepoConfig, saveToken, saveGoogleBooksKey } from './settings';
+import { HISTORY_LIMIT } from './history';
 import { openStore } from './db';
 import { h } from './dom';
 import { GitHubError } from './github';
-import { hasPermission, isAbort, localFileSupported, pickExistingFile, pickNewFile, readLocalFile, requestPermission, writeLocalFile } from './localfile';
+import {
+  hasPermission,
+  isAbort,
+  localFileSupported,
+  pickExistingFile,
+  pickNewFile,
+  readLocalFile,
+  requestPermission,
+  writeLocalFile,
+} from './localfile';
 import { buildModel, todayLocal } from './model';
 import { Outbox } from './outbox';
 import { loadGoogleBooksKey, loadRepoConfig, loadToken, type KeyValueStorage } from './settings';
@@ -64,7 +77,8 @@ async function boot(): Promise<void> {
   applyTheme(storage);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storage));
   const store = await openStore();
-  const outbox = await Outbox.open(store);
+  const cached = await cachedSnapshot(store);
+  const outbox = await Outbox.open(store, (cached && destination(cached)) ?? null);
   const history = await WriteHistory.open(store);
   /** Time of the last write: the header offers Undo for 10 seconds (SPEC 13.6). */
   let lastWriteAt = 0;
@@ -77,25 +91,42 @@ async function boot(): Promise<void> {
   let selection: Selection | undefined;
   let localId = await store.get<string>('files', 'selectionSource');
   const setSnapshot = (snap: Snapshot) => {
-    const source = snap.origin === 'github'
-      ? JSON.stringify([snap.repo, snap.branch ?? '', snap.folder ?? ''])
-      : snap.origin === 'demo' ? 'demo' : 'local:' + localId;
+    const source =
+      snap.origin === 'github'
+        ? (destination(snap) ?? 'github')
+        : snap.origin === 'device'
+          ? 'device:' + snap.libraryId
+          : snap.origin === 'demo'
+            ? 'demo'
+            : 'local:' + localId;
     if (selection?.source !== source) {
       selection = new Selection(source, storage);
       app.planner = plans.get(source) ?? new Planner();
       plans.set(source, app.planner);
     }
-    app.model = buildModel(snap, todayLocal(), snap.origin === 'github' ? outbox.lines() : []);
+    app.model = buildModel(
+      snap,
+      todayLocal(),
+      snap.origin === 'github' && canSwitch(outbox.items, destination(snap)) ? outbox.lines() : [],
+    );
   };
   const rebuild = () => {
     if (app.model) setSnapshot(app.model.snapshot);
   };
-  const browserFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => fetch(url, { ...init, cache: 'no-store' });
+  const browserFetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) =>
+    fetch(url, { ...init, cache: 'no-store' });
 
   /** Sends one queued write and keeps the file as saved. */
-  const send = async (item: { key: string; lines: string[]; label: string }) => {
+  const send = async (item: { destination?: string; key: string; lines: string[]; label: string }) => {
     const cfg = loadRepoConfig(storage);
-    if (!cfg) throw new GitHubError('no repository in the settings', 400);
+    if (
+      !cfg ||
+      !item.destination ||
+      destination(cfg) !== item.destination ||
+      !app.model ||
+      destination(app.model.snapshot) !== item.destination
+    )
+      throw new GitHubError('Reconnect the original repository, branch and folder in Settings.', 400);
     const saved = await appendToRepo(cfg, loadToken(storage), item.lines, {
       fetch: browserFetch,
       asOf: todayLocal(),
@@ -103,13 +134,114 @@ async function boot(): Promise<void> {
       message: `${item.label} (Tsundoku app)`,
     });
     const base = app.model?.snapshot;
-    const snap: Snapshot = { origin: 'github', repo: `${cfg.owner}/${cfg.repo}`, branch: cfg.branch, folder: cfg.folder, fetchedAt: new Date().toISOString(), tsundoku: saved.text, recipes: base?.recipes ?? null, moods: base?.moods ?? null, sha: saved.sha };
+    const snap: Snapshot = {
+      origin: 'github',
+      repo: `${cfg.owner}/${cfg.repo}`,
+      branch: cfg.branch,
+      folder: cfg.folder,
+      fetchedAt: new Date().toISOString(),
+      tsundoku: saved.text,
+      recipes: base?.recipes ?? null,
+      moods: base?.moods ?? null,
+      sha: saved.sha,
+    };
     await saveSnapshot(store, snap);
     if (app.model) app.model = { ...app.model, snapshot: snap };
     await history.markSaved(item.key);
   };
 
+  function guard(target?: string) {
+    if (app.loading || outbox.sending) throw Error('Wait for the current operation to finish.');
+    if (!canSwitch(outbox.items, target)) throw Error('Resolve pending GitHub changes in Maintenance before switching libraries.');
+  }
+  function detach() {
+    localHandle = undefined;
+    app.localFileName = undefined;
+    app.localFileStatus = 'none';
+    lastWriteAt = 0;
+    notice = null;
+  }
+  function report(e: unknown) {
+    notice = { text: e instanceof Error ? e.message : 'Storage unavailable.', kind: 'error' };
+    render();
+  }
+  async function commitDevice(snap: Snapshot, records = history.items) {
+    const next = await persistDevice(store, snap, [['queue', 'history', records]]);
+    app.device = next;
+    history.items = records;
+    setSnapshot(next);
+  }
   const app: AppContext = {
+    device: await store.get<Snapshot>('files', 'device'),
+    async useDevice(text, expected) {
+      guard();
+      const old = app.device;
+      if (text !== undefined && old?.revision !== expected) throw Error('Library changed. Preview the import again.');
+      const snap = text === undefined && old ? old : { ...makeDevice(text ?? ''), revision: old?.revision };
+      if (text !== undefined && buildModel(snap, todayLocal()).problems.some((p) => p.diagnostic.level === 'error'))
+        throw Error('Fix file errors before importing.');
+      app.loading = true;
+      try {
+        await commitDevice(snap, app.model?.snapshot.origin === 'device' && text === undefined ? history.items : []);
+        if (old && text !== undefined) plans.delete('device:' + old.libraryId);
+        detach();
+        location.hash = '#/today';
+      } finally {
+        app.loading = false;
+      }
+      render();
+    },
+    async markBackup(snap) {
+      if (snap !== app.device || !snap.dirty || app.loading) return;
+      if (app.model?.snapshot.origin === 'device') {
+        await commitDevice({ ...snap, dirty: false });
+        render();
+      }
+    },
+    async companion(key, text, source) {
+      if (source !== app.model?.snapshot || app.loading) throw Error('Library changed. Select the file again.');
+      if (text !== null) validateCompanion(key, text);
+      const next = { ...source, [key]: text };
+      if (source.origin === 'device') await commitDevice(next);
+      else if (source.origin === 'local') {
+        await saveSnapshot(store, next);
+        setSnapshot(next);
+      }
+      render();
+    },
+    async connectRepo(cfg, token) {
+      try {
+        guard(destination(cfg));
+        if (!navigator.onLine) throw Error('Go online to connect a repository.');
+      } catch (e) {
+        report(e);
+        return;
+      }
+      app.loading = true;
+      try {
+        const snap = await loadFromGitHub(cfg, token, browserFetch, null);
+        const same = app.model && destination(app.model.snapshot) === destination(cfg);
+        const records = same ? history.items : [];
+        await store.commit([
+          ['files', 'snapshot', snap],
+          ['files', 'localFileHandle'],
+          ['queue', 'history', records],
+        ]);
+        history.items = records;
+        saveRepoConfig(storage, cfg);
+        saveToken(storage, token);
+        detach();
+        setSnapshot(snap);
+        location.hash = '#/today';
+      } catch (e) {
+        report(e);
+        return;
+      } finally {
+        app.loading = false;
+        render();
+      }
+      void app.flush(true);
+    },
     model: null,
     planner: new Planner(),
     covers: new CoverLoader(browserCoverDeps(store, storage)),
@@ -121,6 +253,7 @@ async function boot(): Promise<void> {
     localFileSupported: localFileSupported(),
     localFileStatus: 'none',
     async reload() {
+      if (app.loading || outbox.sending || app.model?.snapshot.origin === 'device' || app.model?.snapshot.origin === 'demo') return;
       if (localHandle) {
         app.loading = true;
         notice = null;
@@ -131,7 +264,10 @@ async function boot(): Promise<void> {
             notice = { text: 'This browser needs permission again for the local file. Open Settings and press Reconnect.', kind: 'info' };
             return;
           }
-          setSnapshot(localSnapshot(await readLocalFile(localHandle)));
+          const old = app.model?.snapshot;
+          const snap = { ...localSnapshot(await readLocalFile(localHandle)), recipes: old?.recipes ?? null, moods: old?.moods ?? null };
+          await saveSnapshot(store, snap);
+          setSnapshot(snap);
         } catch {
           notice = { text: `Could not read the local file.${app.model ? ' Showing the last saved copy.' : ''}`, kind: 'error' };
         } finally {
@@ -143,6 +279,10 @@ async function boot(): Promise<void> {
       const cfg = loadRepoConfig(storage);
       if (!cfg) {
         location.hash = '#/settings';
+        return;
+      }
+      if ((app.model && destination(app.model.snapshot) !== destination(cfg)) || !canSwitch(outbox.items, destination(cfg))) {
+        report(Error('Repository changed. Reconnect in Settings.'));
         return;
       }
       if (!navigator.onLine) {
@@ -164,28 +304,51 @@ async function boot(): Promise<void> {
         render();
       }
     },
-    loadDemo() {
-      const snap = demoSnapshot({ tsundoku: demoTsundoku, recipes: demoRecipes, moods: demoMoods });
-      void store.set('files', 'snapshot', snap);
-      notice = null;
-      setSnapshot(snap);
-      render();
+    async loadDemo() {
+      try {
+        guard();
+        const snap = demoSnapshot({ tsundoku: demoTsundoku, recipes: demoRecipes, moods: demoMoods });
+        await store.commit([
+          ['files', 'snapshot', snap],
+          ['files', 'localFileHandle'],
+          ['queue', 'history', []],
+        ]);
+        history.items = [];
+        detach();
+        setSnapshot(snap);
+        location.hash = '#/today';
+        render();
+      } catch (e) {
+        report(e);
+      }
     },
     async forgetData() {
+      if (app.loading || outbox.sending) return report(Error('Wait for the current operation to finish.'));
+      await store.commit([
+        ['files', 'selectionSource'],
+        ['files', 'device'],
+        ['files', 'deviceRevision'],
+        ['files', 'snapshot'],
+        ['files', 'localFileHandle'],
+        ['queue', 'pending', []],
+        ['queue', 'history', []],
+      ]);
+      app.device = undefined;
+      storage.removeItem('tsundoku.repo');
+      saveToken(storage, '');
+      saveGoogleBooksKey(storage, '');
       selection = undefined;
       plans.clear();
       app.planner = new Planner();
       forgetPreferences(storage);
       clearAppearance(storage);
       applyTheme(storage);
-      await store.delete('files', 'selectionSource');
-      await forgetSnapshot(store);
-      await outbox.clear();
-      await clearLocalFileHandle(store);
+
+      outbox.items = [];
       localHandle = undefined;
       app.localFileStatus = 'none';
       app.localFileName = undefined;
-      await history.clear();
+      history.items = [];
       app.model = null;
       notice = { text: 'The token, the local file and the saved files are gone from this browser.', kind: 'info' };
       location.hash = '#/settings';
@@ -193,17 +356,31 @@ async function boot(): Promise<void> {
     },
     async connectLocalFile(mode) {
       try {
+        guard();
         const handle = mode === 'new' ? await pickNewFile() : await pickExistingFile();
-        if (!localHandle || !localId || !(await handle.isSameEntry(localHandle))) {
-          localId = crypto.randomUUID();
-          await store.set('files', 'selectionSource', localId);
+        guard();
+        const same = localHandle && localId && (await handle.isSameEntry(localHandle));
+        const id = same ? localId : crypto.randomUUID();
+        const snap = localSnapshot(await readLocalFile(handle));
+        if (same) {
+          snap.recipes = app.model?.snapshot.recipes ?? null;
+          snap.moods = app.model?.snapshot.moods ?? null;
         }
+        const records = same ? history.items : [];
+        await store.commit([
+          ['files', 'snapshot', snap],
+          ['files', 'selectionSource', id],
+          ['files', 'localFileHandle', handle],
+          ['queue', 'history', records],
+        ]);
+        history.items = records;
+        lastWriteAt = 0;
+        localId = id;
         localHandle = handle;
-        await saveLocalFileHandle(store, handle);
         app.localFileStatus = 'connected';
         app.localFileName = handle.name;
         notice = null;
-        setSnapshot(localSnapshot(await readLocalFile(handle)));
+        setSnapshot(snap);
         render();
         return { ok: true };
       } catch (e) {
@@ -223,13 +400,19 @@ async function boot(): Promise<void> {
       }
     },
     async disconnectLocalFile() {
-      await clearLocalFileHandle(store);
+      if (app.loading) return;
+      await store.commit([
+        ['files', 'localFileHandle'],
+        ['files', 'snapshot'],
+        ['queue', 'history', []],
+      ]);
+      history.items = [];
+      lastWriteAt = 0;
       localHandle = undefined;
       app.localFileStatus = 'none';
       app.localFileName = undefined;
       if (app.model?.snapshot.origin === 'local') {
         selection = undefined;
-        await forgetSnapshot(store);
         app.model = null;
         location.hash = '#/settings';
       }
@@ -239,13 +422,37 @@ async function boot(): Promise<void> {
     async write(lines, label) {
       const model = app.model;
       if (!model) return { ok: false, error: 'no data loaded', codes: [] };
+      if (app.loading) return { ok: false, error: 'Wait for loading to finish.', codes: [] };
       const check = checkAppend(model.text, lines, todayLocal(), model.moods?.config);
-      if (check.problems.length > 0) return { ok: false, error: check.problems.map((d) => d.message).join('; '), codes: check.problems.map((d) => d.code) };
+      if (check.problems.length > 0)
+        return { ok: false, error: check.problems.map((d) => d.message).join('; '), codes: check.problems.map((d) => d.code) };
+      if (model.snapshot.origin === 'device') {
+        try {
+          const record = { key: crypto.randomUUID(), lines, label, createdAt: new Date().toISOString(), saved: true };
+          await commitDevice({ ...model.snapshot, tsundoku: check.text, dirty: true }, [...history.items, record].slice(-HISTORY_LIMIT));
+          noteWrite();
+          render();
+          return { ok: true, warnings: check.warnings };
+        } catch (e) {
+          return { ok: false, error: 'Not saved. ' + (e as Error).message, codes: [] };
+        }
+      }
       if (model.snapshot.origin === 'demo') {
         // The example data has no repository: the change stays in this browser.
         const snap: Snapshot = { ...model.snapshot, tsundoku: check.text };
-        await saveSnapshot(store, snap);
-        await history.record({ key: `demo-${Date.now()}`, lines, label, createdAt: new Date().toISOString() }, true);
+        const records = [
+          ...history.items,
+          { key: crypto.randomUUID(), lines, label, createdAt: new Date().toISOString(), saved: true },
+        ].slice(-HISTORY_LIMIT);
+        try {
+          await store.commit([
+            ['files', 'snapshot', snap],
+            ['queue', 'history', records],
+          ]);
+          history.items = records;
+        } catch (e) {
+          return { ok: false, error: 'Could not save example. ' + (e as Error).message, codes: [] };
+        }
         noteWrite();
         setSnapshot(snap);
         render();
@@ -253,26 +460,57 @@ async function boot(): Promise<void> {
       }
       if (model.snapshot.origin === 'local') {
         if (!localHandle) return { ok: false, error: 'the local file is not connected', codes: [] };
-        if (!(await hasPermission(localHandle, 'readwrite')) && !(await requestPermission(localHandle, 'readwrite'))) {
-          app.localFileStatus = 'needs-permission';
-          render();
-          return { ok: false, error: 'permission to write to the local file was not given', codes: [] };
-        }
+        const handle = localHandle;
         try {
-          await writeLocalFile(localHandle, check.text);
+          if (!(await hasPermission(handle, 'readwrite')) && !(await requestPermission(handle, 'readwrite'))) {
+            app.localFileStatus = 'needs-permission';
+            renderHeader();
+            return { ok: false, error: 'Permission denied. Reconnect in Settings.', codes: [] };
+          }
+          if ((await readLocalFile(handle)) !== model.snapshot.tsundoku || app.model !== model)
+            throw Error('File changed. Reload before editing.');
+          await writeLocalFile(handle, check.text);
         } catch (e) {
           return { ok: false, error: `could not write the file: ${(e as Error).message}`, codes: [] };
         }
         const snap: Snapshot = { ...model.snapshot, tsundoku: check.text, fetchedAt: new Date().toISOString() };
-        await saveSnapshot(store, snap);
-        await history.record({ key: `local-${Date.now()}`, lines, label, createdAt: new Date().toISOString() }, true);
+        const records = [
+          ...history.items,
+          { key: crypto.randomUUID(), lines, label, createdAt: new Date().toISOString(), saved: true },
+        ].slice(-HISTORY_LIMIT);
+        try {
+          await store.commit([
+            ['files', 'snapshot', snap],
+            ['queue', 'history', records],
+          ]);
+          history.items = records;
+        } catch {
+          notice = { kind: 'error', text: 'File written, but browser cache unavailable. Reopen the file to verify.' };
+          setSnapshot(snap);
+          render();
+          return { ok: false, error: notice.text, codes: [] };
+        }
         noteWrite();
         setSnapshot(snap);
         render();
         return { ok: true, warnings: check.warnings };
       }
-      const item = await outbox.add(lines, label);
-      await history.record(item);
+      const cfg = loadRepoConfig(storage);
+      const target = destination(model.snapshot);
+      if (!cfg || !target || destination(cfg) !== target || !canSwitch(outbox.items, target))
+        return { ok: false, error: 'Reconnect the original repository before editing.', codes: [] };
+      if (!store.persistent) return { ok: false, error: 'Browser storage is required for pending GitHub changes.', codes: [] };
+      let item;
+      try {
+        item = await outbox.add(lines, label, new Date(), target);
+      } catch (e) {
+        return { ok: false, error: 'Could not queue change. ' + (e as Error).message, codes: [] };
+      }
+      try {
+        await history.record(item);
+      } catch {
+        notice = { kind: 'error', text: 'Change queued. Undo history could not be saved.' };
+      }
       noteWrite();
       rebuild();
       render();
@@ -280,22 +518,31 @@ async function boot(): Promise<void> {
       return { ok: true, warnings: check.warnings };
     },
     async undo() {
+      if (app.loading) return { ok: false, error: 'Wait for loading to finish.', codes: [] };
       const last = history.last();
       const model = app.model;
       if (!last || !model) return { ok: false, error: 'nothing to undo', codes: [] };
       lastWriteAt = 0;
       try {
         if (outbox.items.some((i) => i.key === last.key)) {
-          if (outbox.sending && outbox.items[0]?.key === last.key) return { ok: false, error: 'being saved right now: try again in a moment', codes: [] };
+          if (outbox.sending && outbox.items[0]?.key === last.key)
+            return { ok: false, error: 'being saved right now: try again in a moment', codes: [] };
           await outbox.discard(last.key);
+        } else if (model.snapshot.origin === 'device') {
+          const text = undoText(model.text, last.lines, todayLocal(), model.moods?.config);
+          await commitDevice({ ...model.snapshot, tsundoku: text, dirty: true }, history.items.slice(0, -1));
         } else if (model.snapshot.origin === 'demo') {
-          const snap: Snapshot = { ...model.snapshot, tsundoku: undoText(model.snapshot.tsundoku, last.lines, todayLocal(), model.moods?.config) };
+          const snap: Snapshot = {
+            ...model.snapshot,
+            tsundoku: undoText(model.snapshot.tsundoku, last.lines, todayLocal(), model.moods?.config),
+          };
           await saveSnapshot(store, snap);
           model.snapshot = snap;
         } else if (model.snapshot.origin === 'local') {
           // The file on this device, read again: it may have changed since it was loaded.
           if (!localHandle) return { ok: false, error: 'the local file is not connected', codes: [] };
-          if (!(await hasPermission(localHandle, 'readwrite')) && !(await requestPermission(localHandle, 'readwrite'))) return { ok: false, error: 'permission to write to the local file was not given', codes: [] };
+          if (!(await hasPermission(localHandle, 'readwrite')) && !(await requestPermission(localHandle, 'readwrite')))
+            return { ok: false, error: 'permission to write to the local file was not given', codes: [] };
           const text = undoText(await readLocalFile(localHandle), last.lines, todayLocal(), model.moods?.config);
           await writeLocalFile(localHandle, text);
           const snap: Snapshot = { ...model.snapshot, tsundoku: text, fetchedAt: new Date().toISOString() };
@@ -303,7 +550,8 @@ async function boot(): Promise<void> {
           model.snapshot = snap;
         } else {
           const cfg = loadRepoConfig(storage);
-          if (!cfg) return { ok: false, error: 'no repository in the settings', codes: [] };
+          if (!cfg || destination(cfg) !== destination(model.snapshot))
+            return { ok: false, error: 'no repository in the settings', codes: [] };
           if (!navigator.onLine) return { ok: false, error: 'offline: a saved change can be undone only online', codes: [] };
           const saved = await undoOnRepo(cfg, loadToken(storage), last.lines, {
             fetch: browserFetch,
@@ -311,17 +559,30 @@ async function boot(): Promise<void> {
             ...(model.moods ? { moods: model.moods.config } : {}),
             message: `Undo: ${last.label} (Tsundoku app)`,
           });
-          const snap: Snapshot = { ...model.snapshot, origin: 'github', fetchedAt: new Date().toISOString(), tsundoku: saved.text, sha: saved.sha };
+          const snap: Snapshot = {
+            ...model.snapshot,
+            origin: 'github',
+            fetchedAt: new Date().toISOString(),
+            tsundoku: saved.text,
+            sha: saved.sha,
+          };
           await saveSnapshot(store, snap);
           model.snapshot = snap;
         }
-        await history.remove(last.key);
+        if (model.snapshot.origin !== 'device') await history.remove(last.key);
         rebuild();
         notice = { text: `Undone: ${last.label}.`, kind: 'info' };
         render();
         return { ok: true, warnings: [] };
       } catch (e) {
-        const error = e instanceof UndoRefusedError || e instanceof GitHubError ? e.message : model.snapshot.origin === 'local' ? `could not undo on the file: ${(e as Error).message}` : 'GitHub could not be reached.';
+        const error =
+          e instanceof UndoRefusedError || e instanceof GitHubError
+            ? e.message
+            : model.snapshot.origin === 'device'
+              ? (e as Error).message
+              : model.snapshot.origin === 'local'
+                ? `could not undo on the file: ${(e as Error).message}`
+                : 'GitHub could not be reached.';
         notice = { text: `Not undone: ${error}`, kind: 'error' };
         render();
         return { ok: false, error, codes: [] };
@@ -335,7 +596,7 @@ async function boot(): Promise<void> {
       void app.flush();
     },
     async flush(retry = false) {
-      if (outbox.items.length === 0 || outbox.sending) return;
+      if (outbox.items.length === 0 || outbox.sending || app.model?.snapshot.origin !== 'github') return;
       if (!navigator.onLine) {
         render();
         return;
@@ -352,8 +613,17 @@ async function boot(): Promise<void> {
     },
     metadata() {
       // Open Library and Google Books answer with CORS; one request at a time, answers kept while the app is open.
-      const store = { get: async (k: string) => lookupCache.get(k), set: async (k: string, v: CachedResponse) => void lookupCache.set(k, v) };
-      return { fetch: withCache(throttle((url, init) => fetch(url, init), 300), store), providers: defaultProviders(loadGoogleBooksKey(storage) || undefined) };
+      const store = {
+        get: async (k: string) => lookupCache.get(k),
+        set: async (k: string, v: CachedResponse) => void lookupCache.set(k, v),
+      };
+      return {
+        fetch: withCache(
+          throttle((url, init) => fetch(url, init), 300),
+          store,
+        ),
+        providers: defaultProviders(loadGoogleBooksKey(storage) || undefined),
+      };
     },
   };
 
@@ -372,6 +642,7 @@ async function boot(): Promise<void> {
     let source = '';
     if (app.loading) source = 'Loading';
     else if (snap?.origin === 'demo') source = 'Demo';
+    else if (snap?.origin === 'device') source = 'Device';
     else if (snap?.origin === 'local') source = reconnect ? 'Reconnect' : 'Local';
     else if (snap) source = navigator.onLine ? 'GitHub' : 'Offline';
 
@@ -383,7 +654,7 @@ async function boot(): Promise<void> {
     const issues = errors ? errors + (errors === 1 ? ' error' : ' errors') : '';
     const alert = Boolean(blocked || errors || reconnect);
     const sync = [pending || source, issues].filter(Boolean).join(' · ');
-    const canReload = (loadRepoConfig(storage) || snap?.origin === 'local') && snap?.origin !== 'demo';
+    const canReload = snap?.origin === 'github' || snap?.origin === 'local';
     const undo = Date.now() - lastWriteAt < UNDO_WINDOW_MS && history.last();
     return h(
       'header',
@@ -407,7 +678,9 @@ async function boot(): Promise<void> {
                 sync,
               )
             : null,
-          undo ? h('button', { type: 'button', class: 'tool', title: 'Undo: ' + undo.label, onclick: () => void app.undo() }, 'Undo') : null,
+          undo
+            ? h('button', { type: 'button', class: 'tool', title: 'Undo: ' + undo.label, onclick: () => void app.undo() }, 'Undo')
+            : null,
           canReload
             ? h(
                 'button',
@@ -438,11 +711,13 @@ async function boot(): Promise<void> {
           'div',
           { class: 'view welcome' },
           h('h1', null, 'Tsundoku'),
-          h('p', null, 'Your reading pile and log, from a tsundoku.txt file. Add books, start and finish them here, in your GitHub data repository or on this device. No account is required to try it.'),
+          h('p', null, 'Keep a reading pile and log. Start offline or bring an existing library.'),
+          devicePanel(app),
+          h('h2', null, 'Other ways to start'),
           h(
             'div',
             { class: 'buttons' },
-            h('a', { href: '#/settings/data', class: 'button primary' }, 'Connect a GitHub repository'),
+            h('a', { href: '#/settings/data', class: 'button' }, 'Connect a GitHub repository'),
             app.localFileSupported
               ? h(
                   'button',
@@ -506,11 +781,19 @@ async function boot(): Promise<void> {
   }
 
   function render(): void {
-    const main = h('main', { id: 'main' }, notice ? h('p', { class: `notice ${notice.kind}`, role: 'status' }, notice.text) : null, screen());
+    const main = h(
+      'main',
+      { id: 'main' },
+      notice ? h('p', { class: `notice ${notice.kind}`, role: 'status' }, notice.text) : null,
+      app.device?.dirty && app.model?.snapshot.origin === 'device' && route().name !== 'settings'
+        ? h('aside', { class: 'backup-reminder' }, 'Changes since your last backup', backupButton(app, app.device))
+        : null,
+      screen(),
+    );
     root.replaceChildren(header(), main);
   }
 
-  const hasDraft = () => [...plans.values()].some(p => p.draft);
+  const hasDraft = () => [...plans.values()].some((p) => p.draft);
   window.addEventListener('beforeunload', (event) => {
     if (!hasDraft()) return;
     event.preventDefault();
@@ -520,7 +803,8 @@ async function boot(): Promise<void> {
     render();
     window.scrollTo(0, 0);
   });
-  const canRead = () => Boolean(loadRepoConfig(storage) && loadToken(storage)) && app.model?.snapshot.origin !== 'demo' && app.model?.snapshot.origin !== 'local';
+  const canRead = () =>
+    Boolean(loadRepoConfig(storage) && loadToken(storage)) && (!app.model || app.model.snapshot.origin === 'github') && !localHandle;
   window.addEventListener('online', () => (canRead() ? void app.reload() : render()));
   // Back to the front (a phone may have lost the connection in the background): send what is waiting.
   document.addEventListener('visibilitychange', () => {
@@ -528,12 +812,11 @@ async function boot(): Promise<void> {
   });
   window.addEventListener('offline', () => render());
 
-  const cached = await cachedSnapshot(store);
-  if (cached) setSnapshot(cached);
+  if (cached && (!localHandle || cached.origin === 'local')) setSnapshot(cached.origin === 'device' ? app.device! : cached);
   render();
   if (localHandle) {
     app.localFileName = localHandle.name;
-    app.localFileStatus = (await hasPermission(localHandle, 'read')) ? 'connected' : 'needs-permission';
+    app.localFileStatus = (await hasPermission(localHandle, 'read').catch(() => false)) ? 'connected' : 'needs-permission';
     render();
     if (app.localFileStatus === 'connected') void app.reload();
   } else if (canRead()) void app.reload();
@@ -570,4 +853,15 @@ async function boot(): Promise<void> {
   }
 }
 
-void boot();
+void boot().catch(() => {
+  document
+    .getElementById('app')
+    ?.replaceChildren(
+      h(
+        'p',
+        { class: 'notice error', role: 'alert' },
+        'Could not open browser storage. Check site permissions and reload. Keep existing data until you have a backup.',
+      ),
+      h('button', { class: 'button', onclick: () => location.reload() }, 'Reload'),
+    );
+});

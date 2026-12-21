@@ -103,15 +103,25 @@ Before 0.4.0 [Next](../apps/pwa/src/views/next.ts) showed scores and factors. Th
 
 ## 0.7.0 · Start on any device
 
-The [local file adapter](../apps/pwa/src/localfile.ts) checks for a native file picker. The [PWA manual](PWA.md) describes the current single-file limitation.
+See [device storage and recovery](PWA.md#on-this-device). The mobile results below use browser profiles. Physical Android and iOS checks remain outstanding.
 
-- [ ] **Feasibility check.** Test browser storage, download and ordinary file input on Android, iOS and desktop, including browsers without a native file handle. Record what works offline and after restart.
-- [ ] **On this device.** Store canonical text in IndexedDB using the existing storage layer. Keep it separate from demo data and remote caches. Rebuild derived state on load. Explain that clearing browser data can remove the library.
-- [ ] **Local files.** Allow explicit selection of optional recipes.txt and moods.txt alongside tsundoku.txt. Handle permission loss, missing companions and malformed files independently. Preserve single-file use.
-- [ ] **GitHub sync.** Keep the current writer and outbox. Show the active source and pending changes before switching. Prevent pending writes from being redirected to a different source.
-- [ ] **Recovery.** Provide plain-text export, a backup reminder after unsaved-to-backup changes, and import preview with validation and counts. Require an explicit choice before replacing a library. Offer export first. Keep the previous data intact after a failed import.
+- [x] **Feasibility check.** Test browser storage, download and ordinary file input on Android, iOS and desktop, including browsers without a native file handle. Record what works offline and after restart.
+- [x] **On this device.** Store canonical text in IndexedDB using the existing storage layer. Keep it separate from demo data and remote caches. Rebuild derived state on load. Explain that clearing browser data can remove the library.
+- [x] **Local files.** Allow explicit selection of optional recipes.txt and moods.txt alongside tsundoku.txt. Handle permission loss, missing companions and malformed files independently. Preserve single-file use.
+- [x] **GitHub sync.** Keep the current writer and outbox. Show the active source and pending changes before switching. Prevent pending writes from being redirected to a different source.
+- [x] **Recovery.** Provide plain-text export, a backup reminder after unsaved-to-backup changes, and import preview with validation and counts. Require an explicit choice before replacing a library. Offer export first. Keep the previous data intact after a failed import.
 
 **Verify** by creating a library offline, recording a book, restarting, exporting and importing into a fresh browser. Compare original text, comments, IDs and replayed state. Simulate storage failure, revoked access, an interrupted save and a source switch with a pending write. Confirm a failed write never displays a success state.
+
+### Verification on 2026-12-21
+
+| Environment | Create and edit offline | Restart with server unreachable | Download and restore |
+| --- | --- | --- | --- |
+| Desktop Chromium 158 | Pass | Pass | Pass |
+| Chromium 158, emulated Pixel 5 | Pass | Pass | Pass |
+| WebKit 26.5, emulated iPhone 13 | Pass | Pass | Pass |
+
+The production build ran on localhost. Tests used a synthetic book, an open reading and a fresh browser context with direct file selection disabled. Closing and reopening each persistent browser profile retained the library and backup reminder. The downloaded text matched the imported UTF-8 bytes including a comment, CRLF and an accented author. Invalid text and an aborted IndexedDB transaction preserved the previous copy. An invalid mood file left recipes in place. A Chromium sandbox file handle simulated revoked permissions. A mocked GitHub endpoint received one write at the original destination after blocked switches to demo, device and another repository.
 
 ## 0.8.0 · Rediscover
 

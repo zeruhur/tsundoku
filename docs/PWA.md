@@ -2,7 +2,7 @@
 
 The web app shows your pile, your reading log and your reading lists from a `tsundoku.txt`, and writes to it: add books (by hand, by ISBN, by search or with the camera), start, finish, abandon, pause, and edit your lists. It runs in the browser, can be installed on a phone or a desktop, and works offline with the last copy it read.
 
-No account is required to try it: open the example data, or open a file already on your device. GitHub is one way to keep the file synced across devices, not the only way in.
+Start on this device without an account, open a local file, or explore the examples. GitHub can sync a library between devices.
 
 The app and `tsdku` (see [CLI.md](CLI.md)) write to the same file. Pull before using the CLI after writing from the app, and push after using the CLI. This applies when the file lives in a GitHub repository; a local file is only on the device you picked it on.
 
@@ -36,17 +36,35 @@ There is no server of its own (SPEC 7.4): each visitor's GitHub token, repositor
 
 The repository publishes the app on GitHub Pages at every push to `main` (`.github/workflows/pages.yml`), once Pages is enabled with "GitHub Actions" as its source in the repository settings: https://zeruhur.github.io/tsundoku/.
 
+## On this device
+
+Choose **Start on this device** on the welcome screen or in **Settings → Data & Sync**. A first online visit lets the service worker cache the app. After that you can open it offline and record books and readings. The text lives in IndexedDB for this site and browser profile. Clearing site data, losing the device or ending a private browsing session can erase it. A different browser or installed app may have separate storage.
+
+### Back up and restore
+
+1. After an edit, choose **Download tsundoku.txt**. Check the file in Downloads or Files before choosing **I saved the backup**. The app cannot verify a download. **Settings → Import & Export** also exports the active library, including queued lines. Keep optional files separately.
+2. On another browser, open **On this device → Restore from a text file**. Choose the UTF-8 text file. Review book, list, event, warning and error counts. Correct errors outside the app and select the file again.
+3. Choose **Import on this device**. If a browser library exists, download it first and explicitly confirm **Replace device library**. Replacement resets the optional files and undo history. Use the optional file controls to restore those copies. No events are written to the selected file or to GitHub.
+
+Switching sources keeps the device library. To return to it, choose **Open device library**. Switching resets undo history. If the app reports another tab changed your library, reload before reapplying your edit. **Forget** erases the browser copy after confirmation.
+
+### Optional files
+
+For a browser library or a directly connected file, use **Settings → Data & Sync → Optional files**. Choose `recipes.txt` and `moods.txt` independently. The app stores validated copies. An invalid selection leaves the previous copy in place. Select again after external edits. Disconnecting a direct file or switching away from it clears its optional copies. GitHub reads companions from the configured folder.
+
 ## Connect your repository
 
 1. In the app, open **Settings → Data & Sync** using the sliders in the header and write the **Data repository** (`owner/name`, or the repository URL), the **Branch** (empty for the default) and the **Folder** (empty for the root).
 2. Press **Create the token on GitHub**: it opens GitHub's own "new fine-grained token" page with the name and **Contents: Read and write** already filled in. Under "Repository access" choose only your data repository, then press **Generate token** at the bottom of that page. (With a read-only token the app shows everything but cannot save.) If you would rather create the token yourself: Settings, Developer settings, Personal access tokens, Fine-grained tokens.
 3. Paste the token in the app and press **Save and load**. The app reads `tsundoku.txt`, and `recipes.txt` and `moods.txt` when they are in the same folder.
 
+Settings shows the current source and queued changes. Each queued edit belongs to one repository, branch and folder. Finish syncing or review failed changes in **Maintenance** before switching. Reconnecting the same destination with a corrected token is allowed. A pre-upgrade item with no identifiable source must be recovered manually from its displayed lines.
+
 The token stays in this browser's storage and is sent only to `api.github.com`. "Forget" in Settings removes the token and the saved files.
 
 ## Local file, no account
 
-As an alternative to GitHub, in Chrome or Edge: in **Settings → Data & Sync**, under "Local file", press **Open a file on this device** to pick an existing `tsundoku.txt`, or **Start a new, empty file** if you do not have one yet. The app reads and writes that file directly, with no account, no network and no commits; `recipes.txt` and `moods.txt` are not read from a local file yet. The browser may ask for permission again after it restarts: Settings then shows **Reconnect**. Connecting a GitHub repository disconnects a local file, and the other way around, since the app reads from one source at a time.
+Where the browser supports direct file access, use **Settings → Data & Sync → Local file** to open or create a file. Edits write directly to that file. If it changed outside the app, reload before editing. A browser may ask for permission again after restarting. Choose **Reconnect** or disconnect the file and select it again. Without direct access, use **On this device** and download backups.
 
 To look around without any of this, choose "Show the example data" on the first screen or in **Settings → Data & Sync**. Changes to the example data stay in this browser.
 

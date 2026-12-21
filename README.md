@@ -2,7 +2,7 @@
 
 **What should I read now, and over the next months?**
 
-Tsundoku keeps your reading log and your pile of unread books in one plain-text file, and builds reading lists from it: three candidates for tonight, a queue sized on your pace for the next season, a path through a theme. No database, no account: the file is the data, and you can read and edit it in any text editor.
+Tsundoku keeps your reading log and your pile of unread books in one plain-text file, and builds reading lists from it: three candidates for tonight, a queue sized on your pace for the next season, a path through a theme. Start without an account. Keep the text in your browser, in a file or in your own GitHub repository. You can download it and edit it in any text editor.
 
 ```text
 + 2025-01-10 [citinv] Calvino | Le città invisibili | 164p it year:1972 owned #fiction ~light
@@ -22,7 +22,7 @@ Open [Today](docs/PWA.md#navigation-and-appearance) in the web app to return to 
 
 ## Status
 
-Version 0.6.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
+Version 0.7.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |
@@ -35,6 +35,7 @@ Version 0.6.0. Releases and their notes are on the [releases page](https://githu
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
+| [On this device](docs/PWA.md#on-this-device), text backups, restore preview and optional local files | done (0.7.0) |
 | [Journeys](docs/PWA.md#planning-in-journeys), editable paths and seasonal page budgets | done (0.6.0) |
 | Today, light and dark themes, grid and detailed list layouts | done (0.5.0) |
 | Web app (PWA), offline reading and interactive Next sessions | done (0.4.0) |

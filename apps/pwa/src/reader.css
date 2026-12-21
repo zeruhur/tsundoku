@@ -879,3 +879,28 @@ main {
     position: static;
   }
 }
+
+.device-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius);
+  margin: 1rem 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+.device-panel h2 {margin-top:0}
+.device-panel details {margin-top:1rem}
+.device-panel input {max-width:100%;margin: .75rem 0;}
+.device-panel summary {cursor:pointer;color:var(--accent);font-weight:600;}
+.backup-reminder {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.5rem;
+  font-size:.9rem;
+  padding:.65rem 0;
+  border-bottom:1px solid var(--line);
+}
+.backup-reminder .buttons {margin:0}
