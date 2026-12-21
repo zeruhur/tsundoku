@@ -133,3 +133,53 @@
   gap: .5rem 1.25rem;
   margin-bottom: .75rem;
 }
+
+.recipe-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(1rem, 3vw, 1.6rem);
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.recipe-card h2 { margin-top: 0; }
+.recipe-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: 1rem 0;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.recipe-steps span { padding: .35rem .55rem; border-bottom: 2px solid var(--line); }
+.recipe-steps .active { color: var(--accent); border-color: var(--accent); font-weight: bold; }
+.recipe-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: .65rem;
+}
+.recipe-preset {
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: .8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.recipe-preset:hover, .recipe-preset:focus-visible { border-color: var(--accent); }
+.recipe-preset strong, .recipe-preset span { display: block; }
+.recipe-preset span { font-size: .88rem; color: var(--muted); margin-top: .3rem; }
+.recipe-rule { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .5rem; }
+.recipe-rule h3 { margin-top: .5rem; }
+.recipe-builder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .5rem; margin-bottom: .6rem; }
+.recipe-builder select, .recipe-builder input { width: 100%; min-width: 0; }
+.recipe-rules { padding: 0; list-style: none; }
+.recipe-rules li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: .4rem 0; }
+.recipe-rules code { overflow-wrap: anywhere; min-width: 0; }
+.recipe-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .4rem; }
+.recipe-source { display: block; width: 100%; box-sizing: border-box; font-family: monospace; margin: .5rem 0; }
+.recipe-preview-list { padding-left: 1.4rem; }
+.recipe-preview-list li { padding: .4rem 0; }
+.recipe-view .form-error { white-space: pre-line; }
+.recipe-preset.selected { border-color: var(--accent); outline: 1px solid var(--accent); }

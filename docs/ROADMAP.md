@@ -15,6 +15,7 @@ Proposed on 2026-12-20 against the [0.3.0 changelog](../CHANGELOG.md). Version n
 | 0.8.0 | Rediscover books and tune suggestions | 0.4 explanations, 0.5 Today, field notes | Medium |
 | 0.9.0 | Restore the same source files in the browser or CLI | Device storage, replay and export | Medium |
 | 1.0.0 | Move a library between interfaces with confidence | Compatibility and recovery checks across all milestones | Large |
+| 1.1.0 | Build and test a reusable reading recipe visually | Existing generator, device and GitHub storage | Medium |
 
 Start the storage feasibility check alongside 0.4. Collect voluntary field notes from the first working selection session. Neither task needs to wait for the visual redesign.
 
@@ -24,7 +25,7 @@ Start the storage feasibility check alongside 0.4. Collect voluntary field notes
 - Keep ranking, eligibility and calculations in the pure TypeScript core. Supply dates and seeds from the caller. Keep browser storage, rendering and network access outside the core.
 - Preserve the CLI, existing recipes and reproducibility. Keep advanced controls accessible. Avoid a second recipe language.
 - Let readers use the app offline with missing covers or metadata. Keep personal reading histories on the reader's chosen storage. Use synthetic fixtures in the repository.
-- Leave social feeds, streaks, automated pressure to finish books, hosted recommendation services, a visual recipe editor and desktop packaging outside this plan.
+- Leave social feeds, streaks, automated pressure to finish books, hosted recommendation services and desktop packaging outside this plan.
 
 ## 0.4.0 · Choose a book
 
@@ -163,3 +164,11 @@ Shipped the first two optional groups on Today. See [Rediscover](PWA.md#rediscov
 ## Working agreement for implementation
 
 For each change, update [SPEC.md](SPEC.md) with the intended behaviour, add regression tests, then update [PWA.md](PWA.md), [CLI.md](CLI.md), [NOTATION.md](NOTATION.md) and the changelog as applicable. Run `pnpm build` and `pnpm test`. Record manual browser checks and any untested platforms in the PR. Keep release numbers provisional until the scope is confirmed.
+
+
+## 1.1.0 · Create reading recipes
+
+- [x] Provide eight templates plus a blank recipe and a five-stage guided creation flow.
+- [x] Use the existing parser and generator to validate and preview Next and Season.
+- [x] Manage saved recipes, including source editing and duplication; preserve unrelated blocks when saving.
+- [x] Save through the active library source without migrating existing data; keep GitHub changes safe from conflicting writes.

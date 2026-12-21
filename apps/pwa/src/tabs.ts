@@ -28,6 +28,7 @@ export function tabOf(route: string): TabId | null {
     case 'next':
     case 'reading':
       return 'today';
+    case 'recipes':
     case 'plan':
     case 'lists':
     case 'list':

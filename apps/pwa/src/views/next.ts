@@ -109,7 +109,8 @@ export function nextView(app: AppContext, ui: Selection, onQueue: (ids: string[]
   const fine = h('details', { open: ui.advanced, ontoggle: () => { ui.advanced = fine.open; } },
     h('summary', null, 'Fine-tune suggestions'),
     h('div', { class: 'controls' }, select('recipe', recipes.map((r) => [r, 'Recipe: ' + r]), 'Recipe'),
-      moodInput, input('prefer', 'Prefer: #japanese, lang:it'), input('avoid', 'Avoid: pages>600')));
+      moodInput, input('prefer', 'Prefer: #japanese, lang:it'), input('avoid', 'Avoid: pages>600')),
+    h('a', { href: '#/recipes' }, 'Create or manage recipes'));
   run();
   return h('div', { class: 'view next-view' }, heading,
     h('div', { class: 'controls' }, select('kind', [['next', 'Next 3'], ['season', 'Season']], 'What to propose'), season),

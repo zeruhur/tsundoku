@@ -47,6 +47,8 @@ import { statsView } from './views/stats';
 import './styles.css';
 import './reader.css';
 import './journeys.css';
+import { RecipeEditor, applyRecipeEdit, saveRepoRecipe } from './recipe-editor';
+import { recipesView } from './views/recipes';
 import { Planner } from './planner';
 import { planView } from './views/plan';
 
@@ -93,6 +95,8 @@ async function boot(): Promise<void> {
   let localHandle = await loadLocalFileHandle(store);
 
   const plans = new Map<string, Planner>();
+  const editors = new Map<string, RecipeEditor>();
+  let savingRecipes = false;
   let selection: Selection | undefined;
   let localId = await store.get<string>('files', 'selectionSource');
   const setSnapshot = (snap: Snapshot) => {
@@ -108,6 +112,8 @@ async function boot(): Promise<void> {
       selection = new Selection(source, storage);
       app.planner = plans.get(source) ?? new Planner();
       plans.set(source, app.planner);
+      app.recipeEditor = editors.get(source) ?? new RecipeEditor();
+      editors.set(source, app.recipeEditor);
     }
     app.model = buildModel(
       snap,
@@ -188,7 +194,7 @@ async function boot(): Promise<void> {
       app.loading = true;
       try {
         await commitDevice(snap, app.model?.snapshot.origin === 'device' && files === undefined ? history.items : []);
-        if (old && files !== undefined) plans.delete('device:' + old.libraryId);
+        if (old && files !== undefined) { plans.delete('device:' + old.libraryId); editors.delete('device:' + old.libraryId); }
         detach();
         location.hash = '#/today';
       } finally {
@@ -249,6 +255,44 @@ async function boot(): Promise<void> {
     },
     model: null,
     planner: new Planner(),
+    recipeEditor: new RecipeEditor(),
+    selectRecipe(name) {
+      if (!selection) return;
+      selection.recipe = name;
+      selection.reset();
+      selection.remember();
+      location.hash = '#/today';
+    },
+    async saveRecipe(edit, editor) {
+      const snap = app.model?.snapshot;
+      if (!snap || app.recipeEditor !== editor || app.loading || outbox.sending)
+        throw Error('Wait for the current operation or reopen the active library.');
+      app.loading = savingRecipes = true;
+      render();
+      try {
+        let recipes: string;
+        if (snap.origin === 'github') {
+          const cfg = loadRepoConfig(storage);
+          if (!cfg || destination(cfg) !== destination(snap)) throw Error('Reconnect the original repository in Settings.');
+          if (!navigator.onLine) throw Error('Go online to save recipes to GitHub. Your draft is still here.');
+          recipes = await saveRepoRecipe(cfg, loadToken(storage), edit, browserFetch);
+        } else recipes = applyRecipeEdit(snap.recipes ?? '', edit);
+        const next = { ...snap, recipes };
+        if (snap.origin === 'device') await commitDevice({ ...next, dirty: true });
+        else {
+          try { await saveSnapshot(store, next); }
+          catch (e) {
+            if (snap.origin !== 'github') throw e;
+            notice = { text: 'Recipe saved on GitHub, but the browser cache could not be updated. Reload when online.', kind: 'error' };
+          }
+          setSnapshot(next);
+        }
+      } finally {
+        app.loading = savingRecipes = false;
+        render();
+        void app.flush();
+      }
+    },
     covers: new CoverLoader(browserCoverDeps(store, storage)),
     storage,
     store,
@@ -344,6 +388,8 @@ async function boot(): Promise<void> {
       saveGoogleBooksKey(storage, '');
       selection = undefined;
       plans.clear();
+      editors.clear();
+      app.recipeEditor = new RecipeEditor();
       app.planner = new Planner();
       forgetPreferences(storage);
       clearAppearance(storage);
@@ -603,7 +649,7 @@ async function boot(): Promise<void> {
       void app.flush();
     },
     async flush(retry = false) {
-      if (outbox.items.length === 0 || outbox.sending || app.model?.snapshot.origin !== 'github') return;
+      if (savingRecipes || outbox.items.length === 0 || outbox.sending || app.model?.snapshot.origin !== 'github') return;
       if (!navigator.onLine) {
         render();
         return;
@@ -762,6 +808,8 @@ async function boot(): Promise<void> {
         return libraryTabs(r.name, libraryView(app));
       case 'import':
         return importView(app);
+      case 'recipes':
+        return recipesView(app);
       case 'plan':
         return planView(app);
       case 'journeys':
@@ -818,7 +866,7 @@ async function boot(): Promise<void> {
     root.replaceChildren(header(), main);
   }
 
-  const hasDraft = () => [...plans.values()].some((p) => p.draft);
+  const hasDraft = () => [...plans.values()].some((p) => p.draft) || [...editors.values()].some(e => e.draft);
   window.addEventListener('beforeunload', (event) => {
     if (!hasDraft()) return;
     event.preventDefault();

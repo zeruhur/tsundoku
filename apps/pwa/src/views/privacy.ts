@@ -10,7 +10,7 @@ export const THIRD_PARTIES: { name: string; hosts: string[]; note: string; polic
   {
     name: 'GitHub',
     hosts: ['api.github.com'],
-    note: 'reads and writes tsundoku.txt in your own repository, with the token you provide.',
+    note: 'reads and writes tsundoku.txt and recipes.txt, and reads moods.txt in your own repository, with the token you provide.',
     policyUrl: 'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement',
     policyLabel: "GitHub's privacy statement",
   },
