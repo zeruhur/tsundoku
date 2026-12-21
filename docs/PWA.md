@@ -83,6 +83,7 @@ Looking up a book by ISBN, or by title and author, works out of the box through 
 | Reading (also on Today) | Books being read, paused while reading, and works in progress waiting for new chapters. |
 | Library | Every book, in any state: by default the books you have read, last read first, with date and rating. Choose another shelf (all books, in the pile, reading, paused, waiting, removed), search, filter and sort as in the Pile. |
 | Journeys | Build a path or season. Read next from a list. Your thematic lists with progress, sorted oldest or newest first, or by title A to Z or Z to A (the choice is remembered in this browser); each list shows its books in order and the ones still to get. Create, reorder, rename, archive, export (Markdown or CSV). |
+| Journeys → Reading recipes | Create a recipe with a guided wizard, preview suggestions, edit the source, duplicate, delete, export, or use in Today. |
 | Library → Reading log | Every line of the file as an event, newest first, with search. |
 | Library → Stats | The goal of the year with its progress and pace, then the statistics of `tsdku stats`: books and pages per month, ratings, days to finish, abandon rate, top authors, pile age, lists, loans due. Pick a year for its review and its goal. |
 | Book | Cover, facts, tags, moods (with where each one comes from), readings, lists and notes. The actions for the book, and add it to a list. |
@@ -241,3 +242,12 @@ With a local file: the app writes it right away, since there is no connection to
 Covers come from, in order: a `cover:URL` on the book, Open Library by ISBN, the Google Books thumbnail, and a generated placeholder. They load only when the book is on screen, two at a time, and stay below the Open Library limit. A book without a cover is not asked for again for 30 days; an image refused for a while, for one day. Without a Google Books API key (Settings), Google Books often refuses lookups (shared quota): books that Open Library has no cover for then keep the generated placeholder. The book page credits the source ("Cover: Open Library").
 
 If a cover is wrong (an ISBN of another edition, for example), set your own with "Edit tokens" on the book page: `cover:https://...`.
+
+
+## Create reading recipes
+
+Open **Journeys → Manage recipes** or **Today → Fine-tune suggestions → Create or manage recipes**. Choose **Create recipe**, select a starting template (or start from scratch), and name it. Choose required conditions, reread and series policy, soft preferences and automatic priorities, then selection and sequence order. A rule is required as a whole; alternatives within one rule use OR. Unknown metadata remains neutral.
+
+Preview three Next suggestions and a three-month season. A drawn recipe uses its fixed seed if set, otherwise a stable draft seed; a new Next session may draw differently. Preview changes no books or lists. Open **Recipe source** for full notation, custom weights, quotas and sequence rules. Editing the source switches the draft to text mode; existing recipes open directly in source mode to preserve custom notation and comments. Duplicate any recipe (including the built-in default) and choose a unique name. Use **Use in Today** after saving.
+
+GitHub saves to the configured branch and folder using Contents write permission. Saving requires an online connection and never queues whole-file replacements. Other recipe blocks and surrounding comments stay untouched. If another client edits the same recipe, copy or export the draft and reopen the latest source. Device libraries save offline and mark backups due; local-file and demo companions stay in browser storage, so export a copy. Drafts remain available while navigating within the app but are not persisted across browser reloads.

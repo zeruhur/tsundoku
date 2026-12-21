@@ -12,6 +12,9 @@ export type WriteResult = { ok: true; warnings: Diagnostic[] } | { ok: false; er
 
 /** What every screen can read and do. */
 export interface AppContext {
+  recipeEditor: import('./recipe-editor').RecipeEditor;
+  saveRecipe(edit: import('./recipe-editor').RecipeEdit, editor: import('./recipe-editor').RecipeEditor): Promise<void>;
+  selectRecipe(name: string): void;
   planner: import('./planner').Planner;
   model: Model | null;
   covers: CoverLoader;

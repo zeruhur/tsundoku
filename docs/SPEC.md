@@ -1509,7 +1509,6 @@ An existing file is never overwritten. An existing `.gitattributes` without the 
 ## 15. Out of scope
 
 - Partial rereads and consultations.
-- Visual recipe editor in the PWA.
 - Import from sources other than Goodreads (StoryGraph, Colophon, hand-made lists).
 - Social features or public sharing.
 - Kindle highlights and notes (`My Clippings.txt`): excluded from the project scope (2026-12-07).
@@ -1529,3 +1528,10 @@ Validate the envelope and replay all supplied files before restoration. Report c
 - Incompatible changes require a major release, documented migration and an opportunity to back up the original data. Keep portable backup v1 readable in 1.x. Exported reports and backups have separate schema identities.
 - Show the running package version in the PWA header. Remember the highest stable version opened per browser profile, separately from library data. Compare numeric components. Announce a higher version with a dismiss action and a changelog link. Keep the notice until it is dismissed, so the automatic reload after a service worker update does not lose it. Forget removes the remembered version and any pending notice. Remain silent on a fresh install, a repeat visit, a rollback or unavailable preference storage. On migration, a cached snapshot or file handle establishes a previous visit without inferring the old version.
 - Service worker readiness is distinct from an installed version change. An active form or journey draft defers automatic reload. Update the notice without rebuilding the form.
+
+
+## 18. Recipe creation in the PWA
+
+The visual recipe creator exposes the existing recipe language (§4.8) without adding directives or changing the generator. Five stages cover purpose and name, required conditions and eligibility, soft priorities, mode and sequence, and a live preview using Next and Season. The source remains editable and exportable. Existing recipes use source editing so hand-written rules and comments remain available.
+
+The built-in default is always available when no custom default exists. It can be duplicated but not deleted. All stored recipes can be edited, renamed, duplicated or deleted. A save validates the replacement and the resulting companion file. GitHub edits read the current file, preserve unrelated blocks and use its current blob SHA; concurrent unrelated changes may be retried, while changes to the target block are refused. A missing companion can be created. Device edits use the existing atomic revision check and backup reminder. Local-file companions remain browser copies. Drafts do not change the authoritative file until explicitly saved and are scoped to the current source for the open session.

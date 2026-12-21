@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-21
+
+- Journeys → Reading recipes offers eight starting templates and a blank recipe, with five steps for purpose, filters, priorities, order and preview.
+- Preview Next 3 and a three-month season against the current library; see eligible counts, relaxed rules and ranking factors. Edit or export the real recipe source, duplicate or delete a recipe, and use it in Today.
+- GitHub saves only the affected recipe block, creates the optional companion file if needed, and preserves concurrent changes to other recipes. A changed target is refused. Device libraries include recipe changes in backups; directly connected files keep companions in browser storage.
+- The existing recipe notation, defaults, ranking engine, log and CLI remain unchanged.
+
 - Journeys: a Sort menu orders the lists oldest or newest first, or by title A to Z or Z to A. The choice is remembered in this browser and cleared by Forget with the other display choices.
 - Fixed: covers stayed placeholders after 1.0.1. Up to 1.0.0, covers loaded on every visit could exceed the Open Library rate limit; each refused image was then remembered as missing for 30 days. Misses from earlier versions are tried again once, a refused image now waits one day instead of 30, and a placeholder caused by the rate limit or by being offline is tried again the next time the book is shown.
 - After a 429 from Google Books (shared quota without an API key), Google Books lookups pause for 10 minutes instead of one request per visible book.

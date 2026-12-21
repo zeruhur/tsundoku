@@ -55,7 +55,7 @@ export function decodeBase64Utf8(b64: string): string {
   const bin = atob(b64.replace(/\s+/g, ''));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder('utf-8').decode(bytes);
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 }
 
 function explain(status: number): string {
@@ -139,10 +139,11 @@ export class ConflictError extends GitHubError {
  * on some `sha` mismatches, when the file changed in the meantime: that is a
  * `ConflictError`. Returns the new blob sha.
  */
-export async function writeRepoFile(cfg: RepoConfig, token: string, path: string, text: string, sha: string, message: string, fetch: HttpFetch): Promise<string> {
+export async function writeRepoFile(cfg: RepoConfig, token: string, path: string, text: string, sha: string | undefined, message: string, fetch: HttpFetch): Promise<string> {
   const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  const body: Record<string, string> = { message, content: encodeBase64Utf8(text), sha };
+  const body: Record<string, string> = { message, content: encodeBase64Utf8(text) };
+  if (sha !== undefined) body.sha = sha;
   if (cfg.branch.trim()) body['branch'] = cfg.branch.trim();
   const res = await fetch(contentsUrl({ ...cfg, branch: '' }, path), { method: 'PUT', headers, body: JSON.stringify(body) });
   if (res.status === 409 || res.status === 422) throw new ConflictError(path, res.status);

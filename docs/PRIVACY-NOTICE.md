@@ -44,7 +44,7 @@ Technical access logs are processed to keep the service running, secure, and to 
 
 When the user uses certain features of the app, their browser connects directly to the following services, with their own data: the Controller does not receive, see, or transmit this information, which stays a direct relationship between the user and the third-party service.
 
-- **GitHub** (`api.github.com`): reads and writes the `tsundoku.txt` file in the user's repository, with the token the user provides. Privacy statement: <https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement>.
+- **GitHub** (`api.github.com`): reads and writes the `tsundoku.txt` and `recipes.txt` files, and reads `moods.txt` in the user's repository, with the token the user provides. Privacy statement: <https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement>.
 - **Open Library**, run by the Internet Archive (`openlibrary.org`, `covers.openlibrary.org`): book search and covers. Terms: <https://archive.org/about/terms.php>.
 - **Google Books** (`www.googleapis.com`): book search and covers, with the user's own API key when set. Terms: <https://developers.google.com/books/terms>.
 

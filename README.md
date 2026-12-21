@@ -22,12 +22,12 @@ Open [Today](docs/PWA.md#navigation-and-appearance) in the web app to return to 
 
 ## Status
 
-Version 1.0.1. The web app shows the running version under its name and announces upgrades on your next visit. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
+Version 1.1.0. The web app shows the running version under its name and announces upgrades on your next visit. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |
 | Notation, parser, validator | done |
-| Recipes and list generation (`next`, `season`, `path`) | done |
+| Recipes and list generation (`next`, `season`, `path`); guided recipe creation in the PWA | done |
 | Thematic lists | done |
 | Statistics and year in review | done |
 | Goodreads import | done |
