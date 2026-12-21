@@ -15,6 +15,29 @@ export function loadLayout(storage: KeyValueStorage, section: ShelfName): Layout
 export function saveLayout(storage: KeyValueStorage, section: ShelfName, mode: Layout) {
   storage.setItem('tsundoku.layout.' + section, mode);
 }
+/** Order of the lists in Journeys: by creation date or by title, either way round. */
+export type ListOrder = 'oldest' | 'newest' | 'az' | 'za';
+export const listOrders: [ListOrder, string][] = [
+  ['oldest', 'Oldest first'],
+  ['newest', 'Newest first'],
+  ['az', 'Title A to Z'],
+  ['za', 'Title Z to A'],
+];
+export function loadListOrder(storage: KeyValueStorage): ListOrder {
+  const order = storage.getItem('tsundoku.journeys.order');
+  return listOrders.some(([o]) => o === order) ? (order as ListOrder) : 'oldest';
+}
+export function saveListOrder(storage: KeyValueStorage, order: ListOrder) {
+  storage.setItem('tsundoku.journeys.order', order);
+}
+/** The lists in the chosen order; ties keep the order of the file. Does not change `lists`. */
+export function sortLists<T extends { title: string; createdOn: string; line: number }>(lists: readonly T[], order: ListOrder): T[] {
+  const byTitle = (a: T, b: T) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
+  const byDate = (a: T, b: T) => (a.createdOn < b.createdOn ? -1 : a.createdOn > b.createdOn ? 1 : 0);
+  const compare = order === 'az' || order === 'za' ? byTitle : byDate;
+  const sign = order === 'newest' || order === 'za' ? -1 : 1;
+  return [...lists].sort((a, b) => sign * compare(a, b) || a.line - b.line);
+}
 export const discoveryLabels = {
   enabled: 'Show Rediscover on Today',
   forgotten: 'Forgotten treasures',
@@ -29,7 +52,7 @@ export function saveDiscovery(storage: KeyValueStorage, key: DiscoverySetting, e
 }
 export function clearAppearance(storage: KeyValueStorage) {
   for (const key of Object.keys(discoveryLabels)) storage.removeItem('tsundoku.rediscover.' + key);
-  for (const key of ['theme', 'layout.pile', 'layout.library']) storage.removeItem('tsundoku.' + key);
+  for (const key of ['theme', 'layout.pile', 'layout.library', 'journeys.order']) storage.removeItem('tsundoku.' + key);
 }
 const paths = {
   Today: 'M4 20V5Q8 3 12 6Q16 3 20 5V20Q16 18 12 21Q8 18 4 20 M12 6V21',

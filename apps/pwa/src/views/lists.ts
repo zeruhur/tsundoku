@@ -1,5 +1,6 @@
 import {createList} from '../create-list';
 import {launchPlan, readNext} from './plan';
+import { listOrders, loadListOrder, saveListOrder, sortLists, type ListOrder } from '../appearance';
 import { exportList, findBook, findList, progress, type ListExportFormat, type ReadingList } from '@zeruhur/tsundoku-core';
 import { listLine, move, suggestListId } from '../actions';
 import { bookRow, empty, listHref, stateBadge } from '../components';
@@ -62,7 +63,8 @@ function newListForm(app: AppContext): HTMLElement {
 
 export function listsView(app: AppContext): HTMLElement {
   const state = app.model!.state;
-  const lists = state.lists.filter((l) => ui.all || l.status === 'open');
+  const order = loadListOrder(app.storage);
+  const lists = sortLists(state.lists.filter((l) => ui.all || l.status === 'open'), order);
   const rows = h('div', { class: 'rows' });
   for (const l of lists) {
     const p = progress(l, state);
@@ -85,7 +87,12 @@ export function listsView(app: AppContext): HTMLElement {
       h('div',{class:'buttons'},
         app.planner.draft ? h('a',{href:'#/plan',class:'button primary'},'Resume draft') : null,
         launchPlan(app,'path'),launchPlan(app,'season'))),
-    h('h2',null,'My lists'), toggle, lists.length ? rows : empty(state.lists.length ? 'No open lists.' : 'No lists yet.'), newListForm(app));
+    h('h2',null,'My lists'),
+    h('div', { class: 'list-tools' },
+      h('select', { 'aria-label': 'Sort lists', onchange: (e: Event) => { saveListOrder(app.storage, (e.target as HTMLSelectElement).value as ListOrder); app.refresh(); } },
+        listOrders.map(([v, t]) => h('option', { value: v, selected: v === order }, t))),
+      toggle),
+    lists.length ? rows : empty(state.lists.length ? 'No open lists.' : 'No lists yet.'), newListForm(app));
 }
 
 /**
