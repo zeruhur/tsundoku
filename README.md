@@ -22,7 +22,7 @@ Open [Today](docs/PWA.md#navigation-and-appearance) in the web app to return to 
 
 ## Status
 
-Version 0.8.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
+Version 0.9.0. Releases and their notes are on the [releases page](https://github.com/zeruhur/tsundoku/releases).
 
 | Part | State |
 | --- | --- |
@@ -35,6 +35,7 @@ Version 0.8.0. Releases and their notes are on the [releases page](https://githu
 | Metadata from Open Library and Google Books (`lookup`, `enrich`) | done |
 | CLI `tsdku` | done, being tested on real data |
 | Moods (`~word`, `moods.txt`, prefer and avoid) | done |
+| [Portable backups](docs/CLI.md#portable-backups) shared by the web app and CLI | done (0.9.0) |
 | [Rediscover](docs/PWA.md#rediscover), weekly suggestions on Today | done (0.8.0) |
 | [On this device](docs/PWA.md#on-this-device), text backups, restore preview and optional local files | done (0.7.0) |
 | [Journeys](docs/PWA.md#planning-in-journeys), editable paths and seasonal page budgets | done (0.6.0) |

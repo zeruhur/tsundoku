@@ -1,3 +1,4 @@
+import { cmdBackup } from './backup.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -110,6 +111,8 @@ Commands:
   set ID tokens... [--note TEXT]
   stats [--year YYYY] [--month YYYY-MM] [--review YYYY]
   goal [YYYY [N | Np]]                   reading goals; N books or N pages, 0 removes
+  backup --out FILE
+  restore BACKUP [--dry-run] [--out NEW_DIR]
   export [--format json|csv|goodreads] [--out FILE]
   init [DIR]                             create the data files that are missing
   import goodreads FILE [--dry-run] [--yes] [--shelves FILE] [--series-from-volume]
@@ -349,6 +352,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
 
   try {
     switch (command) {
+      case 'backup':
+      case 'restore':
+        return cmdBackup(ctx, command, rest);
       case 'check':
         return cmdCheck(ctx);
       case 'next':

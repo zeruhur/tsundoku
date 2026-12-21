@@ -1,3 +1,4 @@
+import { decodeBackup, encodeBackup, replayLibrary } from '@zeruhur/tsundoku-core';
 import type { AppContext } from '../context';
 import type { Snapshot } from '../data';
 import { previewLibrary, type Companion } from '../device';
@@ -10,13 +11,24 @@ const issue = (e: unknown) => h('p', { class: 'form-error', role: 'alert' }, e i
 
 export function backupButton(app: AppContext, snap: Snapshot) {
   const area = h('span', { class: 'buttons' });
-  const save = button('Download tsundoku.txt', () => {
+  // Capture the displayed text, including queued edits, before a background flush can swap snapshots.
+  const text = app.model?.snapshot === snap ? app.model.text : snap.tsundoku;
+  function save(full: boolean) {
     try {
       const active = app.model?.snapshot === snap;
-      download('tsundoku.txt', 'text/plain;charset=utf-8', active ? app.model!.text : snap.tsundoku);
-      if (active && snap.origin === 'device' && snap.dirty) {
+      const files = { tsundoku: text, recipes: snap.recipes, moods: snap.moods };
+      if (full) {
+        const error = replayLibrary(files, todayLocal()).problems.find(p => p.diagnostic.level === 'error');
+        if (error) {
+          const { file, diagnostic } = error;
+          throw Error(file + ', line ' + diagnostic.line + ' · ' + diagnostic.message +
+            ' Fix errors before creating a full backup. You can still download the log.');
+        }
+        download('tsundoku-backup.json', 'application/json', encodeBackup(files));
+      } else download('tsundoku.txt', 'text/plain;charset=utf-8', files.tsundoku);
+      if (active && snap.origin === 'device' && snap.dirty && (full || (snap.recipes === null && snap.moods === null))) {
         area.replaceChildren(
-          save,
+          bundle, log,
           button('I saved the backup', async () => {
             try {
               await app.markBackup(snap);
@@ -29,8 +41,10 @@ export function backupButton(app: AppContext, snap: Snapshot) {
     } catch (e) {
       area.append(issue(e));
     }
-  });
-  area.append(save);
+  }
+  const bundle = button('Download full backup', () => save(true));
+  const log = button('Download tsundoku.txt', () => save(false));
+  area.append(bundle, log);
   return area;
 }
 
@@ -71,7 +85,7 @@ export function devicePanel(app: AppContext) {
         true,
       ),
     );
-  const picker = h('input', { type: 'file', accept: '.txt,text/plain', 'aria-label': 'Choose library backup' });
+  const picker = h('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', 'aria-label': 'Choose library backup' });
   picker.onchange = async () => {
     const file = picker.files?.[0];
     feedback.replaceChildren();
@@ -79,7 +93,15 @@ export function devicePanel(app: AppContext) {
     try {
       const text = await read(file);
       if (picker.files?.[0] !== file) return;
-      const p = previewLibrary(text, todayLocal());
+      const bundle = /\.json$/i.test(file.name) || text.trimStart().startsWith('{');
+      const files = bundle ? decodeBackup(text) : { tsundoku: text, recipes: null, moods: null };
+      const p = previewLibrary(files, todayLocal());
+      const names = ['tsundoku.txt'];
+      if (files.recipes !== null) names.push('recipes.txt');
+      if (files.moods !== null) names.push('moods.txt');
+      feedback.append(h('p', null, 'Files to restore · ' + names.join(', ')));
+      if (current && ((current.recipes !== null && files.recipes === null) || (current.moods !== null && files.moods === null)))
+        feedback.append(h('p', { class: 'form-error' }, 'Optional files missing from this backup will be removed.'));
       feedback.append(
         h(
           'p',
@@ -99,7 +121,7 @@ export function devicePanel(app: AppContext) {
         ),
       );
       if (p.errors.length) {
-        for (const { diagnostic: d } of p.errors.slice(0, 5)) feedback.append(issue('Line ' + d.line + ' · ' + d.message));
+        for (const { file: name, diagnostic: d } of p.errors.slice(0, 5)) feedback.append(issue(name + ', line ' + d.line + ' · ' + d.message));
         return;
       }
       if (!p.events && current) {
@@ -112,7 +134,7 @@ export function devicePanel(app: AppContext) {
           if (current && !confirm('Replace the device library and its optional files? This cannot be undone.')) return;
           apply.disabled = true;
           try {
-            await app.useDevice(text, current?.revision);
+            await app.useDevice(files, current?.revision);
           } catch (e) {
             apply.disabled = false;
             feedback.append(issue(e));
@@ -129,8 +151,8 @@ export function devicePanel(app: AppContext) {
     h(
       'details',
       null,
-      h('summary', null, 'Restore from a text file'),
-      h('p', { class: 'hint' }, 'Select a UTF-8 tsundoku.txt file to preview it.'),
+      h('summary', null, 'Restore a backup'),
+      h('p', { class: 'hint' }, 'Choose tsundoku-backup.json or tsundoku.txt to preview it. A full backup includes recipes and moods.'),
       picker,
     ),
     feedback,
@@ -148,7 +170,7 @@ export function companionPanel(app: AppContext) {
     h(
       'p',
       { class: 'hint' },
-      'Copies stay in this browser for this library. Select again after editing the original. Download them separately from tsundoku.txt.',
+      'Copies stay in this browser for this library. Select again after editing the original. A full backup includes these copies.',
     ),
   );
   function field(key: Companion) {

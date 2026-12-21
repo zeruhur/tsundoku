@@ -3,7 +3,7 @@ import type { KvStore, Change } from './db';
 import type { RepoConfig } from './github';
 import type { PendingWrite } from './outbox';
 import { buildModel } from './model';
-import { parseRecipes, parseMoods } from '@zeruhur/tsundoku-core';
+import { parseRecipes, parseMoods, type LibraryFiles } from '@zeruhur/tsundoku-core';
 
 export function destination(source: Snapshot | RepoConfig): string | undefined {
   if ('origin' in source && source.origin !== 'github') return;
@@ -13,8 +13,9 @@ export function destination(source: Snapshot | RepoConfig): string | undefined {
 export function canSwitch(items: PendingWrite[], target?: string) {
   return items.every((i) => !!target && i.destination === target);
 }
-export function previewLibrary(text: string, asOf: string) {
-  const model = buildModel({ origin: 'device', tsundoku: text, recipes: null, moods: null, fetchedAt: '' }, asOf);
+export function previewLibrary(text: string | LibraryFiles, asOf: string) {
+  const files = typeof text === 'string' ? { tsundoku: text, recipes: null, moods: null } : text;
+  const model = buildModel({ origin: 'device', ...files, fetchedAt: '' }, asOf);
   const errors = model.problems.filter((p) => p.diagnostic.level === 'error');
   return {
     books: model.state.books.length,

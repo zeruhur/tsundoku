@@ -2,7 +2,7 @@
 
 `tsdku` is the command-line tool of Tsundoku. It keeps your reading log in a plain-text file, `tsundoku.txt`, and answers one question: **what should I read now, and over the next months?**
 
-Everything `tsdku` does is either read the file or append one line to it. You can always open the file in a text editor, read it, and fix it by hand. The format is described in [NOTATION.md](NOTATION.md).
+The source files remain plain text when you make a [portable backup](#portable-backups). You can always open the file in a text editor, read it, and fix it by hand. The format is described in [NOTATION.md](NOTATION.md).
 
 ## Contents
 
@@ -875,6 +875,26 @@ Shows the last line (or the last N lines that are not blank, comments included),
 `tsdku` never commits: commit after `undo` as after any other change. A line already pushed is still in the history of your data repository.
 
 ## 15. Exporting
+
+### Portable backups
+
+From the data folder, create a new backup file. To move to the web app, use **On this device → Restore a backup**. To restore from either interface in the CLI, preview first and then choose a new folder.
+
+```sh
+tsdku backup --out winter-backup.json
+tsdku restore winter-backup.json --dry-run
+tsdku restore winter-backup.json --out restored
+cd restored
+tsdku check
+```
+
+The backup includes the exact UTF-8 text of `tsundoku.txt` and any `recipes.txt` and `moods.txt` present. Comments and original IDs survive. Use `--file`, `--recipes` and `--moods` for custom locations. Defaults are relative to the working directory. Explicitly named inputs must exist. Errors block writing. Both commands support `--json` for diagnostic counts and `--dry-run` for validation. Restore creates its destination under an existing parent and refuses any existing destination.
+
+Keep the backup private. It contains readable notes and history. Connection details and browser preferences stay behind. The restored folder is independent of any GitHub repository.
+
+### Reports
+
+Use the portable backup above to restore a library. The following formats describe its derived state.
 
 ```powershell
 tsdku export                                   # JSON to the screen

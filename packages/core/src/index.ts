@@ -35,3 +35,4 @@ export * from './dupes.js';
 export * from './goals.js';
 export * from './export.js';
 export * from './rediscover.js';
+export * from './backup.js';

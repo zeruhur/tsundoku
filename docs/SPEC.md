@@ -1518,3 +1518,9 @@ An existing file is never overwritten. An existing `.gitattributes` without the 
 ## 16. Open questions
 
 - [ ] Default weight values: tune after a few weeks of real use.
+
+## 15. Portable backup (0.9.0)
+
+The UTF-8 JSON object has exactly five fields. `format` is `tsundoku-backup`, `version` is 1, `tsundoku` is the complete log string, and `recipes` and `moods` are strings or null. Preserve original text, including comments, IDs, newlines and empty files. Null means absent. Never serialize credentials, connection settings, queue metadata, session history or covers. The PWA includes pending lines visible in the current log. This is separate from the derived JSON export in §14.3.
+
+Validate the envelope and replay all supplied files before restoration. Report counts and file-specific diagnostics. Errors block restoration. A new incompatible schema requires a new version. Reject unsupported versions and unknown fields. The PWA accepts either a log or a bundle, requires confirmation before replacing device data and commits the files together. CLI backup creates an exclusive new file. CLI restore validates without writing with `--dry-run` and otherwise creates only a new output directory with fixed file names. Neither command overwrites existing data.

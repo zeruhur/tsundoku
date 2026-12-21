@@ -1,0 +1,4 @@
+[winter]
+mode: drawn
+filter: owned
+rereads: exclude
